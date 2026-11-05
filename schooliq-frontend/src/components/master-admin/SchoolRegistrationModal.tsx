@@ -118,24 +118,33 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       const newTenant = registerNewSchoolTenant({
         schoolCode: schoolCode.trim().toUpperCase(),
         name: schoolName.trim(),
-        tagline: tagline.trim() || undefined,
         board,
         udiseNumber: udiseNumber.trim() || undefined,
+        schoolCategory: "Co-Educational",
+        schoolType: "Day School",
+        mediumOfInstruction: "English",
+
+        campusAddress: address.trim() || "Institutional Area",
         city: city.trim() || "New Delhi",
         state: state.trim() || "Delhi",
-        address: address.trim() || "Institutional Area",
         postalCode: postalCode.trim() || "110001",
-        contactEmail: contactEmail.trim() || adminUsername.trim(),
-        contactPhone: contactPhone.trim() || "+91 98765 43210",
-        principalName: principalName.trim() || "Principal",
-        adminUsername: adminUsername.trim(),
-        adminPasswordPreview: adminPasswordPreview.trim(),
-        status: "Active",
-        plan,
+
+        totalClassrooms: 30,
         studentCapacity: Number(studentCapacity) || 1000,
         currentStudentCount: 0,
         staffCapacity: Number(staffCapacity) || 80,
         currentStaffCount: 0,
+
+        principalName: principalName.trim() || "Principal",
+        principalEmail: adminUsername.trim(),
+        principalPhone: contactPhone.trim() || "+91 98765 43210",
+        contactEmail: contactEmail.trim() || adminUsername.trim(),
+        contactPhone: contactPhone.trim() || "+91 98765 43210",
+
+        status: "Active",
+        plan,
+        academicSession: "2026-2027",
+        sessionStartMonth: "April",
         subscriptionStartDate: today,
         subscriptionEndDate: nextYear.toISOString().split("T")[0],
         enabledModules: selectedModules,
@@ -143,7 +152,10 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
           posiflowScannerEnabled: posiflowScanner,
           realtimeBiometricsEnabled: realtimeBiometrics,
           rfidGateBoomBarrier: rfidGate,
+          gpsTrackingEnabled: true,
         },
+        adminUsername: adminUsername.trim(),
+        adminPasswordPreview: adminPasswordPreview.trim(),
       });
 
       setIsSubmitting(false);
@@ -273,22 +285,20 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                 key={s.num}
                 type="button"
                 onClick={() => setStep(s.num)}
-                className={`flex items-center gap-2 text-xs font-bold transition-colors ${
-                  step === s.num
+                className={`flex items-center gap-2 text-xs font-bold transition-colors ${step === s.num
                     ? "text-blue-600"
                     : step > s.num
-                    ? "text-emerald-600"
-                    : "text-slate-400"
-                }`}
+                      ? "text-emerald-600"
+                      : "text-slate-400"
+                  }`}
               >
                 <div
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                    step === s.num
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${step === s.num
                       ? "bg-blue-600 text-white shadow-xs"
                       : step > s.num
-                      ? "bg-emerald-100 text-emerald-700"
-                      : "bg-slate-100 text-slate-500"
-                  }`}
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-slate-100 text-slate-500"
+                    }`}
                 >
                   {s.num}
                 </div>
@@ -604,16 +614,15 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       <label
                         key={mod.key}
                         onClick={() => toggleModule(mod.key)}
-                        className={`flex items-start gap-3 p-3 rounded-xl border transition-all cursor-pointer ${
-                          isChecked
+                        className={`flex items-start gap-3 p-3 rounded-xl border transition-all cursor-pointer ${isChecked
                             ? "bg-blue-50/60 border-blue-300 shadow-2xs"
                             : "bg-white border-slate-200 hover:border-slate-300 opacity-70"
-                        }`}
+                          }`}
                       >
                         <input
                           type="checkbox"
                           checked={isChecked}
-                          onChange={() => {}} // Handled by label click
+                          onChange={() => { }} // Handled by label click
                           className="mt-1 w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
                         />
                         <div className="flex-1 min-w-0">

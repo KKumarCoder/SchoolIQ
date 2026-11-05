@@ -1,12 +1,17 @@
 import { Metadata } from "next";
+import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { MasterAdminDashboardView } from "@/components/master-admin/MasterAdminDashboardView";
 
 export const metadata: Metadata = {
-  title: "Master Admin Console | SchoolIQ by ANVAYROBO",
+  title: "SaaS Master Console | SchoolIQ by ANVAYROBO",
   description:
-    "Centralized SaaS administration, multi-tenant school onboarding, module licensing, and internal team management.",
+    "Centralized multi-tenant school onboarding, granular module licensing, biometric hardware, and role credential management.",
 };
 
 export default function MasterAdminPage() {
-  return <MasterAdminDashboardView />;
+  return (
+    <DashboardLayout>
+      <MasterAdminDashboardView />
+    </DashboardLayout>
+  );
 }
