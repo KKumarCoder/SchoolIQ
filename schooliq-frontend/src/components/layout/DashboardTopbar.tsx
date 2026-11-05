@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Menu, Search, HelpCircle, Command } from "lucide-react";
+import Link from "next/link";
+import { Menu, Search, HelpCircle, Command, ShieldCheck } from "lucide-react";
 import { GlobalSearch } from "./GlobalSearch";
 import { NotificationDropdown } from "./NotificationDropdown";
 import { ProfileDropdown } from "./ProfileDropdown";
@@ -72,6 +73,16 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
 
         {/* Right: Notifications, Help, Profile */}
         <div className="flex items-center gap-2 sm:gap-3">
+          {/* Master Admin Portal Direct Link */}
+          <Link
+            href="/master-admin"
+            title="Open ANVAYROBO Master Admin Console"
+            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-colors border border-blue-200"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
+            <span>Master Admin</span>
+          </Link>
+
           {/* Notification Bell Dropdown */}
           <NotificationDropdown />
 

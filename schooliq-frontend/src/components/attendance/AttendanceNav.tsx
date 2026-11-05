@@ -233,11 +233,9 @@ export const AttendanceNav: React.FC = () => {
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUpOrLeave}
             onMouseLeave={handleMouseUpOrLeave}
-            className="flex items-center gap-1.5 overflow-x-auto py-1 scroll-smooth flex-1 cursor-grab active:cursor-grabbing select-none"
+            className="flex items-center gap-1.5 overflow-x-auto py-1 pb-2 light-scrollbar scroll-smooth flex-1 cursor-grab active:cursor-grabbing select-none"
             style={{
               WebkitOverflowScrolling: "touch",
-              scrollbarWidth: "thin",
-              scrollbarColor: "#CBD5E1 transparent",
             }}
           >
             {navItems.map((item) => {

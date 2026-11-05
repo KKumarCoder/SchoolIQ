@@ -72,3 +72,4 @@ export const QRCodeImage: React.FC<QRCodeImageProps> = ({
     />
   );
 };
+
