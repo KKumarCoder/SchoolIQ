@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { username, password, schoolCode, academicSession } = body;
+    const { username, password, schoolCode, academicSession, mode } = body;
 
     const trimmedUser = (username || "").trim().toLowerCase();
     const cleanPass = (password || "").trim();
@@ -11,25 +11,24 @@ export async function POST(req: NextRequest) {
     const masterAdminEmail = (process.env.MASTER_ADMIN_EMAIL || "support@anvayrobo.com").trim().toLowerCase();
     const masterAdminPassword = (process.env.MASTER_ADMIN_PASSWORD || "Amitkumar12@").trim();
 
-    // 1. Check Master Admin Credentials (Secure Server-Side Check from .env)
-    if (trimmedUser === masterAdminEmail && cleanPass === masterAdminPassword) {
-      return NextResponse.json({
-        success: true,
-        userType: "MASTER_ADMIN",
-        redirectTo: "/master-admin",
-        user: {
-          id: "master-admin-01",
-          name: "Amit Kumar",
-          email: masterAdminEmail,
-          role: "PLATFORM_SUPER_ADMIN",
-          avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-        },
-        message: "Welcome back Amit Kumar! Platform Super Admin authenticated.",
-      });
-    }
+    // 1. Dedicated Master Admin Authentication Check (Only for mode === "MASTER_ADMIN")
+    if (mode === "MASTER_ADMIN") {
+      if (trimmedUser === masterAdminEmail && cleanPass === masterAdminPassword) {
+        return NextResponse.json({
+          success: true,
+          userType: "MASTER_ADMIN",
+          redirectTo: "/master-admin",
+          user: {
+            id: "master-admin-01",
+            name: "Amit Kumar",
+            email: masterAdminEmail,
+            role: "PLATFORM_SUPER_ADMIN",
+            avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+          },
+          message: "Welcome back Amit Kumar! Platform Super Admin authenticated.",
+        });
+      }
 
-    // If attempting Master Admin with wrong password
-    if (trimmedUser === masterAdminEmail && cleanPass !== masterAdminPassword) {
       return NextResponse.json(
         {
           success: false,
@@ -39,7 +38,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. School User Authentication
+    // 2. School User Authentication (Users enter their email and password sent to them)
     return NextResponse.json({
       success: true,
       userType: "SCHOOL_USER",
@@ -59,4 +58,3 @@ export async function POST(req: NextRequest) {
     );
   }
 }
-

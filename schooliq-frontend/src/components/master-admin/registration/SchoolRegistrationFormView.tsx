@@ -720,7 +720,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
 
   const copyCredentials = () => {
     if (!registeredTenant) return;
-    const creds = `*Official SchoolIQ ERP Credentials:*\n🏫 School: ${registeredTenant.name}\n🔑 School Code: ${registeredTenant.schoolCode}\n🌐 Portal Login URL: http://localhost:3000/login\n👤 Admin Username: ${registeredTenant.adminUsername}\n🔒 Password: ${registeredTenant.adminPasswordPreview}\n📦 Active Modules: ${registeredTenant.enabledModules.length} Modules`;
+    const creds = `*Official SchoolIQ ERP Credentials:*\n🏫 School: ${registeredTenant.name}\n🔑 School Code: ${registeredTenant.schoolCode}\n🌐 Portal Login URL: http://localhost:3000/login?code=${registeredTenant.schoolCode}\n👤 Admin Username: ${registeredTenant.adminUsername}\n🔒 Password: ${registeredTenant.adminPasswordPreview}\n📦 Active Modules: ${registeredTenant.enabledModules.length} Modules`;
     navigator.clipboard.writeText(creds);
     setCopiedStatus(true);
     setTimeout(() => setCopiedStatus(false), 2000);
@@ -2468,7 +2468,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
                 {copiedStatus ? "Copied to Clipboard!" : "Copy Full Credentials"}
               </Button>
 
-              <Link href="/login" target="_blank">
+              <Link href={`/login?code=${registeredTenant.schoolCode}`} target="_blank">
                 <Button size="sm" className="text-xs bg-blue-600 hover:bg-blue-700 text-white font-bold">
                   <ExternalLink className="w-3.5 h-3.5 mr-1" />
                   Test Login as School

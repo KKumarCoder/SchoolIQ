@@ -9,6 +9,8 @@ import { NotificationDropdown } from "./NotificationDropdown";
 import { ProfileDropdown } from "./ProfileDropdown";
 import { SchoolSwitcher } from "./SchoolSwitcher";
 import { DigitalClockWatch } from "./DigitalClockWatch";
+import { getActiveAuthSession } from "@/services/masterAdminStore";
+import { AuthSession } from "@/types/masterAdmin";
 
 interface DashboardTopbarProps {
   onToggleSidebar: () => void;
@@ -19,7 +21,25 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
 }) => {
   const pathname = usePathname();
   const [showSearchModal, setShowSearchModal] = useState(false);
-  const isMasterAdmin = pathname.startsWith("/master-admin");
+  const [activeSession, setActiveSession] = useState<AuthSession | null>(null);
+
+  const isMasterAdminRoute = pathname.startsWith("/master-admin");
+
+  useEffect(() => {
+    const loadSession = () => {
+      setActiveSession(getActiveAuthSession());
+    };
+    loadSession();
+
+    window.addEventListener("schooliq_session_updated", loadSession);
+    window.addEventListener("schooliq_tenants_updated", loadSession);
+    return () => {
+      window.removeEventListener("schooliq_session_updated", loadSession);
+      window.removeEventListener("schooliq_tenants_updated", loadSession);
+    };
+  }, []);
+
+  const isMasterAdminUser = activeSession?.userType === "MASTER_ADMIN";
 
   // Global keyboard shortcut listener for Cmd+K / Ctrl+K
   useEffect(() => {
@@ -51,8 +71,8 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
             <Menu className="h-5 w-5" />
           </button>
 
-          {/* Master Admin Title OR School Campus Switcher */}
-          {isMasterAdmin ? (
+          {/* Master Admin Title OR School Campus Badge */}
+          {isMasterAdminRoute ? (
             <div className="hidden md:flex flex-col shrink-0 pr-2">
               <h1 className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight leading-tight flex items-center gap-1.5">
                 <span>ANVAYROBO – Master Admin Console</span>
@@ -76,7 +96,7 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
               <div className="flex items-center gap-2 truncate">
                 <Search className="h-4 w-4 text-[#2563EB] shrink-0" />
                 <span className="truncate text-slate-500 font-medium">
-                  {isMasterAdmin ? "Search schools, modules, tickets..." : "Search students, enquiries..."}
+                  {isMasterAdminRoute ? "Search schools, modules, tickets..." : "Search students, enquiries..."}
                 </span>
               </div>
               <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded-md bg-white/80 px-1.5 py-0.5 text-[10.5px] font-mono text-slate-400 border border-slate-200/50 shadow-2xs shrink-0">
@@ -91,8 +111,10 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
 
         {/* Right: Notifications, Help, Profile */}
         <div className="flex items-center gap-2 sm:gap-3">
-          {/* Quick Context Switcher Button */}
-          {isMasterAdmin ? (
+          {/* Quick Context Switcher Button:
+              - ONLY Master Admins can see ERP/Master Admin toggles.
+              - Regular School Users NEVER see any Master Admin buttons. */}
+          {isMasterAdminRoute ? (
             <Link
               href="/"
               title="Open School Tenant Workspace"
@@ -101,7 +123,7 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
               <School className="w-3.5 h-3.5 text-teal-600" />
               <span>School ERP View</span>
             </Link>
-          ) : (
+          ) : isMasterAdminUser ? (
             <Link
               href="/master-admin"
               title="Open ANVAYROBO Master Admin Console"
@@ -110,12 +132,12 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
               <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
               <span>Master Admin</span>
             </Link>
-          )}
+          ) : null}
 
           {/* Notification Bell Dropdown with Red Dot */}
           <div className="relative">
             <NotificationDropdown />
-            {isMasterAdmin && (
+            {isMasterAdminRoute && (
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white pointer-events-none" />
             )}
           </div>
@@ -131,10 +153,26 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
 
           {/* Profile Dropdown */}
           <ProfileDropdown
-            name={isMasterAdmin ? "Amit Kumar" : "Dr. Rajeshwar Sharma"}
-            role={isMasterAdmin ? "Platform Super Admin" : "Principal"}
-            id={isMasterAdmin ? "SUPER-ADMIN" : "PR-0428"}
-            email={isMasterAdmin ? "amit@anvayrobo.com" : "principal@dpa.edu"}
+            name={
+              isMasterAdminRoute
+                ? "Amit Kumar"
+                : activeSession?.user?.name || activeSession?.tenant?.principalName || "Dr. Rajeshwar Sharma"
+            }
+            role={
+              isMasterAdminRoute
+                ? "Platform Super Admin"
+                : activeSession?.user?.role || "Principal & Administrator"
+            }
+            id={
+              isMasterAdminRoute
+                ? "SUPER-ADMIN"
+                : activeSession?.user?.id || (activeSession?.tenant?.schoolCode ? `${activeSession.tenant.schoolCode}-ADMIN` : "PR-0428")
+            }
+            email={
+              isMasterAdminRoute
+                ? "amit@anvayrobo.com"
+                : activeSession?.user?.email || activeSession?.tenant?.adminUsername || "principal@dpa.edu"
+            }
           />
         </div>
       </header>

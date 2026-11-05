@@ -4,8 +4,12 @@ import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { Building2, Check, ChevronDown, School, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getMasterSchools, setActiveSchoolTenant, getActiveAuthSession } from "@/services/masterAdminStore";
-import { SchoolTenant } from "@/types/masterAdmin";
+import {
+  getMasterSchools,
+  setActiveSchoolTenant,
+  getActiveAuthSession,
+} from "@/services/masterAdminStore";
+import { SchoolTenant, AuthSession } from "@/types/masterAdmin";
 
 export interface SchoolSwitcherProps {
   className?: string;
@@ -16,6 +20,7 @@ export const SchoolSwitcher: React.FC<SchoolSwitcherProps> = ({
 }) => {
   const [schools, setSchools] = useState<SchoolTenant[]>([]);
   const [selectedSchoolId, setSelectedSchoolId] = useState<string>("");
+  const [activeSession, setActiveSession] = useState<AuthSession | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -23,9 +28,11 @@ export const SchoolSwitcher: React.FC<SchoolSwitcherProps> = ({
     const load = () => {
       const list = getMasterSchools();
       setSchools(list);
-      const activeSession = getActiveAuthSession();
-      if (activeSession?.tenant?.id) {
-        setSelectedSchoolId(activeSession.tenant.id);
+      const session = getActiveAuthSession();
+      setActiveSession(session);
+
+      if (session?.tenant?.id) {
+        setSelectedSchoolId(session.tenant.id);
       } else if (list.length > 0 && !selectedSchoolId) {
         setSelectedSchoolId(list[0].id);
       }
@@ -41,12 +48,16 @@ export const SchoolSwitcher: React.FC<SchoolSwitcherProps> = ({
     };
   }, [selectedSchoolId]);
 
+  const isMasterAdmin = activeSession?.userType === "MASTER_ADMIN";
+
   const selectedSchool =
-    schools.find((s) => s.id === selectedSchoolId) || schools[0] || {
+    activeSession?.tenant ||
+    schools.find((s) => s.id === selectedSchoolId) ||
+    schools[0] || {
       id: "default",
-      name: "Delhi Public School, R.K. Puram",
-      schoolCode: "DPS-RKP",
-      city: "New Delhi",
+      name: "Shri Ram Public School",
+      schoolCode: "SRPS",
+      city: "Dadri",
       enabledModules: [],
     };
 
@@ -68,6 +79,54 @@ export const SchoolSwitcher: React.FC<SchoolSwitcherProps> = ({
     setIsOpen(false);
   };
 
+  // MULTI-TENANT ISOLATION:
+  // If the user is a regular school user (Principal, Admin, Teacher),
+  // they MUST NOT see other schools in the SaaS platform or Master Admin onboarding buttons!
+  if (!isMasterAdmin) {
+    return (
+      <div
+        className={cn(
+          "flex items-center gap-2.5 rounded-xl bg-slate-50/90 px-3 py-1.5 text-xs font-semibold text-slate-800 border border-slate-200/70 shadow-2xs select-none",
+          className
+        )}
+      >
+        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#081B4B] text-teal-300 shrink-0 overflow-hidden shadow-2xs">
+          {selectedSchool.branding?.logoUrl ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={selectedSchool.branding.logoUrl}
+              alt={selectedSchool.name}
+              className="h-full w-full object-contain p-0.5"
+              onError={(e) => {
+                const target = e.currentTarget;
+                if (target.src.includes("schooliqcrm.anvayrobo.com/")) {
+                  const pathPart = target.src.split("schooliqcrm.anvayrobo.com/")[1];
+                  if (pathPart) {
+                    target.src = `/api/media?key=${encodeURIComponent(pathPart)}`;
+                    return;
+                  }
+                }
+                target.style.display = "none";
+              }}
+            />
+          ) : (
+            <School className="h-4 w-4 text-[#00CFE8]" />
+          )}
+        </div>
+        <div className="text-left hidden md:block max-w-[190px]">
+          <span className="block truncate font-bold text-slate-900 leading-tight">
+            {selectedSchool.name}
+          </span>
+          <span className="block text-[9.5px] font-medium text-slate-500 leading-tight">
+            {selectedSchool.city || "Campus"} &bull;{" "}
+            <span className="text-teal-700 font-bold font-mono">{selectedSchool.schoolCode}</span>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // MASTER ADMIN ONLY: Can inspect and switch between registered school tenants
   return (
     <div ref={containerRef} className={cn("relative", className)}>
       <button

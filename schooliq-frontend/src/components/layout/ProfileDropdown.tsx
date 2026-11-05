@@ -12,6 +12,7 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getActiveAuthSession, logoutAuthSession } from "@/services/masterAdminStore";
 
 export interface ProfileDropdownProps {
   name?: string;
@@ -30,6 +31,16 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [isMasterAdmin, setIsMasterAdmin] = useState(false);
+  const [tenantCode, setTenantCode] = useState<string>("");
+
+  useEffect(() => {
+    const session = getActiveAuthSession();
+    setIsMasterAdmin(session?.userType === "MASTER_ADMIN");
+    if (session?.tenant?.schoolCode) {
+      setTenantCode(session.tenant.schoolCode);
+    }
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -50,6 +61,13 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
     .slice(0, 2)
     .join("")
     .toUpperCase();
+
+  const handleSignOut = () => {
+    setIsOpen(false);
+    logoutAuthSession();
+  };
+
+  const logoutUrl = tenantCode ? `/login?code=${tenantCode}` : "/login";
 
   return (
     <div ref={containerRef} className={cn("relative", className)}>
@@ -107,14 +125,17 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
               <span>Profile Settings</span>
             </Link>
 
-            <Link
-              href="/master-admin"
-              onClick={() => setIsOpen(false)}
-              className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl bg-blue-50/80 hover:bg-blue-100/80 text-blue-800 font-bold text-xs transition-colors"
-            >
-              <ShieldCheck className="h-4 w-4 text-blue-600" />
-              <span>Master Admin Console</span>
-            </Link>
+            {/* MULTI-TENANT CHECK: Only show Master Admin Console to actual Master Admins */}
+            {isMasterAdmin && (
+              <Link
+                href="/master-admin"
+                onClick={() => setIsOpen(false)}
+                className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl bg-blue-50/80 hover:bg-blue-100/80 text-blue-800 font-bold text-xs transition-colors"
+              >
+                <ShieldCheck className="h-4 w-4 text-blue-600" />
+                <span>Master Admin Console</span>
+              </Link>
+            )}
 
             <Link
               href="/settings/academic-configuration"
@@ -147,8 +168,8 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
           {/* Sign Out */}
           <div className="pt-1 mt-1 border-t border-slate-100">
             <Link
-              href="/login"
-              onClick={() => setIsOpen(false)}
+              href={logoutUrl}
+              onClick={handleSignOut}
               className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-50 text-rose-600 font-semibold transition-colors"
             >
               <LogOut className="h-4 w-4" />
