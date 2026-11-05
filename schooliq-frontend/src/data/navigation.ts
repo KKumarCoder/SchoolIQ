@@ -461,6 +461,17 @@ export const SIDEBAR_NAVIGATION: NavigationGroup[] = [
     roles: ["Principal", "School Admin", "Accountant"],
     items: [
       {
+        id: "finance-overview",
+        label: "Finance Overview",
+        href: "/finance",
+        iconName: "LayoutDashboard",
+        groupId: "finance",
+        requiredPermission: "finance.fees.view",
+        featureEntitlement: "finance.core",
+        status: "active",
+        description: "Unified finance command center, revenue metrics, and collection KPIs",
+      },
+      {
         id: "fee-management",
         label: "Fee Management",
         href: "/finance/fee-management",
@@ -501,7 +512,7 @@ export const SIDEBAR_NAVIGATION: NavigationGroup[] = [
         groupId: "finance",
         requiredPermission: "finance.scholarships.view",
         featureEntitlement: "finance.concessions",
-        status: "coming-soon",
+        status: "active",
         description: "Merit concessions, sibling discounts, and RTE fee subsidies",
       },
       {
@@ -512,7 +523,7 @@ export const SIDEBAR_NAVIGATION: NavigationGroup[] = [
         groupId: "finance",
         requiredPermission: "finance.refunds.view",
         featureEntitlement: "finance.refunds",
-        status: "coming-soon",
+        status: "active",
         description: "Security deposit and caution money refunds with approval workflow",
       },
     ],
@@ -893,7 +904,7 @@ export const SIDEBAR_NAVIGATION: NavigationGroup[] = [
         groupId: "reports",
         requiredPermission: "reports.finance.view",
         featureEntitlement: "analytics.finance",
-        status: "coming-soon",
+        status: "active",
         description: "Revenue forecasts, fee realization velocity, expense breakdowns",
       },
       {
