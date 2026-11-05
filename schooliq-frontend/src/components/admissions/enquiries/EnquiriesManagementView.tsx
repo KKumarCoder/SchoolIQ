@@ -1,0 +1,816 @@
+"use client";
+
+import React, { useState, useMemo } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  UserPlus,
+  Search,
+  Download,
+  FileSpreadsheet,
+  Eye,
+} from "lucide-react";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
+import { DataTable, Column } from "@/components/ui/DataTable";
+import { Pagination } from "@/components/ui/Pagination";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { Modal } from "@/components/ui/Modal";
+import { useToast } from "@/components/ui/Toast";
+import { AdmissionsNav } from "@/components/admissions/AdmissionsNav";
+import { Enquiry, EnquiryStatus, EnquirySource } from "@/types/admissions";
+import { MOCK_ENQUIRIES, COUNSELLORS } from "@/data/admissions/mockData";
+
+export const EnquiriesManagementView: React.FC = () => {
+  const router = useRouter();
+  const toast = useToast();
+
+  const [enquiries, setEnquiries] = useState<Enquiry[]>(MOCK_ENQUIRIES);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [counsellorFilter, setCounsellorFilter] = useState<string>("all");
+  const [classFilter, setClassFilter] = useState<string>("all");
+  const [sourceFilter, setSourceFilter] = useState<string>("all");
+
+  // Selection & bulk actions
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [showNewModal, setShowNewModal] = useState(false);
+  const [showBulkAssignModal, setShowBulkAssignModal] = useState(false);
+  const [selectedCounsellorForBulk, setSelectedCounsellorForBulk] = useState("");
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // Sorting
+  const [sortColumn, setSortColumn] = useState<string>("createdAt");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+
+  // Add Enquiry form state inside quick modal
+  const [newEnquiryForm, setNewEnquiryForm] = useState({
+    studentName: "",
+    dateOfBirth: "",
+    gender: "Male" as "Male" | "Female" | "Other",
+    parentName: "",
+    relationship: "Father" as "Father" | "Mother" | "Guardian",
+    mobileNumber: "",
+    email: "",
+    interestedClass: "Class 1",
+    previousSchool: "",
+    source: "Website" as EnquirySource,
+    address: "",
+    city: "New Delhi",
+    assignedCounsellor: COUNSELLORS[0],
+    notes: "",
+  });
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+
+  // Filtered and sorted enquiries
+  const filteredData = useMemo(() => {
+    return enquiries.filter((item) => {
+      // Search
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchesSearch =
+          item.studentName.toLowerCase().includes(q) ||
+          item.parentName.toLowerCase().includes(q) ||
+          item.enquiryNumber.toLowerCase().includes(q) ||
+          item.mobileNumber.toLowerCase().includes(q) ||
+          item.email.toLowerCase().includes(q);
+        if (!matchesSearch) return false;
+      }
+      // Status filter
+      if (statusFilter !== "all" && item.status !== statusFilter) return false;
+      // Counsellor filter
+      if (counsellorFilter !== "all" && item.assignedCounsellor !== counsellorFilter) return false;
+      // Class filter
+      if (classFilter !== "all" && item.interestedClass !== classFilter) return false;
+      // Source filter
+      if (sourceFilter !== "all" && item.source !== sourceFilter) return false;
+
+      return true;
+    });
+  }, [enquiries, searchQuery, statusFilter, counsellorFilter, classFilter, sourceFilter]);
+
+  // Sort data
+  const sortedData = useMemo(() => {
+    return [...filteredData].sort((a, b) => {
+      let aVal = a[sortColumn as keyof Enquiry] ?? "";
+      let bVal = b[sortColumn as keyof Enquiry] ?? "";
+      if (typeof aVal === "string") aVal = aVal.toLowerCase();
+      if (typeof bVal === "string") bVal = bVal.toLowerCase();
+
+      if (aVal < bVal) return sortDirection === "asc" ? -1 : 1;
+      if (aVal > bVal) return sortDirection === "asc" ? 1 : -1;
+      return 0;
+    });
+  }, [filteredData, sortColumn, sortDirection]);
+
+  // Paginated records
+  const paginatedData = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return sortedData.slice(start, start + pageSize);
+  }, [sortedData, currentPage, pageSize]);
+
+  const totalPages = Math.ceil(sortedData.length / pageSize) || 1;
+
+  const handleSort = (key: string) => {
+    if (sortColumn === key) {
+      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortColumn(key);
+      setSortDirection("asc");
+    }
+  };
+
+  const handleSelectRow = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
+  };
+
+  const handleSelectAll = () => {
+    if (selectedIds.length === paginatedData.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(paginatedData.map((d) => d.id));
+    }
+  };
+
+  // Bulk actions
+  const handleBulkMarkContacted = () => {
+    setEnquiries((prev) =>
+      prev.map((e) =>
+        selectedIds.includes(e.id) ? { ...e, status: "contacted" as EnquiryStatus } : e
+      )
+    );
+    toast.success(
+      "Enquiries Updated",
+      `${selectedIds.length} lead(s) marked as Contacted.`
+    );
+    setSelectedIds([]);
+  };
+
+  const handleBulkAssignCounsellor = () => {
+    if (!selectedCounsellorForBulk) return;
+    setEnquiries((prev) =>
+      prev.map((e) =>
+        selectedIds.includes(e.id)
+          ? { ...e, assignedCounsellor: selectedCounsellorForBulk }
+          : e
+      )
+    );
+    toast.success(
+      "Counsellor Assigned",
+      `Assigned ${selectedIds.length} lead(s) to ${selectedCounsellorForBulk}.`
+    );
+    setSelectedIds([]);
+    setShowBulkAssignModal(false);
+  };
+
+  const handleExportCSV = () => {
+    const headers = [
+      "Enquiry Number",
+      "Student Name",
+      "Parent Name",
+      "Contact",
+      "Email",
+      "Class",
+      "Source",
+      "Counsellor",
+      "Status",
+    ];
+    const rows = filteredData.map((e) => [
+      e.enquiryNumber,
+      e.studentName,
+      e.parentName,
+      e.mobileNumber,
+      e.email,
+      e.interestedClass,
+      e.source,
+      e.assignedCounsellor,
+      e.status,
+    ]);
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((r) => r.map((c) => `"${c}"`).join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `schooliq_enquiries_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Export Complete", `Exported ${filteredData.length} enquiries to CSV.`);
+  };
+
+  // Form Validation and submission for Add Enquiry
+  const validateForm = () => {
+    const errors: Record<string, string> = {};
+    if (!newEnquiryForm.studentName.trim()) {
+      errors.studentName = "Student name is required";
+    }
+    if (!newEnquiryForm.parentName.trim()) {
+      errors.parentName = "Parent/Guardian name is required";
+    }
+    if (!newEnquiryForm.mobileNumber.trim()) {
+      errors.mobileNumber = "Mobile number is required";
+    } else if (!/^[0-9+ -]{10,14}$/.test(newEnquiryForm.mobileNumber.trim())) {
+      errors.mobileNumber = "Valid 10-digit mobile number required";
+    }
+    if (newEnquiryForm.email.trim() && !/^\S+@\S+\.\S+$/.test(newEnquiryForm.email.trim())) {
+      errors.email = "Invalid email address format";
+    }
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const handleCreateEnquiry = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateForm()) return;
+
+    const newId = `enq-${Math.floor(100 + Math.random() * 900)}`;
+    const newEnqNumber = `ENQ-2026-${Math.floor(150 + Math.random() * 850)}`;
+
+    const created: Enquiry = {
+      id: newId,
+      enquiryNumber: newEnqNumber,
+      studentName: newEnquiryForm.studentName,
+      dateOfBirth: newEnquiryForm.dateOfBirth || "2018-01-01",
+      gender: newEnquiryForm.gender,
+      parentName: newEnquiryForm.parentName,
+      relationship: newEnquiryForm.relationship,
+      mobileNumber: newEnquiryForm.mobileNumber,
+      email: newEnquiryForm.email || `${newEnquiryForm.studentName.toLowerCase().replace(/\s/g, "")}@example.com`,
+      interestedClass: newEnquiryForm.interestedClass,
+      previousSchool: newEnquiryForm.previousSchool,
+      source: newEnquiryForm.source,
+      address: newEnquiryForm.address,
+      city: newEnquiryForm.city,
+      assignedCounsellor: newEnquiryForm.assignedCounsellor,
+      status: "new",
+      priority: "High",
+      notes: newEnquiryForm.notes,
+      createdAt: new Date().toISOString(),
+      timeline: [
+        {
+          id: `t-${Date.now()}`,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          title: "Enquiry Registered",
+          description: "Logged via SchoolIQ Registrar Portal",
+          performedBy: "Current User",
+          type: "status_change",
+        },
+      ],
+    };
+
+    setEnquiries((prev) => [created, ...prev]);
+    toast.success("Enquiry Logged", `Record ${created.enquiryNumber} for ${created.studentName} created.`);
+    setShowNewModal(false);
+    // Reset form
+    setNewEnquiryForm({
+      studentName: "",
+      dateOfBirth: "",
+      gender: "Male",
+      parentName: "",
+      relationship: "Father",
+      mobileNumber: "",
+      email: "",
+      interestedClass: "Class 1",
+      previousSchool: "",
+      source: "Campus Walk-in",
+      address: "",
+      city: "New Delhi",
+      assignedCounsellor: COUNSELLORS[0],
+      notes: "",
+    });
+  };
+
+  // Table Columns
+  const columns: Column<Enquiry>[] = [
+    {
+      key: "enquiryNumber",
+      header: "Enquiry ID",
+      sortable: true,
+      render: (row) => (
+        <span className="font-mono text-[11px] font-bold text-[#2563EB]">
+          {row.enquiryNumber}
+        </span>
+      ),
+    },
+    {
+      key: "studentName",
+      header: "Student & Parent",
+      sortable: true,
+      render: (row) => (
+        <div>
+          <p className="font-bold text-slate-900">{row.studentName}</p>
+          <p className="text-[11px] text-slate-400">
+            {row.parentName} ({row.relationship})
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: "mobileNumber",
+      header: "Contact",
+      render: (row) => (
+        <div>
+          <p className="font-medium text-slate-700">{row.mobileNumber}</p>
+          <p className="text-[10.5px] text-slate-400 truncate max-w-[140px]">
+            {row.email}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: "interestedClass",
+      header: "Class",
+      sortable: true,
+      render: (row) => (
+        <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+          {row.interestedClass}
+        </span>
+      ),
+    },
+    {
+      key: "source",
+      header: "Source",
+      sortable: true,
+      render: (row) => <span className="text-slate-600">{row.source}</span>,
+    },
+    {
+      key: "assignedCounsellor",
+      header: "Counsellor",
+      sortable: true,
+      render: (row) => (
+        <span className="font-medium text-slate-800">{row.assignedCounsellor}</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortable: true,
+      render: (row) => {
+        const variantMap = {
+          new: "info" as const,
+          contacted: "teal" as const,
+          follow_up: "warning" as const,
+          converted: "success" as const,
+          closed: "neutral" as const,
+        };
+        return (
+          <StatusBadge variant={variantMap[row.status] || "neutral"} size="sm">
+            {row.status.replace("_", " ")}
+          </StatusBadge>
+        );
+      },
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (row) => (
+        <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+          <Link href={`/admissions/enquiries/${row.id}`} title="Inspect Enquiry">
+            <button className="p-1.5 rounded-lg text-slate-400 hover:text-[#2563EB] hover:bg-blue-50 transition-colors">
+              <Eye className="h-4 w-4" />
+            </button>
+          </Link>
+          <Link href={`/admissions/applications/new?enquiryId=${row.id}`} title="Convert to Application">
+            <button className="p-1.5 rounded-lg text-slate-400 hover:text-[#00BFA6] hover:bg-teal-50 transition-colors">
+              <FileSpreadsheet className="h-4 w-4" />
+            </button>
+          </Link>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Page Header */}
+      <PageHeader
+        title="Enquiry Management"
+        subtitle="Intake funnel, prospective student tracking, and counsellor assignments"
+        breadcrumbs={[
+          { label: "Admissions CRM", href: "/admissions/overview" },
+          { label: "Enquiries" },
+        ]}
+        actions={
+          <div className="flex items-center gap-2.5">
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<Download className="h-4 w-4" />}
+              onClick={handleExportCSV}
+            >
+              Export CSV
+            </Button>
+            <Button
+              variant="teal"
+              size="sm"
+              icon={<UserPlus className="h-4 w-4" />}
+              onClick={() => setShowNewModal(true)}
+            >
+              Add New Enquiry
+            </Button>
+          </div>
+        }
+      />
+
+      {/* Module Navigation Subbar */}
+      <AdmissionsNav />
+
+      {/* Filter & Search Bar */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs">
+        {/* Search input */}
+        <div className="relative w-full sm:max-w-md">
+          <Input
+            placeholder="Search student, parent, enquiry ID, or phone..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
+            prefixIcon={<Search className="h-4 w-4 text-slate-400" />}
+          />
+        </div>
+
+        {/* Quick Dropdown Filters */}
+        <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto">
+          <Select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-36"
+          >
+            <option value="all">All Statuses</option>
+            <option value="new">New</option>
+            <option value="contacted">Contacted</option>
+            <option value="follow_up">Follow-up</option>
+            <option value="converted">Converted</option>
+            <option value="closed">Closed</option>
+          </Select>
+
+          <Select
+            value={counsellorFilter}
+            onChange={(e) => {
+              setCounsellorFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-40"
+          >
+            <option value="all">All Counsellors</option>
+            {COUNSELLORS.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </Select>
+
+          <Select
+            value={classFilter}
+            onChange={(e) => {
+              setClassFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-32"
+          >
+            <option value="all">All Classes</option>
+            <option value="Nursery">Nursery</option>
+            <option value="Class 1">Class 1</option>
+            <option value="Class 2">Class 2</option>
+            <option value="Class 3">Class 3</option>
+            <option value="Class 5">Class 5</option>
+            <option value="Class 6">Class 6</option>
+            <option value="Class 8">Class 8</option>
+            <option value="Class 10">Class 10</option>
+          </Select>
+
+          <Select
+            value={sourceFilter}
+            onChange={(e) => {
+              setSourceFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-36"
+          >
+            <option value="all">All Sources</option>
+            <option value="Website">Website</option>
+            <option value="Campus Walk-in">Walk-in</option>
+            <option value="Parent Referral">Referral</option>
+            <option value="Social Media">Social Media</option>
+            <option value="Google Ads">Google Ads</option>
+            <option value="Education Fair">Education Fair</option>
+          </Select>
+        </div>
+      </div>
+
+      {/* Bulk Action Notification Bar when rows selected */}
+      {selectedIds.length > 0 && (
+        <div className="flex items-center justify-between p-3 rounded-2xl bg-[#081B4B] text-white animate-in fade-in duration-150">
+          <div className="flex items-center gap-2 pl-2 text-xs font-semibold">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-teal-400 text-slate-950 font-bold text-[10px]">
+              {selectedIds.length}
+            </span>
+            <span>Enquiries Selected</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="xs"
+              className="bg-white/10 text-white border-white/20 hover:bg-white/20"
+              onClick={handleBulkMarkContacted}
+            >
+              Mark Contacted
+            </Button>
+            <Button
+              variant="teal"
+              size="xs"
+              onClick={() => {
+                setSelectedCounsellorForBulk(COUNSELLORS[0]);
+                setShowBulkAssignModal(true);
+              }}
+            >
+              Assign Counsellor
+            </Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              className="text-slate-300 hover:text-white"
+              onClick={() => setSelectedIds([])}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Enquiries Data Table */}
+      <DataTable
+        columns={columns}
+        data={paginatedData}
+        rowKey={(row) => row.id}
+        sortColumn={sortColumn}
+        sortDirection={sortDirection}
+        onSort={handleSort}
+        selectedIds={selectedIds}
+        onSelectRow={handleSelectRow}
+        onSelectAll={handleSelectAll}
+        onRowClick={(row) => router.push(`/admissions/enquiries/${row.id}`)}
+      />
+
+      {/* Pagination Bar */}
+      <Pagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        totalItems={sortedData.length}
+        pageSize={pageSize}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setCurrentPage(1);
+        }}
+      />
+
+      {/* Modal: Add New Enquiry */}
+      <Modal
+        isOpen={showNewModal}
+        onClose={() => setShowNewModal(false)}
+        title="Intake New Enquiry"
+        description="Register a prospective student enquiry directly into the admissions pipeline."
+        size="lg"
+      >
+        <form onSubmit={handleCreateEnquiry} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <Input
+              label="Student Full Name *"
+              placeholder="e.g. Aarav Sharma"
+              value={newEnquiryForm.studentName}
+              onChange={(e) =>
+                setNewEnquiryForm({ ...newEnquiryForm, studentName: e.target.value })
+              }
+              error={formErrors.studentName}
+            />
+
+            <Input
+              label="Date of Birth"
+              type="date"
+              value={newEnquiryForm.dateOfBirth}
+              onChange={(e) =>
+                setNewEnquiryForm({ ...newEnquiryForm, dateOfBirth: e.target.value })
+              }
+            />
+
+            <Select
+              label="Gender"
+              value={newEnquiryForm.gender}
+              onChange={(e) =>
+                setNewEnquiryForm({
+                  ...newEnquiryForm,
+                  gender: e.target.value as "Male" | "Female" | "Other",
+                })
+              }
+            >
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </Select>
+
+            <Select
+              label="Interested Class *"
+              value={newEnquiryForm.interestedClass}
+              onChange={(e) =>
+                setNewEnquiryForm({ ...newEnquiryForm, interestedClass: e.target.value })
+              }
+            >
+              <option value="Nursery">Nursery</option>
+              <option value="KG">KG</option>
+              <option value="Class 1">Class 1</option>
+              <option value="Class 2">Class 2</option>
+              <option value="Class 3">Class 3</option>
+              <option value="Class 4">Class 4</option>
+              <option value="Class 5">Class 5</option>
+              <option value="Class 6">Class 6</option>
+              <option value="Class 7">Class 7</option>
+              <option value="Class 8">Class 8</option>
+              <option value="Class 9">Class 9</option>
+              <option value="Class 10">Class 10</option>
+              <option value="Class 11">Class 11</option>
+            </Select>
+
+            <Input
+              label="Parent / Guardian Name *"
+              placeholder="e.g. Rajesh Sharma"
+              value={newEnquiryForm.parentName}
+              onChange={(e) =>
+                setNewEnquiryForm({ ...newEnquiryForm, parentName: e.target.value })
+              }
+              error={formErrors.parentName}
+            />
+
+            <Select
+              label="Relationship"
+              value={newEnquiryForm.relationship}
+              onChange={(e) =>
+                setNewEnquiryForm({
+                  ...newEnquiryForm,
+                  relationship: e.target.value as "Father" | "Mother" | "Guardian",
+                })
+              }
+            >
+              <option value="Father">Father</option>
+              <option value="Mother">Mother</option>
+              <option value="Guardian">Guardian</option>
+            </Select>
+
+            <Input
+              label="Mobile Number *"
+              placeholder="e.g. +91 98112 43210"
+              value={newEnquiryForm.mobileNumber}
+              onChange={(e) =>
+                setNewEnquiryForm({ ...newEnquiryForm, mobileNumber: e.target.value })
+              }
+              error={formErrors.mobileNumber}
+            />
+
+            <Input
+              label="Email Address"
+              type="email"
+              placeholder="e.g. rajesh@gmail.com"
+              value={newEnquiryForm.email}
+              onChange={(e) =>
+                setNewEnquiryForm({ ...newEnquiryForm, email: e.target.value })
+              }
+              error={formErrors.email}
+            />
+
+            <Select
+              label="Enquiry Source"
+              value={newEnquiryForm.source}
+              onChange={(e) =>
+                setNewEnquiryForm({
+                  ...newEnquiryForm,
+                  source: e.target.value as EnquirySource,
+                })
+              }
+            >
+              <option value="Website">Website</option>
+              <option value="Campus Walk-in">Campus Walk-in</option>
+              <option value="Parent Referral">Parent Referral</option>
+              <option value="Social Media">Social Media</option>
+              <option value="Google Ads">Google Ads</option>
+              <option value="Education Fair">Education Fair</option>
+              <option value="Phone Enquiry">Phone Enquiry</option>
+            </Select>
+
+            <Select
+              label="Assigned Counsellor"
+              value={newEnquiryForm.assignedCounsellor}
+              onChange={(e) =>
+                setNewEnquiryForm({
+                  ...newEnquiryForm,
+                  assignedCounsellor: e.target.value,
+                })
+              }
+            >
+              {COUNSELLORS.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <Input
+            label="Previous School (if applicable)"
+            placeholder="e.g. St. Xavier's Junior School"
+            value={newEnquiryForm.previousSchool}
+            onChange={(e) =>
+              setNewEnquiryForm({ ...newEnquiryForm, previousSchool: e.target.value })
+            }
+          />
+
+          <Input
+            label="Residential Address"
+            placeholder="e.g. B-42, Sector 14, New Delhi"
+            value={newEnquiryForm.address}
+            onChange={(e) =>
+              setNewEnquiryForm({ ...newEnquiryForm, address: e.target.value })
+            }
+          />
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Internal Counsellor Notes
+            </label>
+            <textarea
+              rows={2}
+              placeholder="Parent requested details about school transport and afternoon activities..."
+              value={newEnquiryForm.notes}
+              onChange={(e) =>
+                setNewEnquiryForm({ ...newEnquiryForm, notes: e.target.value })
+              }
+              className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#00BFA6] focus:outline-hidden"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => setShowNewModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button variant="teal" type="submit">
+              Save & Intake Enquiry
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Bulk Assign Counsellor */}
+      <Modal
+        isOpen={showBulkAssignModal}
+        onClose={() => setShowBulkAssignModal(false)}
+        title="Assign Counsellor in Bulk"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-slate-500">
+            Select the admissions counsellor who will take responsibility for all{" "}
+            <strong>{selectedIds.length}</strong> selected prospective student leads.
+          </p>
+
+          <Select
+            label="Choose Counsellor"
+            value={selectedCounsellorForBulk}
+            onChange={(e) => setSelectedCounsellorForBulk(e.target.value)}
+          >
+            {COUNSELLORS.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </Select>
+
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+            <Button variant="outline" onClick={() => setShowBulkAssignModal(false)}>
+              Cancel
+            </Button>
+            <Button variant="teal" onClick={handleBulkAssignCounsellor}>
+              Confirm Reassignment
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+};

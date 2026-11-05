@@ -1,0 +1,210 @@
+"use client";
+
+import React from "react";
+import * as Icons from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export interface AnimatedWaveCardProps {
+  title: string;
+  value: string;
+  trend: string;
+  trendDirection?: "up" | "down" | "neutral";
+  icon: string;
+  accentColor: string;
+  waveColors?: [string, string, string];
+  subtitle?: string;
+  className?: string;
+}
+
+export const AnimatedWaveCard: React.FC<AnimatedWaveCardProps> = ({
+  title,
+  value,
+  trend,
+  trendDirection = "up",
+  icon,
+  accentColor,
+  className,
+}) => {
+  // Resolve Lucide Icon dynamically
+  const IconComponent =
+    (Icons as unknown as Record<string, React.ElementType>)[icon] || Icons.Activity;
+
+  const isNegative = trendDirection === "down";
+
+  // Palette config matching the reference screenshot
+  const getCardTheme = (titleStr: string) => {
+    switch (titleStr) {
+      case "Total Students":
+        return {
+          iconBg: "bg-[#EFF6FF]",
+          iconColor: "text-[#2563EB]",
+          gradientId: "grad-students",
+          waveFill1: "rgba(147, 197, 253, 0.45)",
+          waveFill2: "rgba(96, 165, 250, 0.25)",
+        };
+      case "Total Teachers":
+        return {
+          iconBg: "bg-[#F0FDF9]",
+          iconColor: "text-[#0D9488]",
+          gradientId: "grad-teachers",
+          waveFill1: "rgba(94, 234, 212, 0.45)",
+          waveFill2: "rgba(45, 212, 191, 0.25)",
+        };
+      case "New Enquiries":
+        return {
+          iconBg: "bg-[#EEF2FF]",
+          iconColor: "text-[#6366F1]",
+          gradientId: "grad-enquiries",
+          waveFill1: "rgba(196, 181, 253, 0.45)",
+          waveFill2: "rgba(167, 139, 250, 0.25)",
+        };
+      case "Today's Attendance":
+        return {
+          iconBg: "bg-[#ECFDF5]",
+          iconColor: "text-[#059669]",
+          gradientId: "grad-attendance",
+          waveFill1: "rgba(110, 231, 183, 0.45)",
+          waveFill2: "rgba(52, 211, 153, 0.25)",
+        };
+      case "Fee Collection (MTD)":
+        return {
+          iconBg: "bg-[#FEF3C7]",
+          iconColor: "text-[#D97706]",
+          gradientId: "grad-fees",
+          waveFill1: "rgba(252, 211, 77, 0.45)",
+          waveFill2: "rgba(251, 191, 36, 0.25)",
+        };
+      case "Pending Dues":
+        return {
+          iconBg: "bg-[#FEE2E2]",
+          iconColor: "text-[#DC2626]",
+          gradientId: "grad-dues",
+          waveFill1: "rgba(253, 164, 175, 0.45)",
+          waveFill2: "rgba(244, 63, 94, 0.25)",
+        };
+      default:
+        return {
+          iconBg: "bg-slate-50",
+          iconColor: accentColor,
+          gradientId: "grad-default",
+          waveFill1: `${accentColor}30`,
+          waveFill2: `${accentColor}15`,
+        };
+    }
+  };
+
+  const theme = getCardTheme(title);
+
+  return (
+    <div
+      className={cn(
+        "group relative flex flex-col justify-between overflow-hidden rounded-2xl bg-white",
+        "border border-slate-100/90 shadow-[0_4px_16px_rgba(15,23,42,0.03)]",
+        "transition-all duration-300 hover:shadow-[0_8px_24px_rgba(15,23,42,0.06)] hover:-translate-y-0.5",
+        "min-h-[160px] p-4 select-none",
+        className
+      )}
+    >
+      {/* Top Icon Box */}
+      <div className="relative z-10 flex items-start justify-between">
+        <div
+          className={cn(
+            "flex h-10 w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105",
+            theme.iconBg,
+            theme.iconColor
+          )}
+        >
+          <IconComponent className="h-5 w-5" strokeWidth={2.2} />
+        </div>
+      </div>
+
+      {/* Metric Content */}
+      <div className="relative z-10 mt-3">
+        <p className="text-[12.5px] font-medium text-slate-500">
+          {title}
+        </p>
+        <div className="mt-1 flex items-baseline gap-2">
+          <span className="text-[26px] font-extrabold tracking-tight text-slate-900 leading-none">
+            {value}
+          </span>
+        </div>
+
+        {/* Trend Indicator */}
+        <div className="mt-1.5 flex items-center text-[12px] font-medium">
+          <span
+            className={cn(
+              "font-medium",
+              isNegative ? "text-[#EF4444]" : "text-[#10B981]"
+            )}
+          >
+            {trend}
+          </span>
+        </div>
+      </div>
+
+      {/* Signature Animated Flowing Wave at bottom right/bottom */}
+      <div
+        className="pointer-events-none absolute bottom-0 left-0 right-0 h-16 overflow-hidden z-0"
+        aria-hidden="true"
+      >
+        <div className="relative w-full h-full animate-wave-bob">
+          {/* Wave Layer 1 (Back wave, subtle counter-drift) */}
+          <div className="absolute inset-0 w-[200%] animate-wave-back flex">
+            <svg
+              className="w-1/2 h-full shrink-0"
+              viewBox="0 0 600 70"
+              preserveAspectRatio="none"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M 0 50 C 150 25, 350 65, 450 35 C 520 15, 570 30, 600 45 L 600 70 L 0 70 Z"
+                fill={theme.waveFill2}
+              />
+            </svg>
+            <svg
+              className="w-1/2 h-full shrink-0"
+              viewBox="0 0 600 70"
+              preserveAspectRatio="none"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M 0 50 C 150 25, 350 65, 450 35 C 520 15, 570 30, 600 45 L 600 70 L 0 70 Z"
+                fill={theme.waveFill2}
+              />
+            </svg>
+          </div>
+
+          {/* Wave Layer 2 (Front wave, organic flow rising to right) */}
+          <div className="absolute inset-0 w-[200%] animate-wave-front flex">
+            <svg
+              className="w-1/2 h-full shrink-0"
+              viewBox="0 0 600 70"
+              preserveAspectRatio="none"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M 0 55 C 180 35, 320 60, 420 30 C 500 10, 560 30, 600 40 L 600 70 L 0 70 Z"
+                fill={theme.waveFill1}
+              />
+            </svg>
+            <svg
+              className="w-1/2 h-full shrink-0"
+              viewBox="0 0 600 70"
+              preserveAspectRatio="none"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M 0 55 C 180 35, 320 60, 420 30 C 500 10, 560 30, 600 40 L 600 70 L 0 70 Z"
+                fill={theme.waveFill1}
+              />
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

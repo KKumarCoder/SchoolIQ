@@ -1,0 +1,628 @@
+"use client";
+
+import React, { useState, useMemo } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Search,
+  Download,
+  Plus,
+  ArrowUpRight,
+  IdCard,
+  Eye,
+  CheckCircle2,
+  Users,
+  GraduationCap,
+  Sparkles,
+  Phone,
+} from "lucide-react";
+import { MOCK_STUDENTS } from "@/data/students/mockData";
+import { Student } from "@/types/students";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { DataTable, Column } from "@/components/ui/DataTable";
+import { Pagination } from "@/components/ui/Pagination";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Card } from "@/components/ui/Card";
+import { StudentsNav } from "../StudentsNav";
+
+export const StudentsDirectoryView: React.FC = () => {
+  const router = useRouter();
+
+  // Search & Filters state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [classFilter, setClassFilter] = useState("all");
+  const [sectionFilter, setSectionFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [genderFilter, setGenderFilter] = useState("all");
+
+  // Selection & Pagination
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
+
+  // Filtered dataset
+  const filteredStudents = useMemo(() => {
+    return MOCK_STUDENTS.filter((student) => {
+      const matchesSearch =
+        !searchQuery.trim() ||
+        student.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        student.admissionNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        student.currentRollNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        student.guardians.some((g) =>
+          g.name.toLowerCase().includes(searchQuery.toLowerCase())
+        );
+
+      const matchesClass =
+        classFilter === "all" || student.currentClass === classFilter;
+      const matchesSection =
+        sectionFilter === "all" || student.currentSection === sectionFilter;
+      const matchesStatus =
+        statusFilter === "all" || student.status === statusFilter;
+      const matchesGender =
+        genderFilter === "all" || student.gender === genderFilter;
+
+      return (
+        matchesSearch &&
+        matchesClass &&
+        matchesSection &&
+        matchesStatus &&
+        matchesGender
+      );
+    });
+  }, [searchQuery, classFilter, sectionFilter, statusFilter, genderFilter]);
+
+  // Paginated items
+  const paginatedStudents = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredStudents.slice(start, start + pageSize);
+  }, [filteredStudents, currentPage, pageSize]);
+
+  // Bulk CSV Export
+  const handleExportCSV = () => {
+    const studentsToExport =
+      selectedIds.length > 0
+        ? MOCK_STUDENTS.filter((s) => selectedIds.includes(s.id))
+        : filteredStudents;
+
+    const headers = [
+      "Admission No",
+      "Full Name",
+      "Class",
+      "Section",
+      "Roll No",
+      "Gender",
+      "DOB",
+      "Guardian Name",
+      "Guardian Mobile",
+      "Attendance %",
+      "Status",
+    ];
+
+    const rows = studentsToExport.map((s) => {
+      const primaryG =
+        s.guardians.find((g) => g.isPrimaryContact) || s.guardians[0];
+      return [
+        s.admissionNumber,
+        `"${s.fullName}"`,
+        `"${s.currentClass}"`,
+        s.currentSection,
+        s.currentRollNumber,
+        s.gender,
+        s.dateOfBirth,
+        `"${primaryG?.name || ""}"`,
+        primaryG?.mobile || "",
+        s.attendance.overallPercentage,
+        s.status,
+      ].join(",");
+    });
+
+    const csvContent =
+      "data:text/csv;charset=utf-8," + [headers.join(","), ...rows].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute(
+      "download",
+      `SchoolIQ_Students_${new Date().toISOString().slice(0, 10)}.csv`
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleSelectRow = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
+  };
+
+  const handleSelectAll = () => {
+    if (selectedIds.length === paginatedStudents.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(paginatedStudents.map((s) => s.id));
+    }
+  };
+
+  // Table Columns
+  const columns: Column<Student>[] = [
+    {
+      key: "fullName",
+      header: "Student Identity",
+      render: (student) => (
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-full bg-gradient-to-tr from-blue-600 via-indigo-500 to-teal-400 p-[2px] shrink-0">
+            <div className="h-full w-full rounded-full bg-white flex items-center justify-center font-bold text-xs text-blue-800">
+              {student.firstName[0]}
+              {student.lastName[0]}
+            </div>
+          </div>
+          <div>
+            <Link
+              href={`/academics/students/${student.id}`}
+              className="font-semibold text-slate-900 hover:text-[#2563EB] text-xs transition-colors flex items-center gap-1.5"
+            >
+              <span>{student.fullName}</span>
+              {student.applicationRef && (
+                <span className="text-[10px] text-teal-700 bg-teal-50 border border-teal-200/80 px-1 rounded-sm font-normal">
+                  CRM
+                </span>
+              )}
+            </Link>
+            <div className="flex items-center gap-2 mt-0.5">
+              <span className="font-mono text-[11px] font-medium text-slate-500">
+                {student.admissionNumber}
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="text-[11px] text-slate-500">
+                {student.gender}
+              </span>
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "currentClass",
+      header: "Class & Section",
+      render: (student) => (
+        <div>
+          <span className="font-medium text-slate-800 text-xs">
+            {student.currentClass} - {student.currentSection}
+          </span>
+          <p className="text-[11px] text-slate-500">Roll: #{student.currentRollNumber}</p>
+        </div>
+      ),
+    },
+    {
+      key: "guardians",
+      header: "Primary Contact",
+      render: (student) => {
+        const primary =
+          student.guardians.find((g) => g.isPrimaryContact) ||
+          student.guardians[0];
+        return (
+          <div className="space-y-0.5">
+            <span className="font-medium text-slate-800 text-xs">
+              {primary?.name}
+            </span>
+            <div className="flex items-center gap-1 text-[11px] text-slate-500">
+              <Phone className="h-3 w-3 text-slate-400" />
+              <span>{primary?.mobile}</span>
+              <span className="text-slate-300">({primary?.relationship})</span>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: "attendance",
+      header: "Attendance",
+      render: (student) => {
+        const pct = student.attendance.overallPercentage;
+        const color =
+          pct >= 90
+            ? "text-emerald-700 bg-emerald-50 border-emerald-200"
+            : pct >= 75
+              ? "text-amber-700 bg-amber-50 border-amber-200"
+              : "text-rose-700 bg-rose-50 border-rose-200";
+
+        return (
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border ${color}`}
+            >
+              {pct}%
+            </span>
+            <span className="text-[11px] text-slate-400">
+              ({student.attendance.attendedDays}/
+              {student.attendance.totalWorkingDays}d)
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      key: "fees",
+      header: "Fee Status",
+      render: (student) => {
+        const pending = student.fees.totalPending;
+        return (
+          <div>
+            {pending === 0 ? (
+              <span className="inline-flex items-center gap-1 text-xs text-emerald-600 font-semibold">
+                <CheckCircle2 className="h-3.5 w-3.5" /> Cleared
+              </span>
+            ) : (
+              <div>
+                <span className="text-xs font-semibold text-rose-600">
+                  ₹{pending.toLocaleString("en-IN")}
+                </span>
+                <p className="text-[10px] text-slate-400">Pending</p>
+              </div>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (student) => {
+        const variant =
+          student.status === "Active"
+            ? "success"
+            : student.status === "Transferred"
+              ? "neutral"
+              : student.status === "On Leave"
+                ? "warning"
+                : "danger";
+        return (
+          <StatusBadge variant={variant}>
+            {student.status}
+          </StatusBadge>
+        );
+      },
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (student) => (
+        <div className="flex items-center justify-end gap-1.5">
+          <Link
+            href={`/academics/students/${student.id}`}
+            title="View Full Profile"
+            className="p-1.5 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+          >
+            <Eye className="h-4 w-4" />
+          </Link>
+          <Link
+            href={`/academics/students/${student.id}/id-card`}
+            title="Generate Student ID Card"
+            className="p-1.5 rounded-lg text-slate-600 hover:text-teal-600 hover:bg-teal-50 transition-colors"
+          >
+            <IdCard className="h-4 w-4" />
+          </Link>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Page Header */}
+      <PageHeader
+        title="Student Information System (SIS)"
+        subtitle="Unified directory of permanent student identities, academic records, guardian contacts, and demographics."
+        breadcrumbs={[
+          { label: "Dashboard", href: "/" },
+          { label: "Academics", href: "/academics" },
+          { label: "Students" },
+        ]}
+        actions={
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportCSV}
+              leftIcon={<Download className="h-4 w-4" />}
+            >
+              Export CSV
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => router.push("/academics/students/new")}
+              leftIcon={<Plus className="h-4 w-4" />}
+            >
+              Register Student
+            </Button>
+          </div>
+        }
+      />
+
+      {/* Subnav */}
+      <StudentsNav />
+
+      {/* Admissions CRM Onboarding Notification Banner */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#081B4B] via-[#0E357E] to-[#00BFA6] p-4 text-white shadow-md">
+        <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="h-10 w-10 rounded-xl bg-white/10 backdrop-blur-md flex items-center justify-center shrink-0 border border-white/20">
+              <Sparkles className="h-5 w-5 text-teal-300" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-sm text-white">
+                  Admissions CRM Handoff Active
+                </h3>
+                <span className="rounded-full bg-teal-400/20 px-2 py-0.5 text-[10.5px] font-semibold text-teal-200 border border-teal-400/30">
+                  4 Confirmed Enrollments Ready
+                </span>
+              </div>
+              <p className="text-xs text-slate-200 mt-0.5">
+                New students confirmed through the Admissions CRM are assigned permanent admission numbers and seamlessly imported into SIS.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              href="/admissions/admissions"
+              variant="outline"
+              size="sm"
+              className="bg-white/10 text-white border-white/20 hover:bg-white/20 hover:text-white text-xs"
+            >
+              Review Admissions CRM
+            </Button>
+            <Button
+              href="/academics/students/promotion"
+              variant="secondary"
+              size="sm"
+              className="bg-teal-400 text-slate-950 font-bold hover:bg-teal-300 text-xs"
+              rightIcon={<ArrowUpRight className="h-3.5 w-3.5" />}
+            >
+              Promotion Hub
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Metric KPI Overview Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card className="p-4 bg-white border border-slate-200/80 shadow-xs">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Total Enrolled</p>
+              <h4 className="text-2xl font-bold text-slate-900 mt-1">1,250</h4>
+              <p className="text-[11px] text-emerald-600 font-medium mt-0.5">
+                +42 this session
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+              <Users className="h-5 w-5" />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-4 bg-white border border-slate-200/80 shadow-xs">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Active Students</p>
+              <h4 className="text-2xl font-bold text-slate-900 mt-1">1,238</h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">12 on leave/transferred</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
+              <GraduationCap className="h-5 w-5" />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-4 bg-white border border-slate-200/80 shadow-xs">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Avg Attendance</p>
+              <h4 className="text-2xl font-bold text-slate-900 mt-1">94.6%</h4>
+              <p className="text-[11px] text-emerald-600 font-medium mt-0.5">
+                Above 90% benchmark
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <CheckCircle2 className="h-5 w-5" />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-4 bg-white border border-slate-200/80 shadow-xs">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-slate-500">Pending Dues</p>
+              <h4 className="text-2xl font-bold text-rose-600 mt-1">₹1.20 L</h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">18 students with balance</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+              <span className="font-bold text-lg">₹</span>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      {/* Filter and Search Panel */}
+      <Card className="p-4 bg-white border border-slate-200/80 shadow-xs space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          {/* Search Box */}
+          <div className="lg:col-span-2">
+            <Input
+              placeholder="Search by student, admission #, roll, guardian..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              prefixIcon={<Search className="h-4 w-4 text-slate-400" />}
+            />
+          </div>
+
+          {/* Class Filter */}
+          <Select
+            value={classFilter}
+            onChange={(e) => setClassFilter(e.target.value)}
+          >
+            <option value="all">All Classes</option>
+            <option value="Class 1">Class 1</option>
+            <option value="Class 2">Class 2</option>
+            <option value="Class 3">Class 3</option>
+            <option value="Class 4">Class 4</option>
+            <option value="Class 5">Class 5</option>
+            <option value="Class 6">Class 6</option>
+            <option value="Class 7">Class 7</option>
+            <option value="Class 8">Class 8</option>
+            <option value="Class 9">Class 9</option>
+            <option value="Class 10">Class 10</option>
+            <option value="Class 11">Class 11</option>
+            <option value="Class 12">Class 12</option>
+          </Select>
+
+          {/* Section Filter */}
+          <Select
+            value={sectionFilter}
+            onChange={(e) => setSectionFilter(e.target.value)}
+          >
+            <option value="all">All Sections</option>
+            <option value="A">Section A</option>
+            <option value="B">Section B</option>
+            <option value="C">Section C</option>
+          </Select>
+
+          {/* Status Filter */}
+          <Select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="all">All Statuses</option>
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+            <option value="On Leave">On Leave</option>
+            <option value="Transferred">Transferred</option>
+            <option value="Alumni">Alumni</option>
+          </Select>
+        </div>
+
+        {/* Active Filter Chips & Clear */}
+        {(searchQuery ||
+          classFilter !== "all" ||
+          sectionFilter !== "all" ||
+          statusFilter !== "all" ||
+          genderFilter !== "all") && (
+            <div className="flex items-center gap-2 pt-1 text-xs text-slate-600">
+              <span className="font-medium">Active Filters:</span>
+              {searchQuery && (
+                <span className="bg-slate-100 px-2 py-0.5 rounded-md">
+                  Search: &quot;{searchQuery}&quot;
+                </span>
+              )}
+              {classFilter !== "all" && (
+                <span className="bg-slate-100 px-2 py-0.5 rounded-md">
+                  {classFilter}
+                </span>
+              )}
+              {sectionFilter !== "all" && (
+                <span className="bg-slate-100 px-2 py-0.5 rounded-md">
+                  Sec {sectionFilter}
+                </span>
+              )}
+              {statusFilter !== "all" && (
+                <span className="bg-slate-100 px-2 py-0.5 rounded-md">
+                  {statusFilter}
+                </span>
+              )}
+              <button
+                onClick={() => {
+                  setSearchQuery("");
+                  setClassFilter("all");
+                  setSectionFilter("all");
+                  setStatusFilter("all");
+                  setGenderFilter("all");
+                }}
+                className="text-[#2563EB] hover:underline font-medium ml-2 cursor-pointer"
+              >
+                Reset all
+              </button>
+            </div>
+          )}
+      </Card>
+
+      {/* Bulk Action Bar (when rows selected) */}
+      {selectedIds.length > 0 && (
+        <div className="flex items-center justify-between bg-blue-50/90 border border-blue-200 rounded-xl px-4 py-2.5 text-xs text-blue-900 animate-in fade-in duration-150">
+          <div className="flex items-center gap-2 font-medium">
+            <span>{selectedIds.length} students selected</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportCSV}
+              className="bg-white text-xs"
+            >
+              Export Selected
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => router.push("/academics/students/promotion")}
+              className="bg-white text-xs"
+            >
+              Promote Selected
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelectedIds([])}
+              className="text-slate-600 hover:text-slate-900 text-xs"
+            >
+              Deselect
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Student Data Table */}
+      <DataTable
+        columns={columns}
+        data={paginatedStudents}
+        rowKey={(item) => item.id}
+        selectedIds={selectedIds}
+        onSelectRow={handleSelectRow}
+        onSelectAll={handleSelectAll}
+      />
+
+      {/* Pagination Bar */}
+      <div className="px-4 py-3 bg-white border border-slate-200/80 rounded-2xl flex items-center justify-between shadow-xs">
+        <p className="text-xs text-slate-500">
+          Showing{" "}
+          <span className="font-medium text-slate-800">
+            {filteredStudents.length === 0
+              ? 0
+              : (currentPage - 1) * pageSize + 1}
+          </span>{" "}
+          to{" "}
+          <span className="font-medium text-slate-800">
+            {Math.min(currentPage * pageSize, filteredStudents.length)}
+          </span>{" "}
+          of{" "}
+          <span className="font-medium text-slate-800">
+            {filteredStudents.length}
+          </span>{" "}
+          students
+        </p>
+
+        <Pagination
+          currentPage={currentPage}
+          totalPages={Math.max(1, Math.ceil(filteredStudents.length / pageSize))}
+          onPageChange={setCurrentPage}
+        />
+      </div>
+    </div>
+  );
+};

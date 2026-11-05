@@ -1,0 +1,28 @@
+{
+  "name": "schooliq-monorepo",
+  "version": "1.0.0",
+  "description": "SchoolIQ — AI-Native School Management CRM & ERP SaaS by ANVAYROBO",
+  "private": true,
+  "workspaces": [
+    "schooliq-frontend",
+    "schooliq-backend"
+  ],
+  "scripts": {
+    "dev:frontend": "npm --prefix schooliq-frontend run dev",
+    "dev:backend": "npm --prefix schooliq-backend run dev",
+    "build:frontend": "npm --prefix schooliq-frontend run build",
+    "build:backend": "npm --prefix schooliq-backend run build",
+    "lint:frontend": "npm --prefix schooliq-frontend run lint",
+    "lint:backend": "npm --prefix schooliq-backend run lint"
+  },
+  "keywords": [
+    "schooliq",
+    "crm",
+    "erp",
+    "nextjs",
+    "nestjs",
+    "education"
+  ],
+  "author": "ANVAYROBO",
+  "license": "Private"
+}
