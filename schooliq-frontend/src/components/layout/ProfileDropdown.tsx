@@ -64,10 +64,10 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
         </div>
         <div className="hidden sm:flex flex-col text-left">
           <span className="text-xs font-bold text-slate-900 leading-tight">
-            {role}
+            {name}
           </span>
           <span className="text-[10px] text-slate-400 font-medium leading-tight">
-            ID: {id}
+            {role}
           </span>
         </div>
         <ChevronDown
@@ -82,13 +82,18 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
         <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white p-2.5 shadow-2xl border border-slate-100 z-50 animate-in fade-in zoom-in-95 duration-150 text-xs">
           {/* Header user identity */}
           <div className="px-3 py-2.5 border-b border-slate-100 bg-slate-50/60 rounded-xl mb-1">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-1">
               <p className="font-bold text-slate-900 truncate">{name}</p>
+              {id && (
+                <span className="text-[9px] font-mono text-slate-400">ID: {id}</span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 mt-1">
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-teal-50 text-[9.5px] font-bold text-[#00BFA6]">
                 <ShieldCheck className="h-3 w-3" /> {role}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 truncate mt-0.5">{email}</p>
+            <p className="text-[11px] text-slate-400 truncate mt-1">{email}</p>
           </div>
 
           {/* Navigation Links */}

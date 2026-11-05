@@ -1,5 +1,111 @@
 import { NavigationGroup, UserRole } from "@/types/navigation";
 
+export interface MasterAdminNavItem {
+  id: string;
+  label: string;
+  href: string;
+  iconName: string;
+  description: string;
+  badge?: string;
+  subItems?: { label: string; href: string }[];
+}
+
+export const MASTER_ADMIN_NAVIGATION: MasterAdminNavItem[] = [
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    href: "/master-admin",
+    iconName: "LayoutDashboard",
+    description: "Platform analytics and overview",
+  },
+  {
+    id: "schools",
+    label: "School Management",
+    href: "/master-admin/schools",
+    iconName: "Building2",
+    description: "Onboarding, branches and school profiles",
+    subItems: [
+      { label: "Schools Directory", href: "/master-admin/schools" },
+      { label: "Register New School", href: "/master-admin/schools/register" },
+    ],
+  },
+  {
+    id: "modules",
+    label: "Module Management",
+    href: "/master-admin/modules",
+    iconName: "Layers",
+    description: "Central reusable module library",
+    subItems: [
+      { label: "All Modules Catalog (11)", href: "/master-admin/modules" },
+      { label: "Admissions CRM", href: "/master-admin/modules?module=admissions" },
+      { label: "Academics", href: "/master-admin/modules?module=academics" },
+      { label: "Staff & HR Management", href: "/master-admin/modules?module=staff" },
+      { label: "Examination & Learning", href: "/master-admin/modules?module=examinations" },
+      { label: "Finance", href: "/master-admin/modules?module=finance" },
+      { label: "Transport", href: "/master-admin/modules?module=transport" },
+      { label: "Communication", href: "/master-admin/modules?module=communication" },
+      { label: "AI Intelligence", href: "/master-admin/modules?module=ai-intelligence" },
+      { label: "Operations", href: "/master-admin/modules?module=operations" },
+      { label: "Reports & Analytics", href: "/master-admin/modules?module=reports" },
+      { label: "Settings & Administration", href: "/master-admin/modules?module=settings" },
+    ],
+  },
+  {
+    id: "allocation",
+    label: "School Module Allocation",
+    href: "/master-admin/allocation",
+    iconName: "LayoutGrid",
+    description: "School-wise module access",
+  },
+  {
+    id: "plans",
+    label: "Subscription & Plans",
+    href: "/master-admin/plans",
+    iconName: "CreditCard",
+    description: "Plans, billing and renewals",
+  },
+  {
+    id: "users",
+    label: "User & Role Management",
+    href: "/master-admin/users",
+    iconName: "Users",
+    description: "Platform users and permissions",
+    subItems: [
+      { label: "Platform Team", href: "/master-admin/users" },
+      { label: "School Role Credentials", href: "/master-admin/credentials" },
+    ],
+  },
+  {
+    id: "configuration",
+    label: "Platform Configuration",
+    href: "/master-admin/configuration",
+    iconName: "Settings",
+    description: "Global settings and integrations",
+  },
+  {
+    id: "support",
+    label: "Support & Tickets",
+    href: "/master-admin/support",
+    iconName: "Headphones",
+    description: "Customer support management",
+    badge: "3",
+  },
+  {
+    id: "audit",
+    label: "Audit Logs & Security",
+    href: "/master-admin/audit",
+    iconName: "ShieldCheck",
+    description: "Activity and security monitoring",
+  },
+  {
+    id: "analytics",
+    label: "Reports & Analytics",
+    href: "/master-admin/analytics",
+    iconName: "BarChart3",
+    description: "Platform-wide reporting",
+  },
+];
+
 export const SIDEBAR_NAVIGATION: NavigationGroup[] = [
   {
     id: "overview",
@@ -18,50 +124,6 @@ export const SIDEBAR_NAVIGATION: NavigationGroup[] = [
         status: "active",
         roles: ["Principal", "School Admin", "Vice Principal", "Teacher", "Accountant"],
         description: "Unified Principal Command Center and Key Metrics",
-      },
-    ],
-  },
-  {
-    id: "master-admin",
-    title: "SAAS MASTER ADMIN",
-    defaultOpen: true,
-    roles: ["Principal", "School Admin"],
-    items: [
-      {
-        id: "master-dashboard",
-        label: "Platform Console",
-        href: "/master-admin",
-        iconName: "ShieldCheck",
-        groupId: "master-admin",
-        requiredPermission: "platform.superadmin",
-        featureEntitlement: "saas.masteradmin",
-        status: "active",
-        roles: ["Principal", "School Admin"],
-        description: "Multi-Tenant SaaS command center, charts, and tenant metrics",
-      },
-      {
-        id: "master-register-school",
-        label: "Register New School",
-        href: "/master-admin/register",
-        iconName: "Building2",
-        groupId: "master-admin",
-        requiredPermission: "platform.register_schools",
-        featureEntitlement: "saas.registration",
-        status: "active",
-        roles: ["Principal", "School Admin"],
-        description: "High-density institutional onboarding wizard",
-      },
-      {
-        id: "master-credentials",
-        label: "Role & Credentials",
-        href: "/master-admin/credentials",
-        iconName: "KeyRound",
-        groupId: "master-admin",
-        requiredPermission: "platform.credentials",
-        featureEntitlement: "saas.credentials",
-        status: "active",
-        roles: ["Principal", "School Admin"],
-        description: "User ID & auto-generated password vault",
       },
     ],
   },

@@ -768,9 +768,37 @@ export const authenticateSchoolLogin = (
   username: string,
   password: string
 ): { success: boolean; message: string; session?: AuthSession } => {
+  const normalizedUser = username.trim().toLowerCase();
+
+  // 1. Direct Platform Super Admin Authentication Check
+  if (normalizedUser === "support@anvayrobo.com" && password === "Amitkumar12@") {
+    const session: AuthSession = {
+      isAuthenticated: true,
+      userType: "MASTER_ADMIN",
+      user: {
+        id: "master-admin-01",
+        name: "Amit Kumar",
+        email: "support@anvayrobo.com",
+        role: "PLATFORM_SUPER_ADMIN",
+      },
+    };
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, JSON.stringify(session));
+        window.dispatchEvent(new CustomEvent("schooliq_session_updated", { detail: session }));
+      } catch (e) {
+        console.warn("Session save error:", e);
+      }
+    }
+    return {
+      success: true,
+      message: "Welcome back, Amit Kumar! Authenticated as Platform Super Admin.",
+      session,
+    };
+  }
+
   const schools = getMasterSchools();
   const normalizedCode = schoolCode.trim().toUpperCase();
-  const normalizedUser = username.trim().toLowerCase();
 
   const school = schools.find((s) => s.schoolCode.toUpperCase() === normalizedCode);
   if (!school) {
@@ -891,6 +919,39 @@ export const getActiveAuthSession = (): AuthSession => {
       role: "Principal",
     },
   };
+};
+
+export const setActiveSchoolTenant = (school: SchoolTenant) => {
+  if (typeof window === "undefined") return;
+  const currentSession = getActiveAuthSession();
+  const updated: AuthSession = {
+    ...currentSession,
+    tenant: school,
+    user: currentSession?.user
+      ? {
+          ...currentSession.user,
+          name: school.principalName || currentSession.user.name,
+          email: school.adminUsername || currentSession.user.email,
+        }
+      : {
+          id: `usr-${school.id}`,
+          name: school.principalName || "Principal",
+          email: school.adminUsername || "principal@school.edu",
+          role: "Principal",
+        },
+  };
+  localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, JSON.stringify(updated));
+  window.dispatchEvent(new CustomEvent("schooliq_session_updated", { detail: updated }));
+};
+
+export const setActiveAuthSession = (session: AuthSession) => {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, JSON.stringify(session));
+    window.dispatchEvent(new CustomEvent("schooliq_session_updated", { detail: session }));
+  } catch (e) {
+    console.warn("Session save error:", e);
+  }
 };
 
 export const logoutAuthSession = () => {

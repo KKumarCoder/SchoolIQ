@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Hide Next.js Development Indicator Badge */
+nextjs-portal,
+[data-nextjs-toast],
+div[data-nextjs-dev-overlay] {
+  display: none !important;
+}
+
 :root {
   --background: #F5F8FC;
   --foreground: #0f172a;

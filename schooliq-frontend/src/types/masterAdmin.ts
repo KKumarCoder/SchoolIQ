@@ -1,24 +1,26 @@
 export type ModuleKey =
   | "admissions"
-  | "sis"
   | "academics"
+  | "staff"
+  | "examinations"
+  | "finance"
+  | "transport"
+  | "communication"
+  | "ai-intelligence"
+  | "operations"
+  | "reports"
+  | "settings"
+  | "sis"
   | "timetable"
   | "attendance"
-  | "staff"
-  | "finance"
-  | "examinations"
-  | "transport"
-  | "library"
-  | "operations"
-  | "communication"
-  | "reports";
+  | "library";
 
 export interface ModuleDefinition {
   key: ModuleKey;
   name: string;
   shortCode: string;
   description: string;
-  category: "Core Academic" | "Operations & HR" | "Financials" | "Logistics & Fleet" | "Communication";
+  category: "Core Academic" | "Operations & HR" | "Financials" | "Logistics & Fleet" | "Communication" | "AI & Analytics" | "Administration";
   iconName: string;
   isPopular?: boolean;
 }
@@ -26,114 +28,98 @@ export interface ModuleDefinition {
 export const PLATFORM_MODULES: ModuleDefinition[] = [
   {
     key: "admissions",
-    name: "Admissions CRM & Enrollment",
+    name: "Admissions CRM",
     shortCode: "CRM",
-    description: "Lead intake, counselor follow-ups, document verification, and direct admissions.",
+    description: "Lead intake, counselor follow-ups, applications, document verification, and direct enrollments.",
     category: "Core Academic",
     iconName: "UserPlus",
     isPopular: true,
   },
   {
-    key: "sis",
-    name: "Student Information System (SIS)",
-    shortCode: "SIS",
-    description: "Permanent student directory, house allocations, sibling links, and transfer TC.",
-    category: "Core Academic",
-    iconName: "Users",
-    isPopular: true,
-  },
-  {
     key: "academics",
-    name: "Academics & Curriculum Planner",
+    name: "Academics",
     shortCode: "ACAD",
-    description: "Class & section master, subject syllabus, lesson planning, and homework assignments.",
+    description: "Student Information System (SIS), curriculum planner, classes & sections, timetable, and attendance.",
     category: "Core Academic",
     iconName: "GraduationCap",
     isPopular: true,
   },
   {
-    key: "timetable",
-    name: "AI Timetable & Substitution Engine",
-    shortCode: "TT",
-    description: "Automated schedule collision solver, lab allocations, and absent teacher substitution.",
-    category: "Core Academic",
-    iconName: "CalendarDays",
-  },
-  {
-    key: "attendance",
-    name: "Hybrid Biometric Attendance & Gate Kiosk",
-    shortCode: "ATTN",
-    description: "Posiflow T-6900 USB QR scanner, Realtime Pro 304 Mini face push, roll call & statutory alerts.",
-    category: "Operations & HR",
-    iconName: "ScanLine",
-    isPopular: true,
-  },
-  {
     key: "staff",
-    name: "Staff & HR Payroll Master",
+    name: "Staff & HR Management",
     shortCode: "HR",
-    description: "Faculty directory, biometric punch logs, leave approvals, and automated salary payroll.",
+    description: "Faculty directory, biometric punch logs, leave approvals, workload distribution, and payroll.",
     category: "Operations & HR",
     iconName: "Briefcase",
     isPopular: true,
   },
   {
+    key: "examinations",
+    name: "Examination & Learning",
+    shortCode: "EXAM",
+    description: "Bloom's question bank, AI question papers, CBT exam scheduling, evaluation, and CBSE report cards.",
+    category: "Core Academic",
+    iconName: "FileCheck",
+    isPopular: true,
+  },
+  {
     key: "finance",
-    name: "Finance & Fee Counter Management",
+    name: "Finance",
     shortCode: "FIN",
-    description: "Class fee structures, offline/online counter collection, dues, receipts, and scholarships.",
+    description: "Class fee structures, counter collection, online gateway, defaulter dues, receipts, and scholarships.",
     category: "Financials",
     iconName: "Receipt",
     isPopular: true,
   },
   {
-    key: "examinations",
-    name: "Examinations & CBSE Report Cards",
-    shortCode: "EXAM",
-    description: "Exam scheduling, marks entry, term assessments, and printable CBSE report cards.",
-    category: "Core Academic",
-    iconName: "FileCheck",
-  },
-  {
     key: "transport",
-    name: "Transport & Live Bus Fleet GPS",
+    name: "Transport",
     shortCode: "TRP",
-    description: "Route builder, vehicle stops, driver allocations, and live bus telematics tracking.",
+    description: "Bus fleet management, route builder & stops, driver background checks, and live AIS-140 GPS telematics.",
     category: "Logistics & Fleet",
     iconName: "Bus",
   },
   {
-    key: "library",
-    name: "Digital Library & ISBN Catalog",
-    shortCode: "LIB",
-    description: "Barcode book catalog, student issue/return workflows, and automated fine calculation.",
-    category: "Operations & HR",
-    iconName: "BookOpen",
-  },
-  {
-    key: "operations",
-    name: "Hostel & Visitor Gate Pass",
-    shortCode: "OPS",
-    description: "Hostel room allotments, asset inventory, and visitor security check-in slips.",
-    category: "Operations & HR",
-    iconName: "Building2",
-  },
-  {
     key: "communication",
-    name: "Multi-Channel WhatsApp & SMS Gateway",
+    name: "Communication",
     shortCode: "COMM",
-    description: "Automated attendance alerts, fee reminders, circulars, and parent-teacher broadcast.",
+    description: "WhatsApp Cloud API, DLT bulk SMS, parent-teacher messaging, PTM management, and circulars.",
     category: "Communication",
     iconName: "MessageSquare",
     isPopular: true,
   },
   {
+    key: "ai-intelligence",
+    name: "AI Intelligence",
+    shortCode: "AI",
+    description: "IQ Teach, IQ Assess, IQ Learn, IQ Operate autopilot, IQ Command bar, and AI Principal Copilot.",
+    category: "AI & Analytics",
+    iconName: "Sparkles",
+    isPopular: true,
+  },
+  {
+    key: "operations",
+    name: "Operations",
+    shortCode: "OPS",
+    description: "Workflows, digital documents locker, library ISBN catalog, hostel, gate visitor pass, and ID cards.",
+    category: "Operations & HR",
+    iconName: "Building2",
+  },
+  {
     key: "reports",
-    name: "Executive Analytics & Statutory Reports",
+    name: "Reports & Analytics",
     shortCode: "REP",
-    description: "UDISE+ exports, CBSE 75% compliance, fee deficit projections, and school analytics.",
-    category: "Core Academic",
+    description: "UDISE+ export engine, CBSE 75% compliance, attendance heatmaps, finance velocity, and Sunday AI brief.",
+    category: "AI & Analytics",
     iconName: "BarChart3",
+  },
+  {
+    key: "settings",
+    name: "Settings & Administration",
+    shortCode: "SET",
+    description: "School profile, academic terms, user accounts, granular RBAC, device sessions, and integrations.",
+    category: "Administration",
+    iconName: "Settings",
   },
 ];
 
@@ -314,3 +300,81 @@ export interface AuthSession {
     avatar?: string;
   };
 }
+
+// Module Availability & Testing Status (Requirement 5)
+export type ModuleAvailabilityStatus = "Active" | "Inactive" | "Maintenance";
+
+export type ModuleTestingStatus =
+  | "Passed"
+  | "Failed"
+  | "Partially Tested"
+  | "Not Tested"
+  | "Running";
+
+// 8 Testing Categories (Requirement 2)
+export type TestingCategory =
+  | "frontend_ui"
+  | "backend_api"
+  | "database"
+  | "crud_operations"
+  | "auth_rbac"
+  | "tenant_isolation"
+  | "integration"
+  | "functional_workflow";
+
+export interface IndividualTestResult {
+  id: string;
+  category: TestingCategory;
+  categoryName: string;
+  name: string;
+  description: string;
+  status: "Passed" | "Failed" | "Not Tested" | "Running";
+  durationMs?: number;
+  errorMessage?: string;
+  executedAt?: string;
+  hardwareNote?: string;
+}
+
+export interface ModuleReadinessSummary {
+  isDeveloped: boolean;
+  isFrontendReady: boolean;
+  isBackendReady: boolean;
+  isDatabaseReady: boolean;
+  isHardwareVerified: boolean;
+  readinessScore: number; // 0 - 100 percentage
+  readinessLevel:
+    | "Production Ready"
+    | "Frontend Ready (Backend Pending)"
+    | "Hardware Required"
+    | "Under Testing";
+  readinessNotes: string[];
+}
+
+export interface ModuleTestReport {
+  moduleKey: ModuleKey;
+  moduleName: string;
+  version: string;
+  testingStatus: ModuleTestingStatus;
+  lastTestedAt: string | null;
+  tests: IndividualTestResult[];
+  passCount: number;
+  failCount: number;
+  notTestedCount: number;
+  runningCount: number;
+  readiness: ModuleReadinessSummary;
+}
+
+export interface TestHistoryRecord {
+  id: string;
+  timestamp: string;
+  moduleKey: ModuleKey | "ALL_MODULES";
+  moduleName: string;
+  totalTests: number;
+  passed: number;
+  failed: number;
+  notTested: number;
+  triggeredBy: string;
+  durationMs: number;
+  summary: string;
+}
+

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ToastProvider } from "@/components/ui/Toast";
+import { DemoBanner } from "@/components/layout/DemoBanner";
 
 export const metadata: Metadata = {
   title: "SchoolIQ | ANVAYROBO – AI-Native School Operating System",
@@ -18,8 +19,12 @@ export default function RootLayout({
         className="min-h-full flex flex-col bg-[#F5F8FC] text-slate-800 selection:bg-teal-500 selection:text-white"
         suppressHydrationWarning
       >
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <DemoBanner />
+          {children}
+        </ToastProvider>
       </body>
     </html>
   );
 }
+

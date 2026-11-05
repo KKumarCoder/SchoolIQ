@@ -16,6 +16,8 @@ import {
   Lock,
   Sparkles,
   ExternalLink,
+  Mail,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -44,6 +46,45 @@ export const UserCredentialsView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [scopeFilter, setScopeFilter] = useState<"ALL" | RoleScope>("ALL");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [emailSentId, setEmailSentId] = useState<string | null>(null);
+  const [isEmailingId, setIsEmailingId] = useState<string | null>(null);
+
+  const handleSendEmail = async (c: UserCredentialAccount) => {
+    setIsEmailingId(c.id);
+    try {
+      const school = schools.find((s) => s.schoolCode === c.tenantCode);
+      const res = await fetch("/api/master/send-onboarding-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          schoolName: c.tenantName,
+          schoolCode: c.tenantCode,
+          principalName: c.fullName,
+          adminUsername: c.loginIdentifier,
+          adminPasswordPreview: c.plainPasswordPreview,
+          plan: school?.plan || "Enterprise",
+          enabledModules: school?.enabledModules || [
+            "admissions",
+            "academics",
+            "attendance",
+          ],
+          contactEmail: c.loginIdentifier,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setEmailSentId(c.id);
+        setTimeout(() => setEmailSentId(null), 3000);
+      } else {
+        alert(`Email dispatch error: ${data.error || "Failed to send email."}`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error sending email";
+      alert(msg);
+    } finally {
+      setIsEmailingId(null);
+    }
+  };
 
   // New Credential Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -325,11 +366,10 @@ export const UserCredentialsView: React.FC = () => {
                     {/* Assigned Role */}
                     <td className="py-3 px-4">
                       <span
-                        className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          c.scope === "INTERNAL_ORG"
+                        className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${c.scope === "INTERNAL_ORG"
                             ? "bg-purple-50 text-purple-700 border border-purple-200"
                             : "bg-teal-50 text-teal-800 border border-teal-200"
-                        }`}
+                          }`}
                       >
                         {c.roleDisplayName}
                       </span>
@@ -373,6 +413,28 @@ export const UserCredentialsView: React.FC = () => {
                     {/* Actions */}
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleSendEmail(c)}
+                          disabled={isEmailingId === c.id}
+                          className="px-2 py-1 rounded-md border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 font-medium text-[11px] flex items-center gap-1 transition-all"
+                          title="Send Official Credentials Email via Resend"
+                        >
+                          {emailSentId === c.id ? (
+                            <span className="text-emerald-700 font-bold flex items-center gap-0.5">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Sent!
+                            </span>
+                          ) : isEmailingId === c.id ? (
+                            <span className="flex items-center gap-0.5">
+                              <RefreshCw className="w-3 h-3 animate-spin" /> Sending...
+                            </span>
+                          ) : (
+                            <>
+                              <Mail className="w-3 h-3 text-blue-600" /> Email
+                            </>
+                          )}
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => handleCopyCredentials(c)}
@@ -421,18 +483,17 @@ export const UserCredentialsView: React.FC = () => {
             <div className="grid grid-cols-2 gap-2">
               <label
                 onClick={() => setNewScope("SCHOOL_ROLE")}
-                className={`p-2.5 rounded-xl border cursor-pointer select-none ${
-                  newScope === "SCHOOL_ROLE"
+                className={`p-2.5 rounded-xl border cursor-pointer select-none ${newScope === "SCHOOL_ROLE"
                     ? "bg-blue-50 border-blue-500 font-bold text-blue-800"
                     : "bg-white border-slate-200"
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-2">
                   <input
                     type="radio"
                     name="scope_radio"
                     checked={newScope === "SCHOOL_ROLE"}
-                    onChange={() => {}}
+                    onChange={() => { }}
                   />
                   <span>School Level Role</span>
                 </div>
@@ -440,18 +501,17 @@ export const UserCredentialsView: React.FC = () => {
 
               <label
                 onClick={() => setNewScope("INTERNAL_ORG")}
-                className={`p-2.5 rounded-xl border cursor-pointer select-none ${
-                  newScope === "INTERNAL_ORG"
+                className={`p-2.5 rounded-xl border cursor-pointer select-none ${newScope === "INTERNAL_ORG"
                     ? "bg-purple-50 border-purple-500 font-bold text-purple-800"
                     : "bg-white border-slate-200"
-                }`}
+                  }`}
               >
                 <div className="flex items-center gap-2">
                   <input
                     type="radio"
                     name="scope_radio"
                     checked={newScope === "INTERNAL_ORG"}
-                    onChange={() => {}}
+                    onChange={() => { }}
                   />
                   <span>ANVAYROBO Platform Org</span>
                 </div>
