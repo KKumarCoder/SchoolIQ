@@ -16,6 +16,7 @@ import {
   UserCheck,
   UserX,
   Plus,
+  ScanLine,
 } from "lucide-react";
 import {
   AreaChart,
@@ -61,6 +62,14 @@ export const AttendanceDashboardView: React.FC = () => {
         }
         actions={
           <div className="flex items-center gap-2">
+            <Button
+              href="/attendance/kiosk"
+              variant="outline"
+              size="sm"
+              className="bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100"
+            >
+              <ScanLine className="h-4 w-4 mr-1.5 text-teal-600" /> Gate Scanner Kiosk
+            </Button>
             <Button href="/attendance/register" variant="outline" size="sm">
               <Calendar className="h-4 w-4 mr-1.5 text-slate-500" /> View Register
             </Button>

@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
+  ScanLine,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +42,13 @@ const navItems: AttendanceNavItem[] = [
     href: "/attendance/students",
     icon: Users,
     badge: "Roll Call",
+    badgeVariant: "teal",
+  },
+  {
+    label: "Gate Kiosk (QR / Face)",
+    href: "/attendance/kiosk",
+    icon: ScanLine,
+    badge: "Hardware",
     badgeVariant: "teal",
   },
   {
@@ -313,7 +321,7 @@ export const AttendanceNav: React.FC = () => {
             className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-colors"
           >
             <Menu className="w-3.5 h-3.5 text-blue-600" />
-            <span className="hidden sm:inline">Tabs (10)</span>
+            <span className="hidden sm:inline">Tabs (11)</span>
           </button>
 
           {isDropdownOpen && (
@@ -325,7 +333,7 @@ export const AttendanceNav: React.FC = () => {
               <div className="absolute right-0 top-full mt-1.5 w-60 bg-white border border-slate-200 rounded-xl shadow-xl z-40 py-1.5 max-h-84 overflow-y-auto">
                 <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 flex items-center justify-between">
                   <span>Attendance Tabs</span>
-                  <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">10</span>
+                  <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">11</span>
                 </div>
                 {navItems.map((item) => {
                   const Icon = item.icon;

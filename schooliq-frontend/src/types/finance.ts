@@ -215,3 +215,4 @@ export interface FinanceSettingsConfig {
   autoSendPaymentReceiptSMS: boolean;
   defaulterAlertGraceDays: number;
 }
+

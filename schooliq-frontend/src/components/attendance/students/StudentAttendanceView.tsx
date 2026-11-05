@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   Search,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   AlertCircle,
   Sparkles,
   Check,
+  ScanLine,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -19,6 +21,7 @@ import { AttendanceNav } from "@/components/attendance/AttendanceNav";
 import { MOCK_STUDENT_ATTENDANCE_LIST } from "@/data/attendance/mockData";
 import { MOCK_CLASSES } from "@/data/academics/mockData";
 import { StudentAttendanceEntry, AttendanceStatus } from "@/types/attendance";
+import { getActiveAttendanceEntries } from "@/services/hardwareAttendanceStore";
 
 export const StudentAttendanceView: React.FC = () => {
   // Filters
@@ -29,11 +32,73 @@ export const StudentAttendanceView: React.FC = () => {
   const [selectedPeriod, setSelectedPeriod] = useState("Homeroom (Daily Roll Call)");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Roster state
-  const [roster, setRoster] = useState<StudentAttendanceEntry[]>(MOCK_STUDENT_ATTENDANCE_LIST);
+  // Roster state with initial hardware sync
+  const [roster, setRoster] = useState<StudentAttendanceEntry[]>(() => {
+    if (typeof window !== "undefined") {
+      const entries = getActiveAttendanceEntries();
+      if (entries && entries.length > 0) {
+        return MOCK_STUDENT_ATTENDANCE_LIST.map((item) => {
+          const found = entries.find(
+            (e) =>
+              e.studentId === item.studentId ||
+              e.admissionNo === item.admissionNo ||
+              (e.rollNumber === item.rollNumber && e.className === item.className)
+          );
+          if (found) {
+            return {
+              ...item,
+              status: found.status,
+              checkInTime: found.checkInTime || item.checkInTime,
+              isMarkedBiometric: found.isMarkedBiometric,
+              punchSource: found.punchSource,
+              remarks: found.remarks || item.remarks,
+            };
+          }
+          return item;
+        });
+      }
+    }
+    return MOCK_STUDENT_ATTENDANCE_LIST;
+  });
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+
+  // Sync with Hardware Gate Kiosk (Posiflow T-6900 & Realtime Face punches)
+  const syncHardwareAttendance = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const entries = getActiveAttendanceEntries();
+    if (!entries || entries.length === 0) return;
+
+    setRoster((prev) => {
+      return prev.map((item) => {
+        const found = entries.find(
+          (e) =>
+            e.studentId === item.studentId ||
+            e.admissionNo === item.admissionNo ||
+            (e.rollNumber === item.rollNumber && e.className === item.className)
+        );
+        if (found) {
+          return {
+            ...item,
+            status: found.status,
+            checkInTime: found.checkInTime || item.checkInTime,
+            isMarkedBiometric: found.isMarkedBiometric,
+            punchSource: found.punchSource,
+            remarks: found.remarks || item.remarks,
+          };
+        }
+        return item;
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("schooliq_attendance_punched", syncHardwareAttendance);
+    return () => {
+      window.removeEventListener("schooliq_attendance_punched", syncHardwareAttendance);
+    };
+  }, [syncHardwareAttendance]);
 
   // Active class details
   const activeClass = MOCK_CLASSES.find((c) => c.id === selectedClassId) || MOCK_CLASSES[0];
@@ -131,6 +196,13 @@ export const StudentAttendanceView: React.FC = () => {
         }
         actions={
           <div className="flex items-center gap-2">
+            <Link
+              href="/attendance/kiosk"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200 text-xs font-bold transition-colors shadow-2xs"
+            >
+              <ScanLine className="h-4 w-4 text-[#00BFA6]" />
+              <span>Gate Kiosk (Posiflow / Face)</span>
+            </Link>
             <Button
               variant="outline"
               size="sm"
@@ -419,9 +491,20 @@ export const StudentAttendanceView: React.FC = () => {
                         </div>
                       </td>
 
-                      {/* Check-In Time */}
-                      <td className="py-3 px-3 text-slate-500 font-medium">
-                        {student.checkInTime || "—"}
+                      {/* Check-In Time & Hardware Source */}
+                      <td className="py-3 px-3 text-slate-700">
+                        <div className="font-mono text-xs font-semibold">
+                          {student.checkInTime || "—"}
+                        </div>
+                        {student.isMarkedBiometric && (
+                          <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
+                            {student.punchSource === "POSIFLOW_T6900_QR"
+                              ? "Posiflow QR"
+                              : student.punchSource === "REALTIME_304MINI_FACE"
+                              ? "Realtime Face"
+                              : "Gate RFID"}
+                          </span>
+                        )}
                       </td>
 
                       {/* Remarks Input */}

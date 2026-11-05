@@ -8,6 +8,8 @@ import {
   ShieldCheck,
   Bell,
   Calendar,
+  ScanLine,
+  Camera,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -288,6 +290,79 @@ export const AttendanceSettingsView: React.FC = () => {
                 </span>
               </div>
             </label>
+          </CardContent>
+        </Card>
+
+        {/* Section 5: Hardware Device & Biometric Push Telemetry Configuration */}
+        <Card className="border border-slate-200/80 bg-white shadow-xs">
+          <CardHeader className="p-4 border-b border-slate-100 flex flex-row items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ScanLine className="w-4 h-4 text-teal-600" />
+              <CardTitle className="text-sm font-bold text-slate-900">
+                Gate Hardware &amp; Biometric Integration (Posiflow &amp; Realtime)
+              </CardTitle>
+            </div>
+            <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+              2 Terminals Active
+            </span>
+          </CardHeader>
+
+          <CardContent className="p-5 space-y-4 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Posiflow T-6900 */}
+              <div className="p-3.5 rounded-xl border border-teal-200 bg-teal-50/20 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 font-bold text-slate-900">
+                    <ScanLine className="w-4 h-4 text-teal-600" />
+                    <span>Posiflow Model T-6900</span>
+                  </div>
+                  <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">
+                    USB Wedge Online
+                  </span>
+                </div>
+                <div className="space-y-1 text-[11px] text-slate-600">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Scanner Mode:</span>
+                    <span className="font-semibold text-slate-800">2D Presentation / QR Fast Wedge</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Gate Location:</span>
+                    <span className="font-semibold text-slate-800">Main Entrance - Gate 1</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Audio Feedback:</span>
+                    <span className="font-semibold text-teal-700 font-mono">Synthesized Chime ON</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Realtime Pro 304 Mini */}
+              <div className="p-3.5 rounded-xl border border-blue-200 bg-blue-50/20 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 font-bold text-slate-900">
+                    <Camera className="w-4 h-4 text-blue-600" />
+                    <span>Realtime Pro 304 Mini</span>
+                  </div>
+                  <span className="text-[10px] bg-blue-100 text-blue-800 font-bold px-1.5 py-0.5 rounded">
+                    Push API Port 5005
+                  </span>
+                </div>
+                <div className="space-y-1 text-[11px] text-slate-600">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Hardware Serial:</span>
+                    <span className="font-mono font-bold text-slate-800">RSS20240475119</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Biometric Sensor:</span>
+                    <span className="font-semibold text-slate-800">Dual IR Face + RFID + Finger</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Cloud Webhook:</span>
+                    <span className="font-mono text-[10px] text-blue-700">/api/biometrics/realtime-push</span>
+                  </div>
+                </div>
+              </div>
+            </div>
           </CardContent>
         </Card>
 

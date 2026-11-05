@@ -1,18 +1,34 @@
 "use client";
 
 import React from "react";
-import { ArrowLeft, Printer, QrCode } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Printer, ShieldCheck, ScanLine, Sparkles } from "lucide-react";
 import { Student } from "@/types/students";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { QRCodeImage } from "@/components/common/QRCodeImage";
+import { getActiveStudents } from "@/services/hardwareAttendanceStore";
 
 interface StudentIdCardViewProps {
   student: Student;
 }
 
 export const StudentIdCardView: React.FC<StudentIdCardViewProps> = ({
-  student,
+  student: initialStudent,
 }) => {
+  const [student] = React.useState<Student>(() => {
+    if (typeof window !== "undefined") {
+      const all = getActiveStudents();
+      const found = all.find(
+        (s) => s.id === initialStudent.id || s.admissionNumber === initialStudent.admissionNumber
+      );
+      if (found) {
+        return found;
+      }
+    }
+    return initialStudent;
+  });
+
   const primaryGuardian =
     student.guardians.find((g) => g.isPrimaryContact) || student.guardians[0];
 
@@ -25,7 +41,7 @@ export const StudentIdCardView: React.FC<StudentIdCardViewProps> = ({
       {/* Top Header */}
       <PageHeader
         title={`Student Identity Card — ${student.fullName}`}
-        subtitle="Official biometric-ready student identification card with verified permanent admission record."
+        subtitle="Official biometric & QR-enabled student identity card with verified permanent admission record."
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
           { label: "Academics", href: "/academics" },
@@ -43,6 +59,13 @@ export const StudentIdCardView: React.FC<StudentIdCardViewProps> = ({
             >
               Back to Profile
             </Button>
+            <Link
+              href={`/attendance/kiosk?autoScan=${encodeURIComponent(student.admissionNumber)}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200 text-xs font-bold transition-colors shadow-2xs"
+            >
+              <ScanLine className="h-4 w-4 text-[#00BFA6]" />
+              <span>Test Scan at Kiosk</span>
+            </Link>
             <Button
               variant="primary"
               size="sm"
@@ -55,15 +78,30 @@ export const StudentIdCardView: React.FC<StudentIdCardViewProps> = ({
         }
       />
 
+      {/* Hardware Integration Notice */}
+      <div className="p-3 bg-blue-50/80 border border-blue-200/80 rounded-xl flex items-center justify-between text-xs text-blue-900 shadow-2xs">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+          <span>
+            <strong>Hardware Ready:</strong> This QR Code is formatted for instant headcount on{" "}
+            <strong>Posiflow T-6900 2D Scanner</strong> &amp; <strong>Realtime Pro 304 Mini</strong> face terminals.
+          </span>
+        </div>
+        <span className="hidden sm:inline-flex items-center gap-1 font-mono text-[11px] bg-white px-2 py-0.5 rounded border border-blue-200 text-blue-800">
+          <Sparkles className="w-3 h-3 text-amber-500" />
+          Code: {student.admissionNumber}
+        </span>
+      </div>
+
       {/* Two-Sided Printable Cards Display */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center justify-center py-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center justify-center py-4">
         {/* CARD FRONT */}
         <div className="flex flex-col items-center">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-            Front Side
+            Front Side (PVC Card)
           </span>
 
-          <div className="w-[320px] h-[480px] rounded-2xl bg-[#081B4B] text-white shadow-xl overflow-hidden flex flex-col justify-between border border-slate-700/60 relative">
+          <div className="w-[320px] h-[490px] rounded-2xl bg-[#081B4B] text-white shadow-2xl overflow-hidden flex flex-col justify-between border border-slate-700/60 relative">
             {/* Top School Branding Header */}
             <div className="bg-gradient-to-r from-[#051336] via-[#0B2564] to-[#0084FF] px-4 py-3 text-center border-b border-white/10">
               <div className="flex items-center justify-center gap-1.5">
@@ -78,15 +116,15 @@ export const StudentIdCardView: React.FC<StudentIdCardViewProps> = ({
             </div>
 
             {/* Middle Section: Photo & Identity */}
-            <div className="px-5 py-3 text-center flex flex-col items-center flex-1 justify-center space-y-3">
+            <div className="px-5 py-2.5 text-center flex flex-col items-center flex-1 justify-center space-y-2.5">
               {/* Photo Frame */}
-              <div className="h-28 w-24 rounded-xl bg-gradient-to-tr from-teal-400 to-blue-500 p-[2.5px] shadow-lg">
-                <div className="h-full w-full rounded-xl bg-slate-900 flex flex-col items-center justify-center font-bold text-xl text-teal-200">
+              <div className="h-24 w-22 rounded-xl bg-gradient-to-tr from-teal-400 to-blue-500 p-[2px] shadow-lg">
+                <div className="h-full w-full rounded-xl bg-slate-900 flex flex-col items-center justify-center font-bold text-lg text-teal-200">
                   <span>
                     {student.firstName[0]}
                     {student.lastName[0]}
                   </span>
-                  <span className="text-[9px] font-normal text-slate-400 mt-1">
+                  <span className="text-[8px] font-normal text-slate-400 mt-0.5">
                     STUDENT
                   </span>
                 </div>
@@ -131,17 +169,28 @@ export const StudentIdCardView: React.FC<StudentIdCardViewProps> = ({
               </div>
             </div>
 
-            {/* Bottom Bar: Barcode / Emergency */}
-            <div className="bg-[#051336] px-4 py-2.5 text-center border-t border-white/10 flex items-center justify-between text-xs">
+            {/* Bottom Bar: Real Scannable QR Code */}
+            <div className="bg-[#051336] px-4 py-2 text-center border-t border-white/10 flex items-center justify-between text-xs">
               <div className="text-left">
-                <span className="text-[9px] text-slate-400 uppercase tracking-wider block">
+                <span className="text-[8.5px] text-slate-400 uppercase tracking-wider block">
                   Emergency SOS
                 </span>
                 <span className="font-mono text-[11px] text-white font-bold">
                   {student.emergencyContactNumber}
                 </span>
+                <span className="text-[8px] text-teal-400 block font-mono mt-0.5">
+                  Posiflow T-6900 Ready
+                </span>
               </div>
-              <QrCode className="h-7 w-7 text-teal-300 shrink-0" />
+              <div className="p-1 bg-white rounded-lg shadow-sm">
+                <QRCodeImage
+                  value={student.admissionNumber}
+                  size={52}
+                  darkColor="#081B4B"
+                  lightColor="#FFFFFF"
+                  alt={`QR Code for ${student.admissionNumber}`}
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -149,21 +198,45 @@ export const StudentIdCardView: React.FC<StudentIdCardViewProps> = ({
         {/* CARD BACK */}
         <div className="flex flex-col items-center">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-            Back Side
+            Back Side (Scanner &amp; Guardian Info)
           </span>
 
-          <div className="w-[320px] h-[480px] rounded-2xl bg-white text-slate-900 shadow-xl overflow-hidden flex flex-col justify-between border border-slate-300 relative">
+          <div className="w-[320px] h-[490px] rounded-2xl bg-white text-slate-900 shadow-2xl overflow-hidden flex flex-col justify-between border border-slate-300 relative">
             {/* Top Warning */}
-            <div className="bg-slate-100 px-4 py-2.5 border-b border-slate-200 text-center">
+            <div className="bg-slate-100 px-4 py-2 border-b border-slate-200 text-center">
               <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">
                 Official Student Identity Card
               </span>
             </div>
 
             {/* Back Information Details */}
-            <div className="px-5 py-4 text-xs space-y-3.5 flex-1">
+            <div className="px-5 py-3 text-xs space-y-2.5 flex-1">
+              {/* High Density Scannable QR Section */}
+              <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
+                <div className="flex-1">
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 block">
+                    Headcount Scannable QR
+                  </span>
+                  <p className="font-mono font-bold text-slate-900 text-[11px] mt-0.5">
+                    {student.admissionNumber}
+                  </p>
+                  <p className="text-[8.5px] text-teal-700 font-semibold mt-0.5">
+                    ✔ Realtime Pro 304 &amp; Posiflow Sync
+                  </p>
+                </div>
+                <div className="p-1 bg-white border border-slate-300 rounded-lg shadow-2xs">
+                  <QRCodeImage
+                    value={student.admissionNumber}
+                    size={64}
+                    darkColor="#081B4B"
+                    lightColor="#FFFFFF"
+                    alt={`High-res QR for ${student.admissionNumber}`}
+                  />
+                </div>
+              </div>
+
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 block">
                   Father / Guardian
                 </span>
                 <p className="font-semibold text-slate-900 mt-0.5">
@@ -175,41 +248,38 @@ export const StudentIdCardView: React.FC<StudentIdCardViewProps> = ({
               </div>
 
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 block">
                   Residential Address
                 </span>
-                <p className="text-slate-700 leading-snug mt-0.5 text-[11.5px]">
+                <p className="text-slate-700 leading-snug mt-0.5 text-[10.5px]">
                   {student.address.residentialAddress}, {student.address.city},{" "}
                   {student.address.state} - {student.address.pincode}
                 </p>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Terms & Conditions
+              <div className="pt-1.5 border-t border-slate-100 space-y-0.5">
+                <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Terms &amp; Conditions
                 </span>
-                <p className="text-[9.5px] text-slate-500 leading-tight">
-                  1. This card is non-transferable and remains the property of the school.
+                <p className="text-[8.5px] text-slate-500 leading-tight">
+                  1. Non-transferable; property of ANVAYROBO Global Academy.
                 </p>
-                <p className="text-[9.5px] text-slate-500 leading-tight">
-                  2. If found, please return to ANVAYROBO Global Academy, Sector 78 Campus.
-                </p>
-                <p className="text-[9.5px] text-slate-500 leading-tight">
-                  3. Contact School Administration at +91 120 4433221.
+                <p className="text-[8.5px] text-slate-500 leading-tight">
+                  2. If found, please return to Sector 78 Campus.
                 </p>
               </div>
 
               {/* Principal Signature */}
-              <div className="pt-4 flex items-end justify-between border-t border-slate-200">
-                <div className="text-[9px] text-slate-400">
+              <div className="pt-2 flex items-end justify-between border-t border-slate-200">
+                <div className="text-[8.5px] text-slate-400">
                   UDISE: 09100405201<br />
                   Valid: Mar 2027
                 </div>
                 <div className="text-center">
-                  <div className="h-7 flex items-end justify-center font-serif italic text-slate-700 font-bold text-xs">
+                  <div className="h-6 flex items-end justify-center font-serif italic text-slate-700 font-bold text-xs">
                     Dr. R. K. Mehra
                   </div>
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-600 block border-t border-slate-400 pt-0.5">
+                  <span className="text-[8px] font-bold uppercase tracking-wider text-slate-600 block border-t border-slate-400 pt-0.5">
                     Authorized Signatory
                   </span>
                 </div>
@@ -217,8 +287,8 @@ export const StudentIdCardView: React.FC<StudentIdCardViewProps> = ({
             </div>
 
             {/* Bottom Strip */}
-            <div className="bg-[#081B4B] px-4 py-2 text-center text-white text-[10px]">
-              <span>Powered by SchoolIQ • AI-Native Operating System</span>
+            <div className="bg-[#081B4B] px-4 py-1.5 text-center text-white text-[9.5px]">
+              <span>Powered by SchoolIQ • Biometric OS</span>
             </div>
           </div>
         </div>

@@ -6,6 +6,33 @@ export type AttendanceStatus =
   | "On Leave"
   | "Weekly Off";
 
+export type PunchSource =
+  | "POSIFLOW_T6900_QR"
+  | "REALTIME_304MINI_FACE"
+  | "MANUAL_TEACHER_APP"
+  | "RFID_GATE";
+
+export interface HardwarePunchLog {
+  id: string;
+  schoolId: string;
+  studentId: string;
+  studentName: string;
+  admissionNo: string;
+  className: string;
+  sectionName: string;
+  rollNumber: string;
+  punchTimestamp: string;
+  punchTimeDisplay: string;
+  date: string;
+  source: PunchSource;
+  deviceName: string;
+  deviceSerialNumber: string;
+  status: AttendanceStatus;
+  confidenceScore?: number;
+  syncStatus: "Synced" | "Pending_Push";
+  gateName: string;
+}
+
 export type LeaveApprovalStatus = "Pending" | "Approved" | "Rejected";
 
 export type CorrectionApprovalStatus = "Pending" | "Approved" | "Rejected";
@@ -44,6 +71,9 @@ export interface StudentAttendanceEntry {
   checkInTime?: string;
   remarks?: string;
   isMarkedBiometric?: boolean;
+  punchSource?: PunchSource;
+  deviceSerial?: string;
+  schoolId?: string;
 }
 
 export interface StaffAttendanceEntry {

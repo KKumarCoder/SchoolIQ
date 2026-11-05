@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useMemo, useRef } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   User,
   Users,
@@ -21,11 +22,16 @@ import {
   MapPin,
   HeartPulse,
   Award,
+  ScanLine,
+  IdCard,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { ErpQuickNav } from "@/components/common/ErpQuickNav";
 import { MOCK_STUDENTS } from "@/data/students/mockData";
+import { QRCodeImage } from "@/components/common/QRCodeImage";
+import { saveNewAdmittedStudent } from "@/services/hardwareAttendanceStore";
+import { Student } from "@/types/students";
 
 const ACADEMIC_MONTHS = [
   { key: "Apr", label: "Apr" },
@@ -95,7 +101,6 @@ export interface SiblingItem {
 }
 
 export const StudentRegistrationFormView: React.FC = () => {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const nextIdRef = useRef(100);
 
@@ -112,6 +117,7 @@ export const StudentRegistrationFormView: React.FC = () => {
   // Success Modal
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [generatedAdmissionNo, setGeneratedAdmissionNo] = useState("");
+  const [createdStudentId, setCreatedStudentId] = useState("stu-001");
 
   // Photo state
   const [hasPhoto, setHasPhoto] = useState(true);
@@ -425,6 +431,78 @@ export const StudentRegistrationFormView: React.FC = () => {
 
     const admNo = `ADM-2026-${form.admissionNo || "25029"}`;
     setGeneratedAdmissionNo(admNo);
+
+    // Generate persistent student record for ID Card & Hardware Attendance
+    const newId = `stu-adm-${form.admissionNo || Date.now()}`;
+    setCreatedStudentId(newId);
+
+    const nameParts = form.name.trim().split(" ");
+    const fName = nameParts[0] || "Student";
+    const lName = nameParts.slice(1).join(" ") || "Kumar";
+
+    const newStudentObj: Student = {
+      id: newId,
+      admissionNumber: admNo,
+      admissionDate: new Date().toISOString().split("T")[0],
+      firstName: fName,
+      lastName: lName,
+      fullName: form.name.trim(),
+      dateOfBirth: form.dob || "2015-05-12",
+      gender: form.gender === "Female" ? "Female" : "Male",
+      bloodGroup: (form.bloodGroup as Student["bloodGroup"]) || "B+",
+      socialCategory: "General",
+      nationality: "Indian",
+      motherTongue: "Hindi",
+      emergencyContactName: form.fName || "Father",
+      emergencyContactNumber: form.guardianMob || "+91 98765 43210",
+      emergencyContactRelation: "Father",
+      currentClass: form.classCourse || "Class 10",
+      currentSection: form.section || "A",
+      currentRollNumber: form.rollNo || "42",
+      currentSession: form.session || "2026-2027",
+      classTeacher: "Mrs. Sunita Verma",
+      house: form.house || "Agni (Red) House",
+      status: "Active",
+      address: {
+        residentialAddress: form.presentAddress || "Sector 78, Expressway",
+        permanentAddress: form.permanentAddress || "Sector 78, Expressway",
+        city: form.presentCity || "Noida",
+        state: form.presentState || "Uttar Pradesh",
+        pincode: form.presentPinCode || "201301",
+        country: "India",
+      },
+      guardians: [
+        {
+          id: `g-${Date.now()}`,
+          name: form.fName || "Guardian",
+          relationship: "Father",
+          mobile: form.guardianMob || "+91 98765 43210",
+          email: form.email || "parent@schooliq.io",
+          occupation: form.fatherOccupation || "Business",
+          isPrimaryContact: true,
+          isEmergencyContact: true,
+        },
+      ],
+      academicHistory: [],
+      subjectAllocations: [],
+      attendance: {
+        overallPercentage: 100,
+        totalWorkingDays: 1,
+        attendedDays: 1,
+        monthlyBreakdown: [],
+        recentDailyRecords: [],
+      },
+      fees: {
+        totalAnnualFee: 65000,
+        totalPaid: 25000,
+        totalPending: 40000,
+        feeRecords: [],
+      },
+      documents: [],
+      activityTimeline: [],
+    };
+
+    saveNewAdmittedStudent(newStudentObj);
 
     if (actionType === "print") {
       window.print();
@@ -2144,7 +2222,36 @@ export const StudentRegistrationFormView: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          {/* Scannable Hardware QR Preview */}
+          <div className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl shadow-2xs">
+            <div className="p-1 bg-white border border-slate-300 rounded-lg shrink-0">
+              <QRCodeImage
+                value={generatedAdmissionNo}
+                size={68}
+                darkColor="#081B4B"
+                alt={`QR Code for ${generatedAdmissionNo}`}
+              />
+            </div>
+            <div className="text-xs space-y-1">
+              <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                <span>Scannable ID Card QR Generated</span>
+                <span className="px-1.5 py-0.2 bg-teal-50 text-[#00BFA6] border border-teal-200 rounded text-[10px] font-bold">
+                  Active
+                </span>
+              </div>
+              <p className="text-slate-500 text-[11px] leading-tight">
+                Instantly scannable by <strong>Posiflow Model T-6900</strong> &amp; <strong>Realtime Pro 304 Mini</strong> biometric terminals.
+              </p>
+              <div className="flex items-center gap-2 font-mono text-[10.5px]">
+                <span className="text-slate-400">Scanner Code:</span>
+                <span className="font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">
+                  {generatedAdmissionNo}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
             <Button
               variant="outline"
               size="sm"
@@ -2154,18 +2261,22 @@ export const StudentRegistrationFormView: React.FC = () => {
               }}
               leftIcon={<Printer className="h-4 w-4" />}
             >
-              Print Admission Slip
+              Print Slip
             </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                setShowSuccessModal(false);
-                router.push("/academics/students");
-              }}
+            <Link
+              href={`/academics/students/${createdStudentId}/id-card`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors"
             >
-              Go to Student Directory
-            </Button>
+              <IdCard className="h-4 w-4" />
+              <span>Print ID Card with QR</span>
+            </Link>
+            <Link
+              href={`/attendance/kiosk?autoScan=${encodeURIComponent(generatedAdmissionNo)}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs transition-colors"
+            >
+              <ScanLine className="h-4 w-4" />
+              <span>Test Gate Scanner</span>
+            </Link>
           </div>
         </div>
       </Modal>

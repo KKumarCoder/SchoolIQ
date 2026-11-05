@@ -668,3 +668,4 @@ export const MOCK_FINANCE_SETTINGS: FinanceSettingsConfig = {
   autoSendPaymentReceiptSMS: true,
   defaulterAlertGraceDays: 7,
 };
+
