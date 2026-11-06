@@ -10,7 +10,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { ReceiptText, ChevronDown } from "lucide-react";
+import { ReceiptText, ChevronDown, Coins } from "lucide-react";
 import { FeeCollectionDataPoint } from "@/types/dashboard";
 
 interface FeeCollectionChartProps {
@@ -20,6 +20,11 @@ interface FeeCollectionChartProps {
 export const FeeCollectionChart: React.FC<FeeCollectionChartProps> = ({
   data,
 }) => {
+  const hasData =
+    data &&
+    data.length > 0 &&
+    data.some((d) => (d.collected || 0) > 0 || (d.pending || 0) > 0);
+
   return (
     <div className="relative flex flex-col justify-between rounded-2xl bg-white p-5 border border-slate-100 shadow-[0_4px_16px_rgba(15,23,42,0.03)] h-full">
       {/* Header */}
@@ -52,71 +57,78 @@ export const FeeCollectionChart: React.FC<FeeCollectionChartProps> = ({
         </div>
       </div>
 
-      {/* Stacked Bar Chart */}
-      <div className="h-[210px] w-full pt-1">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={data}
-            margin={{ top: 10, right: 10, left: -25, bottom: 0 }}
-          >
-            <CartesianGrid
-              strokeDasharray="3 3"
-              vertical={false}
-              stroke="#F1F5F9"
-            />
-            <XAxis
-              dataKey="period"
-              tickLine={false}
-              axisLine={false}
-              tick={{ fill: "#94A3B8", fontSize: 10.5 }}
-            />
-            <YAxis
-              tickLine={false}
-              axisLine={false}
-              tick={{ fill: "#94A3B8", fontSize: 10.5 }}
-              unit="L"
-              domain={[0, 10]}
-              ticks={[0, 2, 4, 6, 8, 10]}
-            />
+      {/* Stacked Bar Chart OR Proper Zero State */}
+      <div className="h-[210px] w-full pt-1 flex items-center justify-center">
+        {!hasData ? (
+          <div className="flex flex-col items-center justify-center text-center p-4">
+            <div className="w-10 h-10 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mb-2 shadow-inner">
+              <Coins className="h-5 w-5" />
+            </div>
+            <p className="text-xs font-bold text-slate-800">No Fee Transactions Recorded</p>
+            <p className="text-[11px] text-slate-400 max-w-[240px] mt-0.5 leading-snug">
+              Collected installments and pending fee receipts will populate in real time here.
+            </p>
+          </div>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={data}
+              margin={{ top: 10, right: 10, left: -25, bottom: 0 }}
+              barGap={3}
+            >
+              <CartesianGrid
+                strokeDasharray="3 3"
+                vertical={false}
+                stroke="#F1F5F9"
+              />
+              <XAxis
+                dataKey="period"
+                tickLine={false}
+                axisLine={false}
+                tick={{ fill: "#94A3B8", fontSize: 10.5 }}
+              />
+              <YAxis
+                tickLine={false}
+                axisLine={false}
+                tick={{ fill: "#94A3B8", fontSize: 10.5 }}
+              />
 
-            <Tooltip
-              content={({ active, payload, label }) => {
-                if (active && payload && payload.length) {
-                  return (
-                    <div className="rounded-xl bg-slate-900 p-2.5 text-white shadow-xl text-[11px]">
-                      <p className="font-semibold text-slate-300 border-b border-white/10 pb-1 mb-1">
-                        {label} 2025
-                      </p>
-                      <p className="text-blue-300">
-                        Collected: <span className="font-bold text-white">₹{payload[0]?.value}L</span>
-                      </p>
-                      <p className="text-emerald-300">
-                        Pending: <span className="font-bold text-white">₹{payload[1]?.value}L</span>
-                      </p>
-                    </div>
-                  );
-                }
-                return null;
-              }}
-            />
+              <Tooltip
+                content={({ active, payload, label }) => {
+                  if (active && payload && payload.length) {
+                    return (
+                      <div className="rounded-xl bg-slate-900 p-2.5 text-white shadow-xl text-[11px]">
+                        <p className="font-semibold text-slate-300 border-b border-white/10 pb-1 mb-1">
+                          {label}
+                        </p>
+                        <p className="text-blue-300">
+                          Collected: <span className="font-bold text-white">₹{payload[0]?.value}L</span>
+                        </p>
+                        <p className="text-emerald-300">
+                          Pending: <span className="font-bold text-white">₹{payload[1]?.value}L</span>
+                        </p>
+                      </div>
+                    );
+                  }
+                  return null;
+                }}
+              />
 
-            {/* Stacked Bars: Bottom = Collected (#2563EB), Top = Pending (#A7F3D0) */}
-            <Bar
-              dataKey="collected"
-              stackId="fees"
-              fill="#2563EB"
-              radius={[0, 0, 0, 0]}
-              maxBarSize={32}
-            />
-            <Bar
-              dataKey="pending"
-              stackId="fees"
-              fill="#A7F3D0"
-              radius={[4, 4, 0, 0]}
-              maxBarSize={32}
-            />
-          </BarChart>
-        </ResponsiveContainer>
+              <Bar
+                dataKey="collected"
+                fill="#2563EB"
+                radius={[4, 4, 0, 0]}
+                maxBarSize={14}
+              />
+              <Bar
+                dataKey="pending"
+                fill="#A7F3D0"
+                radius={[4, 4, 0, 0]}
+                maxBarSize={14}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        )}
       </div>
     </div>
   );

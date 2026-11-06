@@ -24,6 +24,10 @@
     "education"
   ],
   "author": "ANVAYROBO",
-  "license": "Private"
+  "license": "Private",
+  "optionalDependencies": {
+    "lightningcss-linux-x64-gnu": "1.33.0",
+    "lightningcss-linux-x64-musl": "1.33.0"
+  }
 }
 

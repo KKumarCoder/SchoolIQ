@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Bus, MapPin } from "lucide-react";
+import { Bus, MapPin, Navigation } from "lucide-react";
 import { BusTrackingItem } from "@/types/dashboard";
 
 interface BusTrackingCardProps {
@@ -22,6 +22,8 @@ export const BusTrackingCard: React.FC<BusTrackingCardProps> = ({ buses }) => {
     }
   };
 
+  const hasBuses = buses && buses.length > 0;
+
   return (
     <div className="relative flex flex-col justify-between rounded-2xl bg-white p-5 border border-slate-100 shadow-[0_4px_16px_rgba(15,23,42,0.03)] h-full">
       {/* Header */}
@@ -35,84 +37,99 @@ export const BusTrackingCard: React.FC<BusTrackingCardProps> = ({ buses }) => {
           </h3>
         </div>
 
-        {/* 12 Active Buses Badge */}
-        <span className="flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-semibold text-[#059669]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-          12 Active Buses
+        {/* Dynamic Active Buses Badge */}
+        <span className="flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              hasBuses ? "bg-[#10B981] animate-pulse" : "bg-slate-400"
+            }`}
+          />
+          {hasBuses ? `${buses.length} Active Buses` : "0 Active Buses"}
         </span>
       </div>
 
-      {/* Split Content: Map Simulation (Left) & Bus List (Right) */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 flex-1 items-center">
-        {/* Map Simulation Visual (8 Cols) */}
-        <div className="md:col-span-8 relative h-48 w-full rounded-2xl bg-[#EBF2F7] overflow-hidden border border-slate-200/60 shadow-inner">
-          {/* Stylized Street Grid Background */}
-          <svg className="absolute inset-0 w-full h-full" xmlns="http://www.w3.org/2000/svg">
-            {/* Soft Gray Streets */}
-            <path d="M -10 40 L 400 40" stroke="#FFFFFF" strokeWidth="8" />
-            <path d="M -10 110 L 400 110" stroke="#FFFFFF" strokeWidth="12" />
-            <path d="M -10 160 L 400 160" stroke="#FFFFFF" strokeWidth="6" />
-            <path d="M 60 -10 L 60 220" stroke="#FFFFFF" strokeWidth="10" />
-            <path d="M 180 -10 L 180 220" stroke="#FFFFFF" strokeWidth="14" />
-            <path d="M 280 -10 L 280 220" stroke="#FFFFFF" strokeWidth="8" />
+      {/* Split Content OR Proper Empty State */}
+      {!hasBuses ? (
+        <div className="flex flex-col items-center justify-center text-center p-6 my-auto min-h-[190px]">
+          <div className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-200/80 text-slate-400 flex items-center justify-center mb-2.5 shadow-2xs">
+            <Navigation className="h-6 w-6 text-slate-400" />
+          </div>
+          <p className="text-xs font-bold text-slate-800">No Active Transport Fleet Configured</p>
+          <p className="text-[11px] text-slate-400 max-w-xs mt-1 leading-normal">
+            Assign school buses, GPS telematics hardware, and driver routes in the Transport Module to monitor live campus fleets.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 flex-1 items-center">
+          {/* Map Simulation Visual (8 Cols) */}
+          <div className="md:col-span-8 relative h-48 w-full rounded-2xl bg-[#EBF2F7] overflow-hidden border border-slate-200/60 shadow-inner">
+            <svg className="absolute inset-0 w-full h-full" xmlns="http://www.w3.org/2000/svg">
+              <path d="M -10 40 L 400 40" stroke="#FFFFFF" strokeWidth="8" />
+              <path d="M -10 110 L 400 110" stroke="#FFFFFF" strokeWidth="12" />
+              <path d="M -10 160 L 400 160" stroke="#FFFFFF" strokeWidth="6" />
+              <path d="M 60 -10 L 60 220" stroke="#FFFFFF" strokeWidth="10" />
+              <path d="M 180 -10 L 180 220" stroke="#FFFFFF" strokeWidth="14" />
+              <path d="M 280 -10 L 280 220" stroke="#FFFFFF" strokeWidth="8" />
+              <path
+                d="M 60 110 L 180 110 L 180 40 L 280 40"
+                stroke="#00BFA6"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray="6 4"
+                fill="none"
+              />
+            </svg>
 
-            {/* Active Vibrant Teal Route Line */}
-            <path
-              d="M 30 160 Q 90 150 140 110 T 260 70 T 320 40"
-              stroke="#00BFA6"
-              strokeWidth="4.5"
-              fill="none"
-              strokeLinecap="round"
-            />
+            {/* School Campus Landmark Pin */}
+            <div className="absolute top-7 left-12 flex items-center gap-1.5 rounded-lg bg-white/95 px-2 py-1 shadow-md border border-slate-200/50 text-[10px] font-bold text-slate-800 z-10">
+              <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
+              <span>Campus Gate</span>
+            </div>
 
-            {/* Route Stops Dots */}
-            <circle cx="30" cy="160" r="4.5" fill="#00BFA6" />
-            <circle cx="140" cy="110" r="4.5" fill="#00BFA6" />
-            <circle cx="260" cy="70" r="4.5" fill="#00BFA6" />
-
-            {/* Destination Pin Marker */}
-            <g transform="translate(320, 38)">
-              <circle cx="0" cy="0" r="7" fill="#00BFA6" />
-              <circle cx="0" cy="0" r="3" fill="#FFFFFF" />
-            </g>
-          </svg>
-
-          {/* Animated Bus Icon Marker on Route */}
-          <div className="absolute top-[48%] left-[45%] -translate-x-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-[#00BFA6] text-white shadow-md ring-4 ring-teal-200/50">
-            <Bus className="h-4 w-4" />
+            {/* Moving Bus 04 Simulation Marker */}
+            <div className="absolute top-24 left-36 z-20 flex flex-col items-center -translate-x-1/2 -translate-y-1/2">
+              <div className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[#00BFA6] text-white shadow-lg ring-4 ring-[#00BFA6]/20">
+                <Bus className="h-4 w-4" />
+              </div>
+              <span className="mt-1 rounded-md bg-slate-900/90 px-1.5 py-0.5 text-[9px] font-bold text-white shadow-sm">
+                Bus 04 (On Route)
+              </span>
+            </div>
           </div>
 
-          {/* Floating 'View Live Tracking' Pill Button */}
-          <button className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-[11px] font-bold text-slate-800 shadow-md border border-slate-100 hover:bg-slate-50 transition-all cursor-pointer">
-            <MapPin className="h-3.5 w-3.5 text-slate-600" />
-            <span>View Live Tracking</span>
-            <span className="text-slate-400">→</span>
-          </button>
-        </div>
-
-        {/* Bus Status List (4 Cols) */}
-        <div className="md:col-span-4 flex flex-col justify-between space-y-2 h-full py-1">
-          {buses.slice(0, 4).map((bus) => {
-            const badge = getStatusBadge(bus.status);
-
-            return (
-              <div
-                key={bus.id}
-                className="flex items-center justify-between p-2 rounded-xl bg-slate-50/70 border border-slate-100/80 text-xs"
-              >
-                <span className="font-bold text-slate-800">
-                  {bus.routeCode}
-                </span>
-                <span
-                  className={`rounded-md px-2 py-0.5 text-[10.5px] font-semibold ${badge.bg}`}
+          {/* Compact Bus List (4 Cols) */}
+          <div className="md:col-span-4 flex flex-col justify-center space-y-2.5">
+            {buses.slice(0, 3).map((bus) => {
+              const badge = getStatusBadge(bus.status);
+              return (
+                <div
+                  key={bus.id}
+                  className="rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 transition-all hover:bg-slate-50"
                 >
-                  {badge.label}
-                </span>
-              </div>
-            );
-          })}
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-900">{bus.vehicleNo}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold ${badge.bg}`}
+                    >
+                      {badge.label}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[10.5px] font-medium text-slate-500 truncate">
+                    {bus.routeName}
+                  </p>
+                  <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
+                    <span className="flex items-center gap-0.5">
+                      <MapPin className="h-2.5 w-2.5 text-[#00BFA6]" />
+                      <span>{bus.currentStop}</span>
+                    </span>
+                    <span>{bus.speedKmH} km/h</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

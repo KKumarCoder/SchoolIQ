@@ -1,4 +1,6 @@
-import React from "react";
+"use client";
+
+import React, { useState, useEffect } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { MetricCard } from "@/components/dashboard/MetricCard";
@@ -8,27 +10,130 @@ import { QuickActions } from "@/components/dashboard/QuickActions";
 import { BusTrackingCard } from "@/components/dashboard/BusTrackingCard";
 import { UpcomingPTMCard } from "@/components/dashboard/UpcomingPTMCard";
 import { RecentActivitiesCard } from "@/components/dashboard/RecentActivitiesCard";
+import { MOCK_QUICK_ACTIONS } from "@/data/mockDashboardData";
 import {
-  MOCK_KPI_CARDS,
-  MOCK_ADMISSION_TREND,
-  MOCK_FEE_COLLECTION_DATA,
-  MOCK_QUICK_ACTIONS,
-  MOCK_BUS_FLEET,
-  MOCK_UPCOMING_PTM,
-  MOCK_RECENT_ACTIVITIES,
-} from "@/data/mockDashboardData";
+  getTenantLiveMetrics,
+  TenantLiveMetrics,
+} from "@/services/tenantDataStore";
+import { getActiveAuthSession } from "@/services/masterAdminStore";
 
 export default function PrincipalDashboardPage() {
+  const [metrics, setMetrics] = useState<TenantLiveMetrics | null>(null);
+
+  useEffect(() => {
+    const loadTenantData = () => {
+      const session = getActiveAuthSession();
+      const tenantCode =
+        session?.tenant?.schoolCode || session?.tenant?.id || "SRPS";
+      const live = getTenantLiveMetrics(tenantCode);
+      setMetrics(live);
+    };
+
+    loadTenantData();
+
+    window.addEventListener("schooliq_tenant_data_updated", loadTenantData);
+    window.addEventListener("schooliq_session_updated", loadTenantData);
+    return () => {
+      window.removeEventListener("schooliq_tenant_data_updated", loadTenantData);
+      window.removeEventListener("schooliq_session_updated", loadTenantData);
+    };
+  }, []);
+
+  const totalStudents = metrics?.totalStudents ?? 0;
+  const totalTeachers = metrics?.totalTeachers ?? 0;
+  const newEnquiries = metrics?.newEnquiries ?? 0;
+  const attendance = metrics?.todayAttendancePercent ?? 0;
+  const feeCollected = metrics?.feeCollectionMtdInr ?? 0;
+  const pendingDues = metrics?.pendingDuesInr ?? 0;
+
+  const feeCollectedStr =
+    feeCollected === 0
+      ? "₹0"
+      : feeCollected >= 100000
+      ? `₹${(feeCollected / 100000).toFixed(2)} L`
+      : `₹${feeCollected.toLocaleString("en-IN")}`;
+
+  const pendingDuesStr =
+    pendingDues === 0
+      ? "₹0"
+      : pendingDues >= 100000
+      ? `₹${(pendingDues / 100000).toFixed(2)} L`
+      : `₹${pendingDues.toLocaleString("en-IN")}`;
+
+  // 6 Dynamic KPI Cards computed from the authenticated school tenant
+  const kpiCards = [
+    {
+      id: "total-students",
+      title: "Total Students",
+      value: totalStudents.toLocaleString("en-IN"),
+      trend: totalStudents === 0 ? "Fresh" : `+${totalStudents}`,
+      trendDirection: (totalStudents === 0 ? "neutral" : "up") as "up" | "down" | "neutral",
+      iconName: "Users",
+      accentColor: "#2563EB",
+      waveColors: ["#93C5FD", "#60A5FA", "#3B82F6"] as [string, string, string],
+    },
+    {
+      id: "total-teachers",
+      title: "Total Teachers",
+      value: totalTeachers.toLocaleString("en-IN"),
+      trend: totalTeachers === 0 ? "Fresh" : `+${totalTeachers}`,
+      trendDirection: (totalTeachers === 0 ? "neutral" : "up") as "up" | "down" | "neutral",
+      iconName: "GraduationCap",
+      accentColor: "#0D9488",
+      waveColors: ["#99F6E4", "#5EEAD4", "#14B8A6"] as [string, string, string],
+    },
+    {
+      id: "new-enquiries",
+      title: "New Enquiries",
+      value: newEnquiries.toLocaleString("en-IN"),
+      trend: newEnquiries === 0 ? "Fresh" : `+${newEnquiries}`,
+      trendDirection: (newEnquiries === 0 ? "neutral" : "up") as "up" | "down" | "neutral",
+      iconName: "UserPlus",
+      accentColor: "#6366F1",
+      waveColors: ["#C4B5FD", "#A78BFA", "#818CF8"] as [string, string, string],
+    },
+    {
+      id: "today-attendance",
+      title: "Today's Attendance",
+      value: `${attendance}%`,
+      trend: attendance === 0 ? "No Punches" : "Live",
+      trendDirection: (attendance === 0 ? "neutral" : "up") as "up" | "down" | "neutral",
+      iconName: "ClipboardCheck",
+      accentColor: "#059669",
+      waveColors: ["#A7F3D0", "#6EE7B7", "#10B981"] as [string, string, string],
+    },
+    {
+      id: "fee-collection",
+      title: "Fee Collection (MTD)",
+      value: feeCollectedStr,
+      trend: feeCollected === 0 ? "Fresh" : "Active",
+      trendDirection: (feeCollected === 0 ? "neutral" : "up") as "up" | "down" | "neutral",
+      iconName: "Coins",
+      accentColor: "#D97706",
+      waveColors: ["#FDE68A", "#FCD34D", "#F59E0B"] as [string, string, string],
+    },
+    {
+      id: "pending-dues",
+      title: "Pending Dues",
+      value: pendingDuesStr,
+      trend: pendingDues === 0 ? "Clear" : "Pending",
+      trendDirection: (pendingDues === 0 ? "neutral" : "down") as "up" | "down" | "neutral",
+      iconName: "AlertTriangle",
+      accentColor: "#DC2626",
+      waveColors: ["#FECDD3", "#FDA4AF", "#F43F5E"] as [string, string, string],
+    },
+  ];
+
   return (
     <DashboardLayout>
       <div className="space-y-5">
-        {/* Dashboard Header */}
+        {/* Dynamic Header with Principal Greeting & Real Date */}
         <DashboardHeader />
 
-        {/* 6 KPI Cards in One Row on Desktop */}
+        {/* 6 Tenant-Isolated KPI Cards */}
         <section aria-label="Key Performance Indicators">
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
-            {MOCK_KPI_CARDS.map((card) => (
+            {kpiCards.map((card) => (
               <MetricCard
                 key={card.id}
                 title={card.title}
@@ -50,12 +155,12 @@ export default function PrincipalDashboardPage() {
         >
           {/* Admission & Enquiry Overview (5 Cols) */}
           <div className="lg:col-span-5 flex flex-col">
-            <AdmissionEnquiryChart data={MOCK_ADMISSION_TREND} />
+            <AdmissionEnquiryChart data={metrics?.admissionTrend || []} />
           </div>
 
           {/* Fee Collection Trend (4 Cols) */}
           <div className="lg:col-span-4 flex flex-col">
-            <FeeCollectionChart data={MOCK_FEE_COLLECTION_DATA} />
+            <FeeCollectionChart data={metrics?.feeCollectionData || []} />
           </div>
 
           {/* Quick Actions (3 Cols) */}
@@ -71,17 +176,17 @@ export default function PrincipalDashboardPage() {
         >
           {/* Bus Tracking Live (5 Cols) */}
           <div className="lg:col-span-5 flex flex-col">
-            <BusTrackingCard buses={MOCK_BUS_FLEET} />
+            <BusTrackingCard buses={metrics?.busFleet || []} />
           </div>
 
           {/* Upcoming PTM Conferences (4 Cols) */}
           <div className="lg:col-span-4 flex flex-col">
-            <UpcomingPTMCard ptms={MOCK_UPCOMING_PTM} />
+            <UpcomingPTMCard ptms={metrics?.upcomingPtms || []} />
           </div>
 
           {/* Recent Activities (3 Cols) */}
           <div className="lg:col-span-3 flex flex-col">
-            <RecentActivitiesCard activities={MOCK_RECENT_ACTIVITIES} />
+            <RecentActivitiesCard activities={metrics?.recentActivities || []} />
           </div>
         </section>
       </div>

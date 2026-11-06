@@ -11,6 +11,12 @@ import {
   Check,
 } from "lucide-react";
 import { QuickActionItem } from "@/types/dashboard";
+import {
+  addStudentToTenant,
+  addEnquiryToTenant,
+  recordAttendanceToTenant,
+} from "@/services/tenantDataStore";
+import { getActiveAuthSession } from "@/services/masterAdminStore";
 
 interface QuickActionsProps {
   actions: QuickActionItem[];
@@ -18,6 +24,7 @@ interface QuickActionsProps {
 
 export const QuickActions: React.FC<QuickActionsProps> = ({ actions }) => {
   const [activeModal, setActiveModal] = useState<QuickActionItem | null>(null);
+  const [inputVal, setInputVal] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
   const getActionConfig = (actionKey: string) => {
@@ -27,50 +34,77 @@ export const QuickActions: React.FC<QuickActionsProps> = ({ actions }) => {
           bg: "bg-[#E6F8F5] hover:bg-[#D5F3EE]",
           iconColor: "text-[#00BFA6]",
           icon: UserPlus,
+          label: "Prospective Student / Lead Name",
+          placeholder: "e.g. Aarav Sharma",
         };
       case "add-student":
         return {
           bg: "bg-[#EEF4FF] hover:bg-[#E0ECFF]",
           iconColor: "text-[#2563EB]",
           icon: GraduationCap,
+          label: "Full Student Name",
+          placeholder: "e.g. Ananya Verma",
         };
       case "record-attendance":
         return {
           bg: "bg-[#F3E8FF] hover:bg-[#E9D5FF]",
           iconColor: "text-[#9333EA]",
           icon: ClipboardCheck,
+          label: "Today's Attendance Rate (%)",
+          placeholder: "e.g. 96",
         };
       case "schedule-ptm":
         return {
           bg: "bg-[#FEF3C7] hover:bg-[#FDE68A]",
           iconColor: "text-[#D97706]",
           icon: Calendar,
+          label: "PTM Meeting Title",
+          placeholder: "e.g. Term 1 Progress Review",
         };
       default:
         return {
           bg: "bg-slate-50 hover:bg-slate-100",
           iconColor: "text-slate-600",
           icon: UserPlus,
+          label: "Name / Detail",
+          placeholder: "Enter details...",
         };
     }
   };
 
   const handleActionClick = (action: QuickActionItem) => {
     setActiveModal(action);
+    setInputVal("");
     setSubmitted(false);
   };
 
   const handleClose = () => {
     setActiveModal(null);
+    setInputVal("");
     setSubmitted(false);
   };
 
-  const handleMockSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!activeModal || !inputVal.trim()) return;
+
+    const session = getActiveAuthSession();
+    const tenantId =
+      session?.tenant?.schoolCode || session?.tenant?.id || "SRPS";
+
+    if (activeModal.actionKey === "add-student") {
+      addStudentToTenant(tenantId, inputVal.trim());
+    } else if (activeModal.actionKey === "new-enquiry") {
+      addEnquiryToTenant(tenantId, inputVal.trim());
+    } else if (activeModal.actionKey === "record-attendance") {
+      const parsed = parseFloat(inputVal) || 95;
+      recordAttendanceToTenant(tenantId, Math.min(100, Math.max(0, parsed)));
+    }
+
     setSubmitted(true);
     setTimeout(() => {
       handleClose();
-    }, 1200);
+    }, 900);
   };
 
   return (
@@ -116,46 +150,55 @@ export const QuickActions: React.FC<QuickActionsProps> = ({ actions }) => {
               <h3 className="text-sm font-bold text-slate-900">
                 {activeModal.title}
               </h3>
-              <button onClick={handleClose} className="text-slate-400 hover:text-slate-600">
+              <button
+                onClick={handleClose}
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {submitted ? (
-              <div className="py-6 text-center">
+              <div className="py-6 text-center animate-in zoom-in-95">
                 <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
                   <Check className="h-5 w-5 stroke-[3]" />
                 </div>
                 <h4 className="mt-2 text-xs font-bold text-slate-900">
                   Recorded Successfully!
                 </h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Tenant dashboard updated in real-time.
+                </p>
               </div>
             ) : (
-              <form onSubmit={handleMockSubmit} className="mt-3 space-y-3">
+              <form onSubmit={handleSubmit} className="mt-3 space-y-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600">
-                    Student / Lead Name
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    {getActionConfig(activeModal.actionKey).label}
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="Enter name..."
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs focus:border-blue-500 focus:outline-hidden"
+                    value={inputVal}
+                    onChange={(e) => setInputVal(e.target.value)}
+                    placeholder={getActionConfig(activeModal.actionKey).placeholder}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-blue-500 focus:outline-hidden"
+                    autoFocus
                   />
                 </div>
                 <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={handleClose}
-                    className="px-3 py-1 text-xs text-slate-500 hover:bg-slate-100 rounded-lg"
+                    className="px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-3.5 py-1 text-xs font-bold text-white bg-[#2563EB] rounded-lg shadow-xs"
+                    className="px-4 py-1.5 text-xs font-bold text-white bg-[#2563EB] hover:bg-blue-700 rounded-lg shadow-xs cursor-pointer transition-colors"
                   >
-                    Save
+                    Save &amp; Update
                   </button>
                 </div>
               </form>

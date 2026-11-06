@@ -131,6 +131,7 @@ model Tenant {
   primaryColor     String           @default("#051336")
   secondaryColor   String           @default("#00BFA6")
   subdomain        String?          @unique
+  isDemo           Boolean          @default(false)
   
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt

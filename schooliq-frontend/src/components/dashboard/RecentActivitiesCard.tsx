@@ -7,6 +7,7 @@ import {
   Coins,
   Calendar,
   CheckCircle2,
+  Activity,
 } from "lucide-react";
 import { RecentActivityItem } from "@/types/dashboard";
 
@@ -17,6 +18,8 @@ interface RecentActivitiesCardProps {
 export const RecentActivitiesCard: React.FC<RecentActivitiesCardProps> = ({
   activities,
 }) => {
+  const hasActivities = activities && activities.length > 0;
+
   const getActivityStyle = (category: RecentActivityItem["category"]) => {
     switch (category) {
       case "enquiry":
@@ -64,34 +67,48 @@ export const RecentActivitiesCard: React.FC<RecentActivitiesCardProps> = ({
         </h3>
       </div>
 
-      {/* Activity Items List */}
-      <div className="space-y-3.5 my-auto py-1">
-        {activities.slice(0, 4).map((act) => {
-          const style = getActivityStyle(act.category);
-          const Icon = style.icon;
+      {/* Activity Timeline Rows OR Proper Empty State */}
+      {!hasActivities ? (
+        <div className="flex flex-col items-center justify-center text-center p-6 my-auto min-h-[190px]">
+          <div className="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center mb-2.5 shadow-inner">
+            <Activity className="h-6 w-6" />
+          </div>
+          <p className="text-xs font-bold text-slate-800">No Recent School Activity</p>
+          <p className="text-[11px] text-slate-400 max-w-xs mt-1 leading-normal">
+            New enrollments, fee receipts, gate biometric attendance punches, and communication alerts will appear here in real time.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3.5 my-auto py-1">
+          {activities.slice(0, 4).map((activity) => {
+            const style = getActivityStyle(activity.category);
+            const Icon = style.icon;
 
-          return (
-            <div key={act.id} className="flex items-center gap-3">
-              {/* Icon Box */}
-              <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${style.bg} ${style.color}`}
-              >
-                <Icon className="h-4.5 w-4.5" />
+            return (
+              <div key={activity.id} className="flex items-start gap-3">
+                <div
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${style.bg} ${style.color} shadow-2xs mt-0.5`}
+                >
+                  <Icon className="h-4 w-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <p className="truncate text-xs font-bold text-slate-900">
+                      {activity.title}
+                    </p>
+                    <span className="text-[10px] text-slate-400 shrink-0 font-medium">
+                      {activity.timeAgo || activity.timestamp}
+                    </span>
+                  </div>
+                  <p className="text-[10.5px] text-slate-500 font-medium leading-relaxed truncate">
+                    {activity.description}
+                  </p>
+                </div>
               </div>
-
-              {/* Text & Time */}
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-slate-800 truncate leading-snug">
-                  {act.title}
-                </p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  {act.timeAgo}
-                </p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

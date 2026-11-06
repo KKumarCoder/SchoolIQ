@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Calendar, Users } from "lucide-react";
+import { Calendar, Users, CalendarDays } from "lucide-react";
 import { UpcomingPTMItem } from "@/types/dashboard";
 
 interface UpcomingPTMCardProps {
@@ -9,6 +9,8 @@ interface UpcomingPTMCardProps {
 }
 
 export const UpcomingPTMCard: React.FC<UpcomingPTMCardProps> = ({ ptms }) => {
+  const hasPtms = ptms && ptms.length > 0;
+
   const getDateStyle = (index: number) => {
     switch (index) {
       case 0:
@@ -47,58 +49,70 @@ export const UpcomingPTMCard: React.FC<UpcomingPTMCardProps> = ({ ptms }) => {
           </h3>
         </div>
 
-        <button className="text-xs font-semibold text-[#2563EB] hover:underline flex items-center gap-1">
-          <span>View All</span>
-          <span>→</span>
-        </button>
+        {hasPtms && (
+          <button className="text-xs font-semibold text-[#2563EB] hover:underline flex items-center gap-1">
+            <span>View All</span>
+            <span>&rarr;</span>
+          </button>
+        )}
       </div>
 
-      {/* PTM Rows */}
-      <div className="space-y-3.5 my-auto py-1">
-        {ptms.slice(0, 3).map((ptm, index) => {
-          const dateParts = ptm.date.split(" ");
-          const dayNum = dateParts[0];
-          const monthStr = dateParts[1];
-          const style = getDateStyle(index);
+      {/* PTM Rows OR Proper Empty State */}
+      {!hasPtms ? (
+        <div className="flex flex-col items-center justify-center text-center p-6 my-auto min-h-[190px]">
+          <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center mb-2.5 shadow-inner">
+            <CalendarDays className="h-6 w-6" />
+          </div>
+          <p className="text-xs font-bold text-slate-800">No Upcoming PTM Scheduled</p>
+          <p className="text-[11px] text-slate-400 max-w-xs mt-1 leading-normal">
+            Parent-Teacher Meetings and academic review conferences scheduled from the Communication Module will appear here.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3.5 my-auto py-1">
+          {ptms.slice(0, 3).map((ptm, index) => {
+            const dateParts = ptm.date.split(" ");
+            const dayNum = dateParts[0];
+            const monthStr = dateParts[1];
+            const dateStyle = getDateStyle(index);
 
-          return (
-            <div
-              key={ptm.id}
-              className="flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3">
-                {/* Date Square Badge */}
+            return (
+              <div
+                key={ptm.id}
+                className="flex items-center gap-3.5 rounded-xl border border-slate-100 bg-slate-50/50 p-2.5 transition-colors hover:bg-slate-50"
+              >
+                {/* Date Square */}
                 <div
-                  className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl ${style.bg} ${style.text}`}
+                  className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl ${dateStyle.bg} ${dateStyle.text} font-bold`}
                 >
-                  <span className="text-base font-extrabold leading-tight">
-                    {dayNum}
-                  </span>
-                  <span className="text-[10px] font-bold uppercase leading-none">
-                    {monthStr}
-                  </span>
+                  <span className="text-sm font-black leading-none">{dayNum}</span>
+                  <span className="text-[10px] uppercase tracking-wider">{monthStr}</span>
                 </div>
 
-                {/* Class & Time */}
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900 leading-snug">
-                    {ptm.title}
-                  </h4>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    {ptm.timeSlot}
-                  </p>
+                {/* Details */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <span className="truncate text-xs font-bold text-slate-900">
+                      {ptm.title}
+                    </span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9.5px] font-bold text-slate-600">
+                      {ptm.className}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-3 text-[10.5px] text-slate-500 font-medium">
+                    <span>{ptm.timeSlot}</span>
+                    <span>&bull;</span>
+                    <span className="flex items-center gap-1">
+                      <Users className="h-3 w-3 text-slate-400" />
+                      {ptm.bookedSlots} / {ptm.totalSlots} Slots
+                    </span>
+                  </div>
                 </div>
               </div>
-
-              {/* Meetings count */}
-              <div className="flex items-center gap-1.5 text-xs text-slate-600 font-medium shrink-0">
-                <Users className="h-3.5 w-3.5 text-slate-400" />
-                <span>{ptm.bookedSlots} Meetings</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };
