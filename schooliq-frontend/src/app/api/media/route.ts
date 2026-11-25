@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 
+export const dynamic = "force-dynamic";
+
 let s3ClientInstance: S3Client | null = null;
 
 function getR2Client(): S3Client | null {

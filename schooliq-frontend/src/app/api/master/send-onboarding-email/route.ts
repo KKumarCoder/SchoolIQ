@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateOnboardingHtmlEmail, OnboardingEmailPayload } from "@/lib/emailTemplate";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(req: NextRequest) {
   try {
     const body: OnboardingEmailPayload = await req.json();

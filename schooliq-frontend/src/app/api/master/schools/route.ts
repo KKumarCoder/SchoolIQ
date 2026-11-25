@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { generateOnboardingHtmlEmail } from "@/lib/emailTemplate";
 
+export const dynamic = "force-dynamic";
+
 // GET /api/master/schools — Fetch all registered schools directly from Neon PostgreSQL
 export async function GET() {
   try {
