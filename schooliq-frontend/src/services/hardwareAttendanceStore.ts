@@ -4,6 +4,8 @@ import { Student } from "@/types/students";
 import { HardwarePunchLog, PunchSource, StudentAttendanceEntry } from "@/types/attendance";
 import { MOCK_STUDENTS } from "@/data/students/mockData";
 import { MOCK_STUDENT_ATTENDANCE_LIST } from "@/data/attendance/mockData";
+import { recordAttendanceToTenant } from "./tenantDataStore";
+import { getActiveAuthSession } from "./masterAdminStore";
 
 const STORAGE_KEYS = {
   STUDENTS: "schooliq_students_cache_v1",
@@ -316,8 +318,19 @@ export const processHardwarePunch = (
   // Play crisp auditory success feedback
   playKioskSound("success");
 
-  // Broadcast event across components
+  // Broadcast event across components and update tenant metrics
   if (typeof window !== "undefined") {
+    try {
+      const session = getActiveAuthSession();
+      const tenantCode = session?.tenant?.schoolCode || session?.tenant?.id || "SRPS";
+      const totalStudents = allStudents.length;
+      const presentCount = updatedEntries.filter(
+        (e) => e.date === todayStr && (e.status === "Present" || e.status === "Late")
+      ).length;
+      const attendancePct = totalStudents > 0 ? Math.min(100, Math.round((presentCount / totalStudents) * 100)) : 100;
+      recordAttendanceToTenant(tenantCode, attendancePct);
+    } catch {}
+
     window.dispatchEvent(
       new CustomEvent("schooliq_attendance_punched", {
         detail: { student: matchedStudent, punchLog: newLog },

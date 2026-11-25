@@ -22,6 +22,8 @@ import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Modal } from "@/components/ui/Modal";
 import { ErpQuickNav } from "@/components/common/ErpQuickNav";
+import { Student } from "@/types/students";
+import { saveTenantStudent } from "@/services/tenantDataStore";
 
 const ACADEMIC_MONTHS = [
   "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"
@@ -32,6 +34,7 @@ export const DirectAdmissionFormView: React.FC = () => {
   const [hasPhoto, setHasPhoto] = useState(true);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [generatedAdmNo, setGeneratedAdmNo] = useState("");
+  const [createdStudentId, setCreatedStudentId] = useState("");
 
   // Sibling details modal
   const [showSiblingModal, setShowSiblingModal] = useState(false);
@@ -182,11 +185,81 @@ export const DirectAdmissionFormView: React.FC = () => {
 
   const handleSave = () => {
     if (!form.name.trim() || !form.fName.trim() || !form.guardianMobile.trim()) {
-      alert("Please fill all mandatory fields marked with an asterisk (*).");
+      alert("Please fill all mandatory fields marked with an asterisk (*): Student Name, Father's Name, and Guardian Mobile.");
       return;
     }
+    const newId = `stu-adm-${form.numericAdmNo || Date.now()}`;
     const adm = `ADM-2026-${form.numericAdmNo}`;
     setGeneratedAdmNo(adm);
+    setCreatedStudentId(newId);
+
+    const nameParts = form.name.trim().split(" ");
+    const fName = nameParts[0] || "Student";
+    const lName = nameParts.slice(1).join(" ") || "";
+
+    const newStudent: Student = {
+      id: newId,
+      admissionNumber: adm,
+      admissionDate: form.regDate || new Date().toISOString().split("T")[0],
+      firstName: fName,
+      lastName: lName,
+      fullName: form.name.trim(),
+      dateOfBirth: form.dob || "2018-05-10",
+      gender: form.gender,
+      bloodGroup: "B+",
+      socialCategory: (form.category as "General" | "OBC" | "SC" | "ST" | "EWS") || "General",
+      nationality: form.nationality || "Indian",
+      motherTongue: "Hindi",
+      emergencyContactName: form.fName,
+      emergencyContactNumber: form.guardianMobile,
+      emergencyContactRelation: "Father",
+      currentClass: form.classCourse,
+      currentSection: form.streamSection,
+      currentRollNumber: form.rollNo,
+      currentSession: form.session,
+      classTeacher: "Class Teacher",
+      house: form.allotHouse,
+      status: "Active",
+      address: {
+        residentialAddress: form.presentAddress,
+        permanentAddress: form.permanentAddress,
+        city: form.presentCity,
+        state: form.presentState,
+        pincode: form.presentPinCode,
+        country: "India",
+      },
+      guardians: [
+        {
+          id: `g-${Date.now()}`,
+          name: form.fName,
+          relationship: "Father",
+          mobile: form.guardianMobile,
+          email: form.email || "",
+          occupation: "Business/Service",
+          isPrimaryContact: true,
+          isEmergencyContact: true,
+        },
+      ],
+      academicHistory: [],
+      subjectAllocations: [],
+      attendance: {
+        overallPercentage: 100,
+        totalWorkingDays: 1,
+        attendedDays: 1,
+        monthlyBreakdown: [],
+        recentDailyRecords: [],
+      },
+      fees: {
+        totalAnnualFee: 45000,
+        totalPaid: 15000,
+        totalPending: 30000,
+        feeRecords: [],
+      },
+      documents: [],
+      activityTimeline: [],
+    };
+
+    saveTenantStudent(undefined, newStudent);
     setShowSuccessModal(true);
   };
 
@@ -980,10 +1053,22 @@ export const DirectAdmissionFormView: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
             <Button size="sm" variant="outline" onClick={() => { setShowSuccessModal(false); window.print(); }} leftIcon={<Printer className="h-4 w-4" />}>
-              Print Admission Slip
+              Print Slip
             </Button>
+            <Link
+              href={`/academics/students/${createdStudentId}/id-card`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs transition-colors"
+            >
+              Print ID Card
+            </Link>
+            <Link
+              href="/academics/students"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors"
+            >
+              View in Directory
+            </Link>
             <Button href="/finance/fees/collection" size="sm" className="bg-[#00897B] text-white">
               Proceed to Fee Collection
             </Button>

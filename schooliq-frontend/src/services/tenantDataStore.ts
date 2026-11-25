@@ -9,6 +9,10 @@ import {
   RecentActivityItem,
   QuickActionItem,
 } from "@/types/dashboard";
+import { Student } from "@/types/students";
+import { MOCK_STUDENTS } from "@/data/students/mockData";
+import { Enquiry } from "@/types/admissions";
+import { MOCK_ENQUIRIES } from "@/data/admissions/mockData";
 import { getActiveAuthSession } from "./masterAdminStore";
 
 export interface TenantLiveMetrics {
@@ -243,5 +247,161 @@ export function recordFeeToTenant(
     ],
   };
   saveTenantLiveMetrics(updated);
+  return updated;
+}
+
+const STUDENTS_STORAGE_PREFIX = "schooliq_students_";
+const ENQUIRIES_STORAGE_PREFIX = "schooliq_enquiries_";
+
+/**
+ * Retrieve tenant-isolated student list.
+ * Demo school starts with demo students; newly onboarded schools start with 0 students.
+ */
+export function getTenantStudentsList(tenantCodeOrId?: string): Student[] {
+  if (typeof window === "undefined") return [];
+  const activeSession = getActiveAuthSession();
+  const resolvedTenantId =
+    tenantCodeOrId ||
+    activeSession?.tenant?.schoolCode ||
+    activeSession?.tenant?.id ||
+    "DEFAULT-NEW";
+
+  const isDemo =
+    resolvedTenantId === "DEMO-SANDBOX-01" ||
+    resolvedTenantId.toLowerCase().includes("demo") ||
+    resolvedTenantId === "SRPS";
+
+  const storageKey = `${STUDENTS_STORAGE_PREFIX}${resolvedTenantId.toUpperCase()}`;
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+
+  // If demo tenant and no custom list stored, use MOCK_STUDENTS
+  if (isDemo) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(MOCK_STUDENTS));
+    } catch {}
+    return MOCK_STUDENTS;
+  }
+
+  // Newly onboarded actual school starts fresh with 0 students
+  return [];
+}
+
+/**
+ * Save new student record for THIS school tenant only.
+ */
+export function saveTenantStudent(
+  tenantCodeOrId: string | undefined,
+  student: Student
+): Student[] {
+  if (typeof window === "undefined") return [];
+  const activeSession = getActiveAuthSession();
+  const resolvedTenantId =
+    tenantCodeOrId ||
+    activeSession?.tenant?.schoolCode ||
+    activeSession?.tenant?.id ||
+    "DEFAULT-NEW";
+
+  const storageKey = `${STUDENTS_STORAGE_PREFIX}${resolvedTenantId.toUpperCase()}`;
+  const current = getTenantStudentsList(resolvedTenantId);
+  const exists = current.some((s) => s.id === student.id || s.admissionNumber === student.admissionNumber);
+  const updated = exists
+    ? current.map((s) => (s.id === student.id || s.admissionNumber === student.admissionNumber ? student : s))
+    : [student, ...current];
+
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(updated));
+
+    // Also update kiosk cache so hardware scanner immediately recognizes this student
+    try {
+      const kioskRaw = localStorage.getItem("schooliq_students_cache_v1");
+      let kioskList: Student[] = [];
+      if (kioskRaw) {
+        try {
+          kioskList = JSON.parse(kioskRaw);
+        } catch {}
+      }
+      const kioskUpdated = [student, ...kioskList.filter((s) => s.id !== student.id && s.admissionNumber !== student.admissionNumber)];
+      localStorage.setItem("schooliq_students_cache_v1", JSON.stringify(kioskUpdated));
+    } catch {}
+
+    window.dispatchEvent(
+      new CustomEvent("schooliq_students_updated", { detail: updated })
+    );
+  } catch {}
+
+  // Also update tenant dashboard metrics: totalStudents + 1
+  addStudentToTenant(resolvedTenantId, student.fullName, `${student.currentClass}-${student.currentSection}`);
+  return updated;
+}
+
+/**
+ * Retrieve tenant-isolated enquiries list.
+ */
+export function getTenantEnquiriesList(tenantCodeOrId?: string): Enquiry[] {
+  if (typeof window === "undefined") return [];
+  const activeSession = getActiveAuthSession();
+  const resolvedTenantId =
+    tenantCodeOrId ||
+    activeSession?.tenant?.schoolCode ||
+    activeSession?.tenant?.id ||
+    "DEFAULT-NEW";
+
+  const isDemo =
+    resolvedTenantId === "DEMO-SANDBOX-01" ||
+    resolvedTenantId.toLowerCase().includes("demo") ||
+    resolvedTenantId === "SRPS";
+
+  const storageKey = `${ENQUIRIES_STORAGE_PREFIX}${resolvedTenantId.toUpperCase()}`;
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+
+  if (isDemo) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(MOCK_ENQUIRIES));
+    } catch {}
+    return MOCK_ENQUIRIES;
+  }
+
+  return [];
+}
+
+/**
+ * Save new enquiry record for THIS school tenant only.
+ */
+export function saveTenantEnquiry(
+  tenantCodeOrId: string | undefined,
+  enquiry: Enquiry
+): Enquiry[] {
+  if (typeof window === "undefined") return [];
+  const activeSession = getActiveAuthSession();
+  const resolvedTenantId =
+    tenantCodeOrId ||
+    activeSession?.tenant?.schoolCode ||
+    activeSession?.tenant?.id ||
+    "DEFAULT-NEW";
+
+  const storageKey = `${ENQUIRIES_STORAGE_PREFIX}${resolvedTenantId.toUpperCase()}`;
+  const current = getTenantEnquiriesList(resolvedTenantId);
+  const updated = [enquiry, ...current];
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(updated));
+    window.dispatchEvent(
+      new CustomEvent("schooliq_enquiries_updated", { detail: updated })
+    );
+  } catch {}
+
+  // Also update tenant dashboard metrics: newEnquiries + 1
+  addEnquiryToTenant(resolvedTenantId, enquiry.studentName, enquiry.interestedClass);
   return updated;
 }

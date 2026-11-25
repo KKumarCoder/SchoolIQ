@@ -16,8 +16,8 @@ import {
   Sparkles,
   Phone,
 } from "lucide-react";
-import { MOCK_STUDENTS } from "@/data/students/mockData";
 import { Student } from "@/types/students";
+import { getTenantStudentsList } from "@/services/tenantDataStore";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -30,6 +30,23 @@ import { StudentsNav } from "../StudentsNav";
 
 export const StudentsDirectoryView: React.FC = () => {
   const router = useRouter();
+
+  const [students, setStudents] = useState<Student[]>(() => {
+    return typeof window !== "undefined" ? getTenantStudentsList() : [];
+  });
+
+  React.useEffect(() => {
+    const loadStudents = () => {
+      setStudents(getTenantStudentsList());
+    };
+    loadStudents();
+    window.addEventListener("schooliq_students_updated", loadStudents);
+    window.addEventListener("schooliq_session_updated", loadStudents);
+    return () => {
+      window.removeEventListener("schooliq_students_updated", loadStudents);
+      window.removeEventListener("schooliq_session_updated", loadStudents);
+    };
+  }, []);
 
   // Search & Filters state
   const [searchQuery, setSearchQuery] = useState("");
@@ -45,7 +62,7 @@ export const StudentsDirectoryView: React.FC = () => {
 
   // Filtered dataset
   const filteredStudents = useMemo(() => {
-    return MOCK_STUDENTS.filter((student) => {
+    return students.filter((student) => {
       const matchesSearch =
         !searchQuery.trim() ||
         student.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -84,7 +101,7 @@ export const StudentsDirectoryView: React.FC = () => {
   const handleExportCSV = () => {
     const studentsToExport =
       selectedIds.length > 0
-        ? MOCK_STUDENTS.filter((s) => selectedIds.includes(s.id))
+        ? students.filter((s) => selectedIds.includes(s.id))
         : filteredStudents;
 
     const headers = [
@@ -312,6 +329,29 @@ export const StudentsDirectoryView: React.FC = () => {
     },
   ];
 
+  // Dynamic KPI calculations strictly scoped to this tenant
+  const totalEnrolledCount = students.length;
+  const activeStudentsCount = students.filter((s) => s.status === "Active").length;
+  const avgAttendancePct =
+    totalEnrolledCount > 0
+      ? Math.round(
+          students.reduce(
+            (acc, s) => acc + (s.attendance?.overallPercentage || 0),
+            0
+          ) / totalEnrolledCount
+        )
+      : 0;
+  const totalPendingDuesInr = students.reduce(
+    (acc, s) => acc + (s.fees?.totalPending || 0),
+    0
+  );
+  const pendingDuesFormatted =
+    totalPendingDuesInr === 0
+      ? "₹0"
+      : totalPendingDuesInr >= 100000
+      ? `₹${(totalPendingDuesInr / 100000).toFixed(2)} L`
+      : `₹${totalPendingDuesInr.toLocaleString("en-IN")}`;
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -397,9 +437,9 @@ export const StudentsDirectoryView: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Total Enrolled</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">1,250</h4>
+              <h4 className="text-2xl font-bold text-slate-900 mt-1">{totalEnrolledCount.toLocaleString("en-IN")}</h4>
               <p className="text-[11px] text-emerald-600 font-medium mt-0.5">
-                +42 this session
+                {totalEnrolledCount === 0 ? "Fresh session" : `${totalEnrolledCount} registered`}
               </p>
             </div>
             <div className="h-10 w-10 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
@@ -412,8 +452,10 @@ export const StudentsDirectoryView: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Active Students</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">1,238</h4>
-              <p className="text-[11px] text-slate-500 mt-0.5">12 on leave/transferred</p>
+              <h4 className="text-2xl font-bold text-slate-900 mt-1">{activeStudentsCount.toLocaleString("en-IN")}</h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {totalEnrolledCount - activeStudentsCount} on leave/transferred
+              </p>
             </div>
             <div className="h-10 w-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
               <GraduationCap className="h-5 w-5" />
@@ -425,9 +467,9 @@ export const StudentsDirectoryView: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Avg Attendance</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">94.6%</h4>
+              <h4 className="text-2xl font-bold text-slate-900 mt-1">{avgAttendancePct}%</h4>
               <p className="text-[11px] text-emerald-600 font-medium mt-0.5">
-                Above 90% benchmark
+                {avgAttendancePct >= 75 ? "Satisfactory" : "Needs attention"}
               </p>
             </div>
             <div className="h-10 w-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
@@ -440,8 +482,10 @@ export const StudentsDirectoryView: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Pending Dues</p>
-              <h4 className="text-2xl font-bold text-rose-600 mt-1">₹1.20 L</h4>
-              <p className="text-[11px] text-slate-500 mt-0.5">18 students with balance</p>
+              <h4 className="text-2xl font-bold text-rose-600 mt-1">{pendingDuesFormatted}</h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {students.filter((s) => (s.fees?.totalPending || 0) > 0).length} students with balance
+              </p>
             </div>
             <div className="h-10 w-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
               <span className="font-bold text-lg">₹</span>
@@ -587,42 +631,100 @@ export const StudentsDirectoryView: React.FC = () => {
         </div>
       )}
 
-      {/* Student Data Table */}
-      <DataTable
-        columns={columns}
-        data={paginatedStudents}
-        rowKey={(item) => item.id}
-        selectedIds={selectedIds}
-        onSelectRow={handleSelectRow}
-        onSelectAll={handleSelectAll}
-      />
+      {/* Student Data Table or Empty State */}
+      {filteredStudents.length === 0 ? (
+        <Card className="p-12 text-center bg-white border border-slate-200/90 shadow-xs rounded-2xl">
+          <div className="max-w-md mx-auto space-y-4">
+            <div className="h-16 w-16 mx-auto rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+              <Users className="h-8 w-8" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                {students.length === 0
+                  ? "No Students Registered Yet"
+                  : "No Students Matching Current Filters"}
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                {students.length === 0
+                  ? "This newly onboarded school tenant has zero student records. Use Direct Admission or the Full Registration form to enroll your first student."
+                  : "Try clearing search keywords or resetting class/section filters to view all enrolled students."}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              {students.length === 0 ? (
+                <>
+                  <Link
+                    href="/academics/students/direct-admission"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs transition-colors"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>Direct Admission</span>
+                  </Link>
+                  <Link
+                    href="/academics/students/new"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors"
+                  >
+                    <Users className="h-4 w-4" />
+                    <span>Full Registration</span>
+                  </Link>
+                </>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setClassFilter("all");
+                    setSectionFilter("all");
+                    setStatusFilter("all");
+                    setGenderFilter("all");
+                  }}
+                >
+                  Reset Filters
+                </Button>
+              )}
+            </div>
+          </div>
+        </Card>
+      ) : (
+        <>
+          <DataTable
+            columns={columns}
+            data={paginatedStudents}
+            rowKey={(item) => item.id}
+            selectedIds={selectedIds}
+            onSelectRow={handleSelectRow}
+            onSelectAll={handleSelectAll}
+          />
 
-      {/* Pagination Bar */}
-      <div className="px-4 py-3 bg-white border border-slate-200/80 rounded-2xl flex items-center justify-between shadow-xs">
-        <p className="text-xs text-slate-500">
-          Showing{" "}
-          <span className="font-medium text-slate-800">
-            {filteredStudents.length === 0
-              ? 0
-              : (currentPage - 1) * pageSize + 1}
-          </span>{" "}
-          to{" "}
-          <span className="font-medium text-slate-800">
-            {Math.min(currentPage * pageSize, filteredStudents.length)}
-          </span>{" "}
-          of{" "}
-          <span className="font-medium text-slate-800">
-            {filteredStudents.length}
-          </span>{" "}
-          students
-        </p>
+          {/* Pagination Bar */}
+          <div className="px-4 py-3 bg-white border border-slate-200/80 rounded-2xl flex items-center justify-between shadow-xs">
+            <p className="text-xs text-slate-500">
+              Showing{" "}
+              <span className="font-medium text-slate-800">
+                {filteredStudents.length === 0
+                  ? 0
+                  : (currentPage - 1) * pageSize + 1}
+              </span>{" "}
+              to{" "}
+              <span className="font-medium text-slate-800">
+                {Math.min(currentPage * pageSize, filteredStudents.length)}
+              </span>{" "}
+              of{" "}
+              <span className="font-medium text-slate-800">
+                {filteredStudents.length}
+              </span>{" "}
+              students
+            </p>
 
-        <Pagination
-          currentPage={currentPage}
-          totalPages={Math.max(1, Math.ceil(filteredStudents.length / pageSize))}
-          onPageChange={setCurrentPage}
-        />
-      </div>
+            <Pagination
+              currentPage={currentPage}
+              totalPages={Math.max(1, Math.ceil(filteredStudents.length / pageSize))}
+              onPageChange={setCurrentPage}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 };

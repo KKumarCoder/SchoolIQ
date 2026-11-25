@@ -11,7 +11,8 @@ import { Select } from "@/components/ui/Select";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { COUNSELLORS } from "@/data/admissions/mockData";
-import { EnquirySource } from "@/types/admissions";
+import { Enquiry, EnquirySource } from "@/types/admissions";
+import { saveTenantEnquiry } from "@/services/tenantDataStore";
 
 export const NewEnquiryFormView: React.FC = () => {
   const router = useRouter();
@@ -58,6 +59,31 @@ export const NewEnquiryFormView: React.FC = () => {
       toast.error("Form Validation Error", "Please fill in all mandatory fields before submitting.");
       return;
     }
+
+    const newEnquiry: Enquiry = {
+      id: `enq-${Date.now()}`,
+      enquiryNumber: `ENQ-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+      studentName: form.studentName.trim(),
+      dateOfBirth: form.dateOfBirth || "2018-05-10",
+      gender: form.gender,
+      parentName: form.parentName.trim(),
+      relationship: form.relationship,
+      mobileNumber: form.mobileNumber.trim(),
+      email: form.email.trim(),
+      interestedClass: form.interestedClass,
+      previousSchool: form.previousSchool,
+      source: form.source,
+      status: "new",
+      priority: "High",
+      assignedCounsellor: form.assignedCounsellor || "Pooja Malhotra",
+      notes: form.notes,
+      nextFollowUpDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+      createdAt: new Date().toISOString(),
+      city: form.city,
+      address: form.address,
+    };
+
+    saveTenantEnquiry(undefined, newEnquiry);
 
     toast.success(
       "Enquiry Successfully Created",

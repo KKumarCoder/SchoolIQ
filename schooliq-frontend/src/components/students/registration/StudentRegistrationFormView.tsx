@@ -31,6 +31,7 @@ import { ErpQuickNav } from "@/components/common/ErpQuickNav";
 import { MOCK_STUDENTS } from "@/data/students/mockData";
 import { QRCodeImage } from "@/components/common/QRCodeImage";
 import { saveNewAdmittedStudent } from "@/services/hardwareAttendanceStore";
+import { saveTenantStudent } from "@/services/tenantDataStore";
 import { Student } from "@/types/students";
 
 const ACADEMIC_MONTHS = [
@@ -503,6 +504,7 @@ export const StudentRegistrationFormView: React.FC = () => {
     };
 
     saveNewAdmittedStudent(newStudentObj);
+    saveTenantStudent(undefined, newStudentObj);
 
     if (actionType === "print") {
       window.print();

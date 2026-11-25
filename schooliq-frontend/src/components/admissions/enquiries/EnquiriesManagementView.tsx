@@ -21,13 +21,29 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { AdmissionsNav } from "@/components/admissions/AdmissionsNav";
 import { Enquiry, EnquiryStatus, EnquirySource } from "@/types/admissions";
-import { MOCK_ENQUIRIES, COUNSELLORS } from "@/data/admissions/mockData";
+import { COUNSELLORS } from "@/data/admissions/mockData";
+import { getTenantEnquiriesList, saveTenantEnquiry } from "@/services/tenantDataStore";
 
 export const EnquiriesManagementView: React.FC = () => {
   const router = useRouter();
   const toast = useToast();
 
-  const [enquiries, setEnquiries] = useState<Enquiry[]>(MOCK_ENQUIRIES);
+  const [enquiries, setEnquiries] = useState<Enquiry[]>(() => {
+    return typeof window !== "undefined" ? getTenantEnquiriesList() : [];
+  });
+
+  React.useEffect(() => {
+    const load = () => {
+      setEnquiries(getTenantEnquiriesList());
+    };
+    load();
+    window.addEventListener("schooliq_enquiries_updated", load);
+    window.addEventListener("schooliq_session_updated", load);
+    return () => {
+      window.removeEventListener("schooliq_enquiries_updated", load);
+      window.removeEventListener("schooliq_session_updated", load);
+    };
+  }, []);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [counsellorFilter, setCounsellorFilter] = useState<string>("all");
@@ -266,6 +282,7 @@ export const EnquiriesManagementView: React.FC = () => {
       ],
     };
 
+    saveTenantEnquiry(undefined, created);
     setEnquiries((prev) => [created, ...prev]);
     toast.success("Enquiry Logged", `Record ${created.enquiryNumber} for ${created.studentName} created.`);
     setShowNewModal(false);
@@ -552,32 +569,82 @@ export const EnquiriesManagementView: React.FC = () => {
         </div>
       )}
 
-      {/* Enquiries Data Table */}
-      <DataTable
-        columns={columns}
-        data={paginatedData}
-        rowKey={(row) => row.id}
-        sortColumn={sortColumn}
-        sortDirection={sortDirection}
-        onSort={handleSort}
-        selectedIds={selectedIds}
-        onSelectRow={handleSelectRow}
-        onSelectAll={handleSelectAll}
-        onRowClick={(row) => router.push(`/admissions/enquiries/${row.id}`)}
-      />
+      {/* Enquiries Data Table or Empty State */}
+      {filteredData.length === 0 ? (
+        <div className="p-12 text-center bg-white border border-slate-200/90 shadow-xs rounded-2xl">
+          <div className="max-w-md mx-auto space-y-4">
+            <div className="h-16 w-16 mx-auto rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center">
+              <UserPlus className="h-8 w-8" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                {enquiries.length === 0
+                  ? "No Prospective Enquiries Yet"
+                  : "No Enquiries Match Selected Filters"}
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                {enquiries.length === 0
+                  ? "Capture your school's walk-in, phone, or online admission leads to begin nurturing prospective students."
+                  : "Try clearing search terms or selecting 'All' across status and counsellor filters."}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              {enquiries.length === 0 ? (
+                <Button
+                  variant="teal"
+                  size="sm"
+                  onClick={() => setShowNewModal(true)}
+                  icon={<UserPlus className="h-4 w-4" />}
+                >
+                  Intake First Enquiry
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setStatusFilter("all");
+                    setCounsellorFilter("all");
+                    setClassFilter("all");
+                    setSourceFilter("all");
+                  }}
+                >
+                  Reset Filters
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          <DataTable
+            columns={columns}
+            data={paginatedData}
+            rowKey={(row) => row.id}
+            sortColumn={sortColumn}
+            sortDirection={sortDirection}
+            onSort={handleSort}
+            selectedIds={selectedIds}
+            onSelectRow={handleSelectRow}
+            onSelectAll={handleSelectAll}
+            onRowClick={(row) => router.push(`/admissions/enquiries/${row.id}`)}
+          />
 
-      {/* Pagination Bar */}
-      <Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        totalItems={sortedData.length}
-        pageSize={pageSize}
-        onPageChange={setCurrentPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setCurrentPage(1);
-        }}
-      />
+          {/* Pagination Bar */}
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={sortedData.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setCurrentPage(1);
+            }}
+          />
+        </>
+      )}
 
       {/* Modal: Add New Enquiry */}
       <Modal
