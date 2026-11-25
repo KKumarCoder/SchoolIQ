@@ -615,7 +615,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
   };
 
   // Final Submit Handler
-  const handleCompleteOnboarding = (e?: React.FormEvent) => {
+  const handleCompleteOnboarding = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
     if (!validateCurrentStep(1) || !validateCurrentStep(5)) {
@@ -623,85 +623,103 @@ export const SchoolRegistrationFormView: React.FC = () => {
     }
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      const today = new Date().toISOString().split("T")[0];
-      const nextYear = new Date();
-      nextYear.setFullYear(nextYear.getFullYear() + 1);
+    const today = new Date().toISOString().split("T")[0];
+    const nextYear = new Date();
+    nextYear.setFullYear(nextYear.getFullYear() + 1);
 
-      const newTenant = registerNewSchoolTenant({
-        schoolCode: schoolCode.trim().toUpperCase(),
-        name: schoolName.trim(),
-        legalName: legalName.trim() || schoolName.trim(),
-        trustSocietyName: trustSocietyName.trim() || `${schoolName.trim()} Educational Trust`,
-        board,
-        affiliationNumber: affiliationNo.trim() || undefined,
-        udiseNumber: udiseNumber.trim() || undefined,
-        schoolCategory,
-        schoolType,
-        mediumOfInstruction,
+    const registrationPayload = {
+      schoolCode: schoolCode.trim().toUpperCase(),
+      name: schoolName.trim(),
+      legalName: legalName.trim() || schoolName.trim(),
+      trustSocietyName: trustSocietyName.trim() || `${schoolName.trim()} Educational Trust`,
+      board,
+      affiliationNumber: affiliationNo.trim() || undefined,
+      udiseNumber: udiseNumber.trim() || undefined,
+      schoolCategory,
+      schoolType,
+      mediumOfInstruction,
 
-        campusAddress: campusAddress.trim() || "Institutional Area",
-        landmark: landmark.trim() || undefined,
-        villageOrSector: villageOrSector.trim() || undefined,
-        city: city.trim() || "New Delhi",
-        district: district.trim() || undefined,
-        state: state.trim() || "Delhi",
-        postalCode: postalCode.trim() || "110001",
-        latitude: latitude.trim() || undefined,
-        longitude: longitude.trim() || undefined,
+      campusAddress: campusAddress.trim() || "Institutional Area",
+      landmark: landmark.trim() || undefined,
+      villageOrSector: villageOrSector.trim() || undefined,
+      city: city.trim() || "New Delhi",
+      district: district.trim() || undefined,
+      state: state.trim() || "Delhi",
+      postalCode: postalCode.trim() || "110001",
+      latitude: latitude.trim() || undefined,
+      longitude: longitude.trim() || undefined,
 
-        totalClassrooms: Number(totalClassrooms) || 30,
-        studentCapacity: Number(studentCapacity) || 2000,
-        currentStudentCount: 0,
-        staffCapacity: Number(staffCapacity) || 100,
-        currentStaffCount: 0,
-        totalBusFleet: Number(totalBusFleet) || 10,
+      totalClassrooms: Number(totalClassrooms) || 30,
+      studentCapacity: Number(studentCapacity) || 2000,
+      currentStudentCount: 0,
+      staffCapacity: Number(staffCapacity) || 100,
+      currentStaffCount: 0,
+      totalBusFleet: Number(totalBusFleet) || 10,
 
-        principalName: principalName.trim() || "Principal",
-        principalEmail: principalEmail.trim() || adminUsername.trim(),
-        principalPhone: principalPhone.trim(),
-        chairmanName: chairmanName.trim() || undefined,
-        chairmanContact: chairmanContact.trim() || undefined,
-        chiefAccountantName: chiefAccountantName.trim() || undefined,
-        chiefAccountantContact: chiefAccountantContact.trim() || undefined,
-        contactEmail: contactEmail.trim() || adminUsername.trim(),
-        contactPhone: contactPhone.trim(),
-        schoolWebsite: schoolWebsite.trim() || undefined,
+      principalName: principalName.trim() || "Principal",
+      principalEmail: principalEmail.trim() || adminUsername.trim(),
+      principalPhone: principalPhone.trim(),
+      chairmanName: chairmanName.trim() || undefined,
+      chairmanContact: chairmanContact.trim() || undefined,
+      chiefAccountantName: chiefAccountantName.trim() || undefined,
+      chiefAccountantContact: chiefAccountantContact.trim() || undefined,
+      contactEmail: contactEmail.trim() || adminUsername.trim(),
+      contactPhone: contactPhone.trim(),
+      schoolWebsite: schoolWebsite.trim() || undefined,
 
-        status: "Active",
-        plan,
-        academicSession: session,
-        sessionStartMonth,
-        subscriptionStartDate: today,
-        subscriptionEndDate: nextYear.toISOString().split("T")[0],
-        contractValueInr: Number(contractValueInr) || 250000,
+      status: "Active" as const,
+      plan,
+      academicSession: session,
+      sessionStartMonth,
+      subscriptionStartDate: today,
+      subscriptionEndDate: nextYear.toISOString().split("T")[0],
+      contractValueInr: Number(contractValueInr) || 250000,
 
-        enabledModules: selectedModules,
-        hardwareEntitlements: {
-          posiflowScannerEnabled: posiflowScanner,
-          realtimeBiometricsEnabled: realtimeBiometrics,
-          realtimeTerminalSerial: realtimeTerminalSerial.trim() || undefined,
-          rfidGateBoomBarrier: rfidGate,
-          gpsTrackingEnabled: gpsTracking,
-        },
-        bankDetails: {
-          accountName: accountName.trim() || `${schoolName.trim()} Fee Account`,
-          bankName: bankName.trim(),
-          accountNumber: accountNumber.trim() || "123456789012",
-          ifscCode: ifscCode.trim() || "HDFC0001234",
-          branch: branch.trim() || city.trim(),
-          upiVpa: upiVpa.trim() || `${schoolCode.toLowerCase()}@hdfcbank`,
-        },
-        branding: {
+      enabledModules: selectedModules,
+      hardwareEntitlements: {
+        posiflowScannerEnabled: posiflowScanner,
+        realtimeBiometricsEnabled: realtimeBiometrics,
+        realtimeTerminalSerial: realtimeTerminalSerial.trim() || undefined,
+        rfidGateBoomBarrier: rfidGate,
+        gpsTrackingEnabled: gpsTracking,
+      },
+      bankDetails: {
+        accountName: accountName.trim() || `${schoolName.trim()} Fee Account`,
+        bankName: bankName.trim(),
+        accountNumber: accountNumber.trim() || "123456789012",
+        ifscCode: ifscCode.trim() || "HDFC0001234",
+        branch: branch.trim() || city.trim(),
+        upiVpa: upiVpa.trim() || `${schoolCode.toLowerCase()}@hdfcbank`,
+      },
+      branding: {
+        logoUrl: logoUrl || undefined,
+        primaryColor,
+        secondaryColor,
+        tagline: tagline.trim() || undefined,
+        subdomain: subdomain.trim() || undefined,
+      },
+      adminUsername: adminUsername.trim(),
+      adminPasswordPreview: adminPasswordPreview.trim(),
+    };
+
+    try {
+      // 1. Direct Persist to Neon PostgreSQL Database via API
+      const dbRes = await fetch("/api/master/schools", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...registrationPayload,
           logoUrl: logoUrl || undefined,
-          primaryColor,
-          secondaryColor,
-          tagline: tagline.trim() || undefined,
-          subdomain: subdomain.trim() || undefined,
-        },
-        adminUsername: adminUsername.trim(),
-        adminPasswordPreview: adminPasswordPreview.trim(),
+        }),
       });
+
+      const dbData = await dbRes.json();
+      if (!dbRes.ok || !dbData.success) {
+        throw new Error(dbData.error || "Failed to persist school in database.");
+      }
+
+      // 2. Synchronize in local client store
+      const newTenant = registerNewSchoolTenant(registrationPayload);
 
       // Clear draft on successful creation
       try {
@@ -715,7 +733,11 @@ export const SchoolRegistrationFormView: React.FC = () => {
       if (sendEmailViaResend) {
         dispatchResendEmail(newTenant);
       }
-    }, 700);
+    } catch (err: unknown) {
+      setIsSubmitting(false);
+      const errMsg = err instanceof Error ? err.message : "Database onboarding error";
+      alert(`⚠️ School Onboarding Error: ${errMsg}`);
+    }
   };
 
   const copyCredentials = () => {

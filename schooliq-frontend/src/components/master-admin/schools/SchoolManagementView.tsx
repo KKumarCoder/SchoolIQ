@@ -15,6 +15,7 @@ import { Card } from "@/components/ui/Card";
 import { SchoolTenant } from "@/types/masterAdmin";
 import {
   getMasterSchools,
+  syncSchoolsFromDb,
   updateSchoolStatus,
 } from "@/services/masterAdminStore";
 import { ManageSchoolModal } from "../ManageSchoolModal";
@@ -33,6 +34,9 @@ export const SchoolManagementView: React.FC = () => {
 
   const loadData = useCallback(() => {
     setSchools(getMasterSchools());
+    syncSchoolsFromDb().then((synced) => {
+      setSchools(synced);
+    });
   }, []);
 
   useEffect(() => {

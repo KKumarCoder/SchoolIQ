@@ -472,6 +472,127 @@ export const getMasterSchools = (): SchoolTenant[] => {
   }
 };
 
+// Helper to sync registered schools directly from Neon PostgreSQL database
+export const syncSchoolsFromDb = async (): Promise<SchoolTenant[]> => {
+  if (typeof window === "undefined") return getMasterSchools();
+  try {
+    const res = await fetch("/api/master/schools");
+    if (!res.ok) return getMasterSchools();
+    const data = await res.json();
+    if (data.success && Array.isArray(data.tenants)) {
+      interface DbTenantResponse {
+        id: string;
+        schoolCode: string;
+        name: string;
+        legalName?: string;
+        trustSocietyName?: string;
+        affiliationBoard?: "CBSE" | "ICSE" | "IB" | "CAMBRIDGE" | "STATE_BOARD";
+        affiliationNo?: string;
+        udiseNumber?: string;
+        campusAddress?: string;
+        city?: string;
+        state?: string;
+        postalCode?: string;
+        contactEmail: string;
+        contactPhone?: string;
+        schoolWebsite?: string;
+        status?: string;
+        createdAt: string;
+        logoUrl?: string;
+        crestUrl?: string;
+        primaryColor?: string;
+        secondaryColor?: string;
+        subdomain?: string;
+        students?: unknown[];
+        memberships?: Array<{ user?: { name?: string; email?: string } }>;
+        academicSessions?: Array<{ name?: string }>;
+        hardwareConfig?: {
+          posiflowScannerEnabled?: boolean;
+          realtimeFaceEnabled?: boolean;
+          realtimeTerminalSerial?: string;
+        };
+      }
+
+      const dbSchools: SchoolTenant[] = data.tenants.map((t: DbTenantResponse) => ({
+        id: t.id,
+        schoolCode: t.schoolCode,
+        name: t.name,
+        legalName: t.legalName || t.name,
+        trustSocietyName: t.trustSocietyName || `${t.name} Educational Trust`,
+        board: t.affiliationBoard || "CBSE",
+        affiliationNumber: t.affiliationNo || undefined,
+        udiseNumber: t.udiseNumber || undefined,
+        schoolCategory: "K-12 Senior Secondary" as const,
+        schoolType: "Co-Educational Day School" as const,
+        mediumOfInstruction: "English" as const,
+        campusAddress: t.campusAddress || "Main Campus",
+        city: t.city || "New Delhi",
+        state: t.state || "Delhi",
+        postalCode: t.postalCode || "110001",
+        totalClassrooms: 30,
+        studentCapacity: 2000,
+        currentStudentCount: t.students?.length || 0,
+        staffCapacity: 100,
+        currentStaffCount: 0,
+        principalName: t.memberships?.[0]?.user?.name || "Principal",
+        principalEmail: t.memberships?.[0]?.user?.email || t.contactEmail,
+        principalPhone: t.contactPhone || "",
+        contactEmail: t.contactEmail,
+        contactPhone: t.contactPhone || "",
+        schoolWebsite: t.schoolWebsite || undefined,
+        status: t.status === "ACTIVE" ? ("Active" as const) : ("Pending" as const),
+        plan: "PRO" as const,
+        academicSession: t.academicSessions?.[0]?.name || "2026 – 2027",
+        sessionStartMonth: "April" as const,
+        subscriptionStartDate: t.createdAt.split("T")[0],
+        subscriptionEndDate: new Date(
+          new Date(t.createdAt).setFullYear(new Date(t.createdAt).getFullYear() + 1)
+        )
+          .toISOString()
+          .split("T")[0],
+        contractValueInr: 250000,
+        enabledModules: [
+          "admissions",
+          "academics",
+          "attendance",
+          "finance",
+          "staff",
+          "communication",
+        ],
+        hardwareEntitlements: {
+          posiflowScannerEnabled: Boolean(t.hardwareConfig?.posiflowScannerEnabled),
+          realtimeBiometricsEnabled: Boolean(t.hardwareConfig?.realtimeFaceEnabled),
+          realtimeTerminalSerial: t.hardwareConfig?.realtimeTerminalSerial || undefined,
+        },
+        branding: {
+          logoUrl: t.logoUrl || undefined,
+          crestUrl: t.crestUrl || undefined,
+          primaryColor: t.primaryColor || "#051336",
+          secondaryColor: t.secondaryColor || "#00BFA6",
+          subdomain: t.subdomain || undefined,
+        },
+        adminUsername: t.memberships?.[0]?.user?.email || t.contactEmail,
+        adminPasswordPreview: "••••••••",
+        createdAt: t.createdAt.split("T")[0],
+      }));
+
+      const current = getMasterSchools();
+      const merged = [...dbSchools];
+      for (const curr of current) {
+        if (!merged.some((m) => m.schoolCode.toUpperCase() === curr.schoolCode.toUpperCase())) {
+          merged.push(curr);
+        }
+      }
+
+      localStorage.setItem(STORAGE_KEYS.SCHOOLS, JSON.stringify(merged));
+      return merged;
+    }
+  } catch (err) {
+    console.warn("Could not sync schools from DB:", err);
+  }
+  return getMasterSchools();
+};
+
 // Helper to save new school tenant & automatically generate its Principal credential account
 export const registerNewSchoolTenant = (
   newSchool: Omit<SchoolTenant, "id" | "createdAt">

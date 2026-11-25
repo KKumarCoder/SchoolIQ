@@ -1,0 +1,603 @@
+// =========================================================================
+// ANVAYROBO (SchoolIQ) — Production Multi-Tenant Prisma Schema
+// Database: Neon Serverless PostgreSQL (Pooled + Direct SSL)
+// =========================================================================
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// =========================================================================
+// 1. BETTER AUTH MANAGED TABLES
+// =========================================================================
+
+model User {
+  id            String    @id @default(uuid())
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions      Session[]
+  accounts      Account[]
+  memberships   TenantMembership[]
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id @default(uuid())
+  userId                String
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  idToken               String?
+  password              String?   // Hashed by Better Auth
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id @default(uuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("verifications")
+}
+
+// =========================================================================
+// 2. MULTI-TENANT CORE & SCHOOL PROFILE
+// =========================================================================
+
+enum OnboardingStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  ACTIVE
+  SUSPENDED
+}
+
+enum BoardAffiliation {
+  CBSE
+  ICSE
+  IB
+  CAMBRIDGE
+  STATE_BOARD
+}
+
+model Tenant {
+  id               String           @id @default(uuid())
+  schoolCode       String           @unique // e.g. "ANVAYROBO-01", "DPS-RKP"
+  name             String
+  legalName        String?
+  trustSocietyName String?
+  regNumber        String?          // Statutory registration number
+  affiliationBoard BoardAffiliation @default(CBSE)
+  affiliationNo    String?
+  udiseNumber      String?
+  status           OnboardingStatus @default(PENDING)
+  
+  // Contacts
+  contactEmail     String
+  contactPhone     String
+  schoolWebsite    String?
+  
+  // Campus Address
+  campusAddress    String
+  city             String
+  state            String
+  postalCode       String
+  country          String           @default("India")
+  
+  // Branding
+  logoUrl          String?
+  crestUrl         String?
+  primaryColor     String           @default("#051336")
+  secondaryColor   String           @default("#00BFA6")
+  subdomain        String?          @unique
+  isDemo           Boolean          @default(false)
+  
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  // Relationships
+  memberships      TenantMembership[]
+  branches         Branch[]
+  academicSessions AcademicSession[]
+  subscriptions    TenantSubscription[]
+  modules          TenantModule[]
+  students         Student[]
+  devices          AttendanceDevice[]
+  attendanceEvents AttendanceEvent[]
+  dailyAttendances DailyAttendance[]
+  hardwareConfig   HardwareConfig?
+  auditLogs        AuditLog[]
+
+  @@index([schoolCode])
+  @@index([status])
+  @@map("tenants")
+}
+
+model Branch {
+  id         String   @id @default(uuid())
+  tenantId   String
+  name       String   // e.g. "Main Senior Campus", "Junior Wing"
+  code       String   // e.g. "BR-01"
+  address    String?
+  city       String?
+  isMain     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  classes    Class[]
+  devices    AttendanceDevice[]
+
+  @@unique([tenantId, code])
+  @@map("branches")
+}
+
+model AcademicSession {
+  id         String   @id @default(uuid())
+  tenantId   String
+  name       String   // e.g. "2026-2027"
+  startDate  DateTime
+  endDate    DateTime
+  isCurrent  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  classes    Class[]
+
+  @@unique([tenantId, name])
+  @@map("academic_sessions")
+}
+
+// =========================================================================
+// 3. TENANT MEMBERSHIP & RBAC (ALLOWS ONE USER IN MULTIPLE SCHOOLS)
+// =========================================================================
+
+enum RoleScope {
+  PLATFORM_SUPER_ADMIN // For Master Admin Platform Super Admins
+  PRINCIPAL
+  VICE_PRINCIPAL
+  TEACHER
+  FEE_ACCOUNTANT
+  TRANSPORT_MANAGER
+  LIBRARIAN
+  GATE_OPERATOR
+  STUDENT
+  PARENT
+}
+
+model TenantMembership {
+  id          String    @id @default(uuid())
+  userId      String
+  tenantId    String?   // null for Platform Super Admins
+  role        RoleScope
+  designation String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant      Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // Non-unique per email globally; unique per school
+  @@unique([userId, tenantId, role])
+  @@index([tenantId, role])
+  @@map("tenant_memberships")
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  code        String   @unique // e.g. "admissions.create", "attendance.punch"
+  name        String
+  category    String
+  description String?
+
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(uuid())
+  role         RoleScope
+  permissionId String
+
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([role, permissionId])
+  @@map("role_permissions")
+}
+
+// =========================================================================
+// 4. CENTRAL MODULE CATALOG & TENANT ALLOCATION
+// =========================================================================
+
+enum ModuleCategory {
+  CORE_ACADEMIC
+  OPERATIONS_HR
+  FINANCIALS
+  LOGISTICS_FLEET
+  COMMUNICATION
+}
+
+model Module {
+  id               String          @id @default(uuid())
+  key              String          @unique // e.g. "admissions", "attendance", "finance"
+  name             String
+  shortCode        String          @unique
+  category         ModuleCategory
+  description      String
+  iconName         String
+  hardwareRequired String?
+  isActive         Boolean         @default(true)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  versions         ModuleVersion[]
+  tenantModules    TenantModule[]
+  testRuns         ModuleTestRun[]
+
+  @@map("modules")
+}
+
+model ModuleVersion {
+  id         String   @id @default(uuid())
+  moduleId   String
+  version    String   // e.g. "v2.1.0"
+  changelog  String?
+  isStable   Boolean  @default(true)
+  releasedAt DateTime @default(now())
+
+  module     Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([moduleId, version])
+  @@map("module_versions")
+}
+
+model TenantModule {
+  id          String   @id @default(uuid())
+  tenantId    String
+  moduleId    String
+  isEnabled   Boolean  @default(true)
+  allocatedAt DateTime @default(now())
+  allocatedBy String?  // Super Admin name
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  module      Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, moduleId])
+  @@index([tenantId])
+  @@map("tenant_modules")
+}
+
+model ModuleTestRun {
+  id          String   @id @default(uuid())
+  moduleId    String
+  testSuite   String   // "FRONTEND_UI", "BACKEND_API", "DATABASE", "HARDWARE_BRIDGE"
+  status      String   // "PASSED", "FAILED", "NOT_TESTED"
+  durationMs  Int
+  errorLog    String?
+  executedBy  String   // e.g. "Amit Kumar (Super Admin)"
+  executedAt  DateTime @default(now())
+
+  module      Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@index([moduleId, executedAt])
+  @@map("module_test_runs")
+}
+
+// =========================================================================
+// 5. SUBSCRIPTION & CONTRACT TIERS
+// =========================================================================
+
+model SubscriptionPlan {
+  id             String               @id @default(uuid())
+  name           String               // e.g. "Starter", "Pro Institutional", "Enterprise"
+  code           String               @unique
+  annualPriceInr Decimal              @db.Decimal(12, 2)
+  maxStudents    Int                  @default(500)
+  maxStaff       Int                  @default(50)
+  features       Json                 // Array of enabled module keys
+  isActive       Boolean              @default(true)
+  createdAt      DateTime             @default(now())
+
+  subscriptions  TenantSubscription[]
+
+  @@map("subscription_plans")
+}
+
+model TenantSubscription {
+  id             String           @id @default(uuid())
+  tenantId       String
+  planId         String
+  startDate      DateTime
+  endDate        DateTime
+  contractValue  Decimal          @db.Decimal(12, 2)
+  billingCycle   String           @default("ANNUAL")
+  paymentStatus  String           @default("PAID") // PAID, PENDING, OVERDUE
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan           SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, endDate])
+  @@map("tenant_subscriptions")
+}
+
+// =========================================================================
+// 6. ACADEMICS & STUDENT MASTER
+// =========================================================================
+
+model Class {
+  id                String          @id @default(uuid())
+  tenantId          String
+  branchId          String
+  academicSessionId String
+  name              String          // e.g. "Class 10", "Nursery"
+  numericGrade      Int             // e.g. 10, 0
+  stream            String?         // "Science", "Commerce", "General"
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  branch            Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Cascade)
+  sections          Section[]
+
+  @@unique([tenantId, branchId, academicSessionId, name])
+  @@map("classes")
+}
+
+model Section {
+  id         String   @id @default(uuid())
+  tenantId   String
+  classId    String
+  name       String   // e.g. "A", "B", "Rose"
+  capacity   Int      @default(40)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  class      Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  students   Student[]
+
+  @@unique([classId, name])
+  @@map("sections")
+}
+
+model Student {
+  id              String            @id @default(uuid())
+  tenantId        String
+  sectionId       String
+  admissionNo     String            // Unique per school
+  rollNo          String?
+  firstName       String
+  lastName        String
+  gender          String            // MALE, FEMALE, OTHER
+  dateOfBirth     DateTime          @db.Date
+  bloodGroup      String?
+  photoUrl        String?
+  
+  // Cryptographic Revocable QR Token Security
+  qrTokenHash     String            @unique // SHA-256 of revocable random token
+  qrTokenIssuedAt DateTime          @default(now())
+  qrTokenRevoked  Boolean           @default(false)
+  
+  status          String            @default("ACTIVE") // ACTIVE, ALUMNI, TRANSFERRED
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  section         Section           @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  guardians       Guardian[]
+  attendanceEvents AttendanceEvent[]
+  dailyAttendances DailyAttendance[]
+
+  @@unique([tenantId, admissionNo])
+  @@index([tenantId, sectionId])
+  @@index([qrTokenHash])
+  @@map("students")
+}
+
+model Guardian {
+  id           String   @id @default(uuid())
+  tenantId     String
+  studentId    String
+  relation     String   // FATHER, MOTHER, LEGAL_GUARDIAN
+  fullName     String
+  phone        String
+  email        String?
+  isPrimary    Boolean  @default(true)
+  whatsappAlert Boolean @default(true)
+  createdAt    DateTime @default(now())
+
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, phone])
+  @@map("guardians")
+}
+
+// =========================================================================
+// 7. ATTENDANCE & HARDWARE INTEGRATION (TWO-TIER ARCHITECTURE)
+// =========================================================================
+
+enum PunchSource {
+  POSIFLOW_USB_SCANNER    // USB QR HID Keystroke from Gate Kiosk
+  REALTIME_FACE_TERMINAL  // Realtime Pro 304 Mini biometric push
+  MANUAL_TEACHER_APP      // Class teacher roll call
+  RFID_GATE_READER        // Turnstile barrier
+}
+
+enum PunchDirection {
+  IN
+  OUT
+  AUTO_DETECT
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+  ON_LEAVE
+}
+
+model AttendanceDevice {
+  id             String            @id @default(uuid())
+  tenantId       String
+  branchId       String
+  name           String            // e.g. "Main Gate Turnstile Scanner 1"
+  deviceType     String            // "POSIFLOW_T6900_USB", "REALTIME_PRO_304_MINI", "RFID_BARRIER"
+  serialNumber   String?
+  ipAddress      String?
+  port           Int?              @default(8080)
+  location       String?           // "Gate A Entrance", "Junior Block"
+  isActive       Boolean           @default(true)
+  lastHeartbeat  DateTime?
+  createdAt      DateTime          @default(now())
+
+  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch         Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  events         AttendanceEvent[]
+  syncLogs       DeviceSyncLog[]
+
+  @@unique([tenantId, serialNumber])
+  @@map("attendance_devices")
+}
+
+// Model 1: Every raw scan/punch event (Preserves raw audit history & prevents duplicates)
+model AttendanceEvent {
+  id             String          @id @default(uuid())
+  tenantId       String
+  studentId      String
+  deviceId       String?
+  source         PunchSource
+  direction      PunchDirection  @default(IN)
+  eventTimestamp DateTime        @default(now())
+  idempotencyKey String          @unique // Hash of (studentId + source + minuteWindow) to eliminate duplicate double-taps
+  rawPayload     Json?           // Full device JSON for diagnostics
+  
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student        Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  device         AttendanceDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, studentId, eventTimestamp])
+  @@map("attendance_events")
+}
+
+// Model 2: Consolidated Final Daily Status per Student
+model DailyAttendance {
+  id              String           @id @default(uuid())
+  tenantId        String
+  studentId       String
+  date            DateTime         @db.Date
+  status          AttendanceStatus @default(PRESENT)
+  firstPunchIn    DateTime?
+  lastPunchOut    DateTime?
+  punchSource     PunchSource      @default(POSIFLOW_USB_SCANNER)
+  isManuallyEdited Boolean         @default(false)
+  editedBy        String?          // Principal or Teacher name
+  editReason      String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student         Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, studentId, date])
+  @@index([tenantId, date, status])
+  @@map("daily_attendances")
+}
+
+model HardwareConfig {
+  id                     String   @id @default(uuid())
+  tenantId               String   @unique
+  posiflowScannerEnabled Boolean  @default(true)
+  realtimeFaceEnabled    Boolean  @default(true)
+  realtimeTerminalSerial String?
+  kioskAudioChime        Boolean  @default(true)
+  schoolTimezone         String   @default("Asia/Kolkata")
+  lateCutoffTime         String   @default("08:15") // HH:MM
+  absenceAlertTime       String   @default("09:00") // HH:MM
+
+  tenant                 Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("hardware_configs")
+}
+
+model DeviceSyncLog {
+  id           String            @id @default(uuid())
+  tenantId     String
+  deviceId     String
+  syncStatus   String            // SUCCESS, TIMEOUT, CHECKSUM_ERROR
+  recordsSynced Int              @default(0)
+  logDetails   String?
+  createdAt    DateTime          @default(now())
+
+  device       AttendanceDevice  @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@map("device_sync_logs")
+}
+
+// =========================================================================
+// 8. PLATFORM AUDIT & SECURITY
+// =========================================================================
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  tenantId   String?  // null if action performed by Platform Super Admin
+  userId     String?
+  action     String   // "SCHOOL_REGISTERED", "MODULE_ALLOCATED", "QR_REVOKED", "PUNCH_OVERRIDE"
+  resource   String   // "TENANT", "STUDENT", "ATTENDANCE"
+  details    Json
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  tenant     Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@map("audit_logs")
+}
+
