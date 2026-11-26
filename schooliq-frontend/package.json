@@ -4,8 +4,6 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "postinstall": "prisma generate",
-    "prebuild": "node -e \"const fs = require('fs'); try { fs.rmSync('.next/cache', { recursive: true, force: true }); } catch (e) {}\"",
     "build": "prisma generate && next build --webpack",
     "start": "next start",
     "lint": "eslint"
