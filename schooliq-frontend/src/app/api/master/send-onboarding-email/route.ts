@@ -15,8 +15,13 @@ export async function POST(req: NextRequest) {
     }
 
     const recipientEmail = body.contactEmail || body.adminUsername;
-    const resendApiKey =
-      process.env.RESEND_API_KEY || "re_Zw3vYayg_KfBREvQNgHGdzLSvz2AhTfhd";
+    const resendApiKey = process.env.RESEND_API_KEY;
+    if (!resendApiKey) {
+      return NextResponse.json(
+        { success: false, error: "RESEND_API_KEY environment variable is not configured." },
+        { status: 500 }
+      );
+    }
     const fromEmail =
       process.env.RESEND_FROM_EMAIL ||
       "ANVAYROBO SchoolIQ <onboarding@schooliqcrm.anvayrobo.com>";
