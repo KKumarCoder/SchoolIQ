@@ -23,6 +23,7 @@ import { AdmissionsNav } from "@/components/admissions/AdmissionsNav";
 import { Enquiry, EnquiryStatus, EnquirySource } from "@/types/admissions";
 import { COUNSELLORS } from "@/data/admissions/mockData";
 import { getTenantEnquiriesList, saveTenantEnquiry } from "@/services/tenantDataStore";
+import { apiFetchEnquiries, apiCreateEnquiry } from "@/services/admissionsApiService";
 
 export const EnquiriesManagementView: React.FC = () => {
   const router = useRouter();
@@ -33,13 +34,18 @@ export const EnquiriesManagementView: React.FC = () => {
   });
 
   React.useEffect(() => {
-    const load = () => {
-      setEnquiries(getTenantEnquiriesList());
+    let isMounted = true;
+    const load = async () => {
+      const res = await apiFetchEnquiries();
+      if (isMounted) {
+        setEnquiries(res.data);
+      }
     };
     load();
     window.addEventListener("schooliq_enquiries_updated", load);
     window.addEventListener("schooliq_session_updated", load);
     return () => {
+      isMounted = false;
       window.removeEventListener("schooliq_enquiries_updated", load);
       window.removeEventListener("schooliq_session_updated", load);
     };
@@ -243,7 +249,7 @@ export const EnquiriesManagementView: React.FC = () => {
     return Object.keys(errors).length === 0;
   };
 
-  const handleCreateEnquiry = (e: React.FormEvent) => {
+  const handleCreateEnquiry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateForm()) return;
 
@@ -282,9 +288,10 @@ export const EnquiriesManagementView: React.FC = () => {
       ],
     };
 
-    saveTenantEnquiry(undefined, created);
-    setEnquiries((prev) => [created, ...prev]);
-    toast.success("Enquiry Logged", `Record ${created.enquiryNumber} for ${created.studentName} created.`);
+    const res = await apiCreateEnquiry(created);
+    const finalItem = res.data || created;
+    setEnquiries((prev) => [finalItem, ...prev.filter((item) => item.id !== finalItem.id)]);
+    toast.success("Enquiry Logged", `Record ${finalItem.enquiryNumber} for ${finalItem.studentName} created.`);
     setShowNewModal(false);
     // Reset form
     setNewEnquiryForm({

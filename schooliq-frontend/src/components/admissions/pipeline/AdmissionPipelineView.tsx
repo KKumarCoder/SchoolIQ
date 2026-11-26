@@ -15,6 +15,7 @@ import { useToast } from "@/components/ui/Toast";
 import { AdmissionsNav } from "@/components/admissions/AdmissionsNav";
 import { MOCK_PIPELINE_CARDS, COUNSELLORS } from "@/data/admissions/mockData";
 import { PipelineCard, PipelineStage } from "@/types/admissions";
+import { apiUpdatePipelineStage } from "@/services/admissionsApiService";
 
 interface StageConfig {
   id: PipelineStage;
@@ -61,7 +62,7 @@ export const AdmissionPipelineView: React.FC = () => {
     });
   }, [cards, searchQuery, counsellorFilter, classFilter]);
 
-  // Stage Movement Handler (interactive)
+  // Stage Movement Handler (interactive & persisted)
   const handleMoveStage = (cardId: string, newStage: PipelineStage) => {
     setCards((prev) =>
       prev.map((card) =>
@@ -86,6 +87,9 @@ export const AdmissionPipelineView: React.FC = () => {
     if (selectedCard && selectedCard.id === cardId) {
       setSelectedCard((prev) => (prev ? { ...prev, stage: newStage } : null));
     }
+
+    // Persist to Neon PostgreSQL backend
+    apiUpdatePipelineStage(cardId, newStage.toUpperCase());
   };
 
   return (

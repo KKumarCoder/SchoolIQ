@@ -148,6 +148,9 @@ model Tenant {
   dailyAttendances DailyAttendance[]
   hardwareConfig   HardwareConfig?
   auditLogs        AuditLog[]
+  enquiries        Enquiry[]
+  enquiryFollowUps EnquiryFollowUp[]
+  admissionApplications AdmissionApplication[]
 
   @@index([schoolCode])
   @@index([status])
@@ -600,4 +603,180 @@ model AuditLog {
   @@index([tenantId, createdAt])
   @@map("audit_logs")
 }
+
+// =========================================================================
+// 9. ADMISSIONS CRM & LEAD MANAGEMENT
+// =========================================================================
+
+enum EnquirySource {
+  WEBSITE
+  WALK_IN
+  PHONE_CALL
+  SOCIAL_MEDIA
+  REFERRAL
+  EDUCATION_FAIR
+  CAMPAIGN
+}
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  FOLLOW_UP_SCHEDULED
+  CAMPUS_VISIT_SCHEDULED
+  APPLICATION_STARTED
+  APPLICATION_SUBMITTED
+  ADMITTED
+  REJECTED
+  COLD_LEAD
+  CLOSED
+}
+
+enum PipelineStage {
+  NEW_ENQUIRY
+  CONTACTED
+  FOLLOW_UP
+  APP_STARTED
+  APP_SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  ADMITTED
+  REJECTED
+}
+
+enum EnquiryPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  DOCUMENTS_PENDING
+  UNDER_VERIFICATION
+  ASSESSMENT_SCHEDULED
+  APPROVED
+  REJECTED
+  ENROLLED
+}
+
+enum FollowUpType {
+  PHONE_CALL
+  WHATSAPP
+  EMAIL
+  CAMPUS_VISIT
+  VIDEO_MEETING
+}
+
+enum FollowUpStatus {
+  SCHEDULED
+  COMPLETED
+  MISSED
+  RESCHEDULED
+  CANCELLED
+}
+
+model Enquiry {
+  id                    String            @id @default(uuid())
+  tenantId              String
+  enquiryNumber         String            // e.g. "ENQ-2026-0001"
+  studentName           String
+  dateOfBirth           DateTime?         @db.Date
+  gender                String?           // Male, Female, Other
+  parentName            String
+  relationship          String            @default("Father") // Father, Mother, Guardian
+  mobileNumber          String
+  email                 String?
+  interestedClass       String            // e.g. "Class 1", "Grade 10"
+  academicSessionId     String?
+  source                EnquirySource     @default(WEBSITE)
+  status                EnquiryStatus     @default(NEW)
+  pipelineStage         PipelineStage     @default(NEW_ENQUIRY)
+  priority              EnquiryPriority   @default(MEDIUM)
+  address               String?
+  city                  String?           @default("New Delhi")
+  state                 String?           @default("Delhi")
+  postalCode            String?           @default("110001")
+  assignedCounsellorId  String?
+  assignedCounsellorName String?
+  notes                 String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  followUps             EnquiryFollowUp[]
+  application           AdmissionApplication?
+
+  @@unique([tenantId, enquiryNumber])
+  @@index([tenantId, status])
+  @@index([tenantId, pipelineStage])
+  @@index([tenantId, mobileNumber])
+  @@map("enquiries")
+}
+
+model EnquiryFollowUp {
+  id                    String            @id @default(uuid())
+  enquiryId             String
+  tenantId              String
+  scheduledAt           DateTime
+  completedAt           DateTime?
+  type                  FollowUpType      @default(PHONE_CALL)
+  status                FollowUpStatus    @default(SCHEDULED)
+  conductedBy           String?           // Counselor name or user ID
+  outcomeNotes          String?
+  nextFollowUpDate      DateTime?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  enquiry               Enquiry           @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, scheduledAt])
+  @@index([enquiryId])
+  @@map("enquiry_follow_ups")
+}
+
+model AdmissionApplication {
+  id                    String            @id @default(uuid())
+  tenantId              String
+  applicationNumber     String            // e.g. "APP-2026-0001"
+  enquiryId             String?           @unique
+  academicSessionId     String?
+  studentFirstName      String
+  studentLastName       String
+  dateOfBirth           DateTime          @db.Date
+  gender                String            // Male, Female, Other
+  bloodGroup            String?
+  nationality           String            @default("Indian")
+  applyingForClass      String
+  previousSchool        String?
+  previousGradePercentage Float?
+  fatherName            String
+  fatherMobile          String
+  fatherEmail           String?
+  fatherOccupation      String?
+  motherName            String
+  motherMobile          String?
+  motherEmail           String?
+  motherOccupation      String?
+  residentialAddress    String
+  city                  String
+  state                 String
+  postalCode            String
+  documents             Json?             // Array of { name, fileUrl, verified, verifiedAt }
+  status                ApplicationStatus @default(SUBMITTED)
+  submissionDate        DateTime          @default(now())
+  reviewedBy            String?
+  reviewNotes           String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enquiry               Enquiry?          @relation(fields: [enquiryId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, applicationNumber])
+  @@index([tenantId, status])
+  @@map("admission_applications")
+}
+
 
