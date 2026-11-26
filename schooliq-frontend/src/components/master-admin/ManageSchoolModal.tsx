@@ -21,6 +21,7 @@ import {
   updateSchoolStatus,
   resetSchoolAdminPassword,
 } from "@/services/masterAdminStore";
+import { getAppBaseUrl } from "@/lib/utils";
 
 interface ManageSchoolModalProps {
   school: SchoolTenant | null;
@@ -95,7 +96,7 @@ const ManageSchoolModalContent: React.FC<{
   };
 
   const copyCredentials = () => {
-    const text = `SchoolIQ School Login:\nPortal: http://localhost:3000/login\nSchool Code: ${school.schoolCode}\nUsername: ${school.adminUsername}\nPassword: ${passwordPreview}`;
+    const text = `SchoolIQ School Login:\nPortal: ${getAppBaseUrl()}/login\nSchool Code: ${school.schoolCode}\nUsername: ${school.adminUsername}\nPassword: ${passwordPreview}`;
     navigator.clipboard.writeText(text);
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2000);

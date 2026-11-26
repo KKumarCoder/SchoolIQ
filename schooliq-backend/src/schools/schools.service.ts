@@ -47,6 +47,56 @@ export class SchoolsService {
     }
   }
 
+  async findByTenant(tenantId?: string | null, schoolCode?: string | null) {
+    try {
+      const whereClause = tenantId
+        ? { id: tenantId }
+        : schoolCode
+        ? { schoolCode: schoolCode.toUpperCase() }
+        : null;
+
+      if (!whereClause) {
+        return { success: true, count: 0, tenants: [] };
+      }
+
+      const tenant = await this.prisma.tenant.findFirst({
+        where: whereClause,
+        include: {
+          academicSessions: {
+            where: { isCurrent: true },
+            take: 1,
+          },
+          branches: {
+            where: { isMain: true },
+            take: 1,
+          },
+          hardwareConfig: true,
+          memberships: {
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      return {
+        success: true,
+        count: tenant ? 1 : 0,
+        tenants: tenant ? [tenant] : [],
+      };
+    } catch (error: unknown) {
+      console.error('Error in SchoolsService.findByTenant:', error);
+      const msg = error instanceof Error ? error.message : 'Failed to fetch school details';
+      throw new InternalServerErrorException(msg);
+    }
+  }
+
   async create(body: any) {
     const {
       schoolCode,

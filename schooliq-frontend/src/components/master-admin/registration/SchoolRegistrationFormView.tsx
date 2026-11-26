@@ -46,6 +46,7 @@ import {
   SchoolTenant,
 } from "@/types/masterAdmin";
 import { registerNewSchoolTenant } from "@/services/masterAdminStore";
+import { getAppBaseUrl } from "@/lib/utils";
 import { CENTRAL_MODULES_CATALOG } from "@/data/subModulesCatalog";
 
 const DRAFT_STORAGE_KEY = "schooliq_onboarding_draft";
@@ -415,7 +416,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
     if (confirm("Clear saved onboarding draft and start fresh?")) {
       try {
         localStorage.removeItem(DRAFT_STORAGE_KEY);
-      } catch {}
+      } catch { }
       setHasRestoredDraft(false);
       setLastSavedTime("");
       handleReset();
@@ -724,7 +725,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
       // Clear draft on successful creation
       try {
         localStorage.removeItem(DRAFT_STORAGE_KEY);
-      } catch {}
+      } catch { }
 
       setIsSubmitting(false);
       setRegisteredTenant(newTenant);
@@ -742,7 +743,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
 
   const copyCredentials = () => {
     if (!registeredTenant) return;
-    const creds = `*Official SchoolIQ ERP Credentials:*\n🏫 School: ${registeredTenant.name}\n🔑 School Code: ${registeredTenant.schoolCode}\n🌐 Portal Login URL: http://localhost:3000/login?code=${registeredTenant.schoolCode}\n👤 Admin Username: ${registeredTenant.adminUsername}\n🔒 Password: ${registeredTenant.adminPasswordPreview}\n📦 Active Modules: ${registeredTenant.enabledModules.length} Modules`;
+    const creds = `*Official SchoolIQ ERP Credentials:*\n🏫 School: ${registeredTenant.name}\n🔑 School Code: ${registeredTenant.schoolCode}\n🌐 Portal Login URL: ${getAppBaseUrl()}/login?code=${registeredTenant.schoolCode}\n👤 Admin Username: ${registeredTenant.adminUsername}\n🔒 Password: ${registeredTenant.adminPasswordPreview}\n📦 Active Modules: ${registeredTenant.enabledModules.length} Modules`;
     navigator.clipboard.writeText(creds);
     setCopiedStatus(true);
     setTimeout(() => setCopiedStatus(false), 2000);
@@ -1105,9 +1106,8 @@ export const SchoolRegistrationFormView: React.FC = () => {
                 <React.Fragment key={s.step}>
                   {idx > 0 && (
                     <div
-                      className={`h-0.5 w-4 sm:w-6 rounded-full transition-colors ${
-                        isPassed ? "bg-blue-600" : "bg-slate-200"
-                      }`}
+                      className={`h-0.5 w-4 sm:w-6 rounded-full transition-colors ${isPassed ? "bg-blue-600" : "bg-slate-200"
+                        }`}
                     />
                   )}
 
@@ -1115,13 +1115,12 @@ export const SchoolRegistrationFormView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleJumpToStep(s.step)}
-                      className={`h-9 w-9 rounded-xl flex items-center justify-center transition-all cursor-pointer shadow-2xs ${
-                        isActive
+                      className={`h-9 w-9 rounded-xl flex items-center justify-center transition-all cursor-pointer shadow-2xs ${isActive
                           ? "bg-blue-600 text-white shadow-md ring-3 ring-blue-100 scale-105"
                           : isPassed
-                          ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                          : "bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
-                      }`}
+                            ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                            : "bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
+                        }`}
                       aria-label={s.title}
                     >
                       {isPassed ? (
@@ -1696,18 +1695,17 @@ export const SchoolRegistrationFormView: React.FC = () => {
                     <div
                       key={mod.key}
                       onClick={() => toggleModule(mod.key)}
-                      className={`p-3 rounded-xl border transition-all cursor-pointer select-none flex flex-col justify-between gap-2 ${
-                        isSelected
+                      className={`p-3 rounded-xl border transition-all cursor-pointer select-none flex flex-col justify-between gap-2 ${isSelected
                           ? "bg-blue-50/70 border-blue-400 shadow-2xs"
                           : "bg-slate-50/50 border-slate-200 hover:border-slate-300 opacity-60"
-                      }`}
+                        }`}
                     >
                       <div>
                         <div className="flex items-start gap-2.5">
                           <input
                             type="checkbox"
                             checked={isSelected}
-                            onChange={() => {}}
+                            onChange={() => { }}
                             className="mt-0.5 rounded text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
                           />
                           <div className="flex-1 min-w-0">
@@ -1716,11 +1714,10 @@ export const SchoolRegistrationFormView: React.FC = () => {
                                 {mod.name}
                               </span>
                               <span
-                                className={`text-[9px] font-mono px-1 py-0.2 rounded font-bold shrink-0 ${
-                                  isSelected
+                                className={`text-[9px] font-mono px-1 py-0.2 rounded font-bold shrink-0 ${isSelected
                                     ? "bg-blue-100 text-blue-800"
                                     : "bg-slate-200 text-slate-600"
-                                }`}
+                                  }`}
                               >
                                 {mod.shortCode}
                               </span>
@@ -1764,9 +1761,8 @@ export const SchoolRegistrationFormView: React.FC = () => {
                               >
                                 <div className="flex items-center gap-1.5 font-bold text-slate-800">
                                   <span
-                                    className={`w-1.5 h-1.5 rounded-full ${
-                                      isSelected ? "bg-teal-500" : "bg-slate-300"
-                                    }`}
+                                    className={`w-1.5 h-1.5 rounded-full ${isSelected ? "bg-teal-500" : "bg-slate-300"
+                                      }`}
                                   />
                                   <span className="truncate">{sub.name}</span>
                                 </div>
@@ -1799,16 +1795,15 @@ export const SchoolRegistrationFormView: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                 <div
                   onClick={() => setPosiflowScanner((p) => !p)}
-                  className={`p-3 rounded-xl border cursor-pointer select-none transition-all ${
-                    posiflowScanner ? "bg-blue-50 border-blue-400 shadow-2xs" : "bg-slate-50 border-slate-200 opacity-70"
-                  }`}
+                  className={`p-3 rounded-xl border cursor-pointer select-none transition-all ${posiflowScanner ? "bg-blue-50 border-blue-400 shadow-2xs" : "bg-slate-50 border-slate-200 opacity-70"
+                    }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="font-bold text-slate-900">Posiflow T-6900 USB</span>
                     <input
                       type="checkbox"
                       checked={posiflowScanner}
-                      onChange={() => {}}
+                      onChange={() => { }}
                       className="rounded text-blue-600"
                     />
                   </div>
@@ -1819,16 +1814,15 @@ export const SchoolRegistrationFormView: React.FC = () => {
 
                 <div
                   onClick={() => setRealtimeBiometrics((p) => !p)}
-                  className={`p-3 rounded-xl border cursor-pointer select-none transition-all ${
-                    realtimeBiometrics ? "bg-blue-50 border-blue-400 shadow-2xs" : "bg-slate-50 border-slate-200 opacity-70"
-                  }`}
+                  className={`p-3 rounded-xl border cursor-pointer select-none transition-all ${realtimeBiometrics ? "bg-blue-50 border-blue-400 shadow-2xs" : "bg-slate-50 border-slate-200 opacity-70"
+                    }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="font-bold text-slate-900">Realtime Pro 304 Mini</span>
                     <input
                       type="checkbox"
                       checked={realtimeBiometrics}
-                      onChange={() => {}}
+                      onChange={() => { }}
                       className="rounded text-blue-600"
                     />
                   </div>
@@ -1839,16 +1833,15 @@ export const SchoolRegistrationFormView: React.FC = () => {
 
                 <div
                   onClick={() => setGpsTracking((p) => !p)}
-                  className={`p-3 rounded-xl border cursor-pointer select-none transition-all ${
-                    gpsTracking ? "bg-blue-50 border-blue-400 shadow-2xs" : "bg-slate-50 border-slate-200 opacity-70"
-                  }`}
+                  className={`p-3 rounded-xl border cursor-pointer select-none transition-all ${gpsTracking ? "bg-blue-50 border-blue-400 shadow-2xs" : "bg-slate-50 border-slate-200 opacity-70"
+                    }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="font-bold text-slate-900">Transport GPS Bus Fleet</span>
                     <input
                       type="checkbox"
                       checked={gpsTracking}
-                      onChange={() => {}}
+                      onChange={() => { }}
                       className="rounded text-blue-600"
                     />
                   </div>
@@ -1859,16 +1852,15 @@ export const SchoolRegistrationFormView: React.FC = () => {
 
                 <div
                   onClick={() => setRfidGate((p) => !p)}
-                  className={`p-3 rounded-xl border cursor-pointer select-none transition-all ${
-                    rfidGate ? "bg-blue-50 border-blue-400 shadow-2xs" : "bg-slate-50 border-slate-200 opacity-70"
-                  }`}
+                  className={`p-3 rounded-xl border cursor-pointer select-none transition-all ${rfidGate ? "bg-blue-50 border-blue-400 shadow-2xs" : "bg-slate-50 border-slate-200 opacity-70"
+                    }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="font-bold text-slate-900">RFID Turnstile Gate</span>
                     <input
                       type="checkbox"
                       checked={rfidGate}
-                      onChange={() => {}}
+                      onChange={() => { }}
                       className="rounded text-blue-600"
                     />
                   </div>
@@ -2416,7 +2408,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
               <div className="pt-3 border-t border-slate-200 flex items-center gap-4">
                 <div className="bg-white p-2 rounded-lg border border-slate-200 shadow-2xs">
                   <QRCodeImage
-                    value={`http://localhost:3000/login?code=${registeredTenant.schoolCode}`}
+                    value={`${getAppBaseUrl()}/login?code=${registeredTenant.schoolCode}`}
                     size={80}
                   />
                 </div>
@@ -2434,15 +2426,14 @@ export const SchoolRegistrationFormView: React.FC = () => {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 ${
-                      emailSendingStatus === "sent"
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 ${emailSendingStatus === "sent"
                         ? "bg-emerald-600"
                         : emailSendingStatus === "error"
-                        ? "bg-amber-600"
-                        : emailSendingStatus === "sending"
-                        ? "bg-blue-600 animate-pulse"
-                        : "bg-slate-400"
-                    }`}
+                          ? "bg-amber-600"
+                          : emailSendingStatus === "sending"
+                            ? "bg-blue-600 animate-pulse"
+                            : "bg-slate-400"
+                      }`}
                   >
                     <Mail className="w-3.5 h-3.5" />
                   </div>
@@ -2451,15 +2442,14 @@ export const SchoolRegistrationFormView: React.FC = () => {
                       {emailSendingStatus === "sent"
                         ? "Credentials Email Successfully Dispatched!"
                         : emailSendingStatus === "sending"
-                        ? "Dispatching Credentials Email via Resend..."
-                        : emailSendingStatus === "error"
-                        ? "Email Dispatch Warning"
-                        : "Credentials Email Notification"}
+                          ? "Dispatching Credentials Email via Resend..."
+                          : emailSendingStatus === "error"
+                            ? "Email Dispatch Warning"
+                            : "Credentials Email Notification"}
                     </span>
                     <p className="text-[10.5px] text-slate-500 font-mono truncate max-w-xs">
                       {emailStatusMessage ||
-                        `Recipient: ${
-                          registeredTenant.principalEmail || registeredTenant.adminUsername
+                        `Recipient: ${registeredTenant.principalEmail || registeredTenant.adminUsername
                         }`}
                     </p>
                   </div>
@@ -2474,9 +2464,8 @@ export const SchoolRegistrationFormView: React.FC = () => {
                   className="h-7 text-[11px] px-2.5 text-blue-600 border-blue-200 hover:bg-blue-50 font-semibold"
                 >
                   <RefreshCw
-                    className={`w-3 h-3 mr-1 ${
-                      emailSendingStatus === "sending" ? "animate-spin" : ""
-                    }`}
+                    className={`w-3 h-3 mr-1 ${emailSendingStatus === "sending" ? "animate-spin" : ""
+                      }`}
                   />
                   Resend Email
                 </Button>

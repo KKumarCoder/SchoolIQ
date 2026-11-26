@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { getAppBaseUrl } from "@/lib/utils";
 import {
   SchoolTenant,
   PLATFORM_MODULES,
@@ -109,7 +110,7 @@ export const MasterAdminDashboardView: React.FC = () => {
   }, [schools, searchQuery, statusFilter, planFilter]);
 
   const handleCopyCredentials = (s: SchoolTenant) => {
-    const text = `*Official SchoolIQ ERP Credentials:*\n🏫 School: ${s.name}\n🔑 School Code: ${s.schoolCode}\n🌐 Portal Login URL: http://localhost:3000/login\n👤 Username: ${s.adminUsername}\n🔒 Password: ${s.adminPasswordPreview}\n📦 Active Modules: ${s.enabledModules.length} Modules`;
+    const text = `*Official SchoolIQ ERP Credentials:*\n🏫 School: ${s.name}\n🔑 School Code: ${s.schoolCode}\n🌐 Portal Login URL: ${getAppBaseUrl()}/login\n👤 Username: ${s.adminUsername}\n🔒 Password: ${s.adminPasswordPreview}\n📦 Active Modules: ${s.enabledModules.length} Modules`;
     navigator.clipboard.writeText(text);
     setCopiedId(s.id);
     setTimeout(() => setCopiedId(null), 2000);

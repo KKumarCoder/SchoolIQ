@@ -22,6 +22,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
+import { getAppBaseUrl } from "@/lib/utils";
 import {
   UserCredentialAccount,
   RoleScope,
@@ -130,7 +131,7 @@ export const UserCredentialsView: React.FC = () => {
   };
 
   const handleCopyCredentials = (c: UserCredentialAccount) => {
-    const text = `*Official SchoolIQ ERP Credentials:*\n🏢 Institution / Org: ${c.tenantName} (${c.tenantCode})\n👤 Name: ${c.fullName}\n🔑 Role: ${c.roleDisplayName}\n🌐 Login Portal: http://localhost:3000/login\n📧 Login ID / Username: ${c.loginIdentifier}\n🔒 Password: ${c.plainPasswordPreview}`;
+    const text = `*Official SchoolIQ ERP Credentials:*\n🏢 Institution / Org: ${c.tenantName} (${c.tenantCode})\n👤 Name: ${c.fullName}\n🔑 Role: ${c.roleDisplayName}\n🌐 Login Portal: ${getAppBaseUrl()}/login\n📧 Login ID / Username: ${c.loginIdentifier}\n🔒 Password: ${c.plainPasswordPreview}`;
     navigator.clipboard.writeText(text);
     setCopiedId(c.id);
     setTimeout(() => setCopiedId(null), 2000);

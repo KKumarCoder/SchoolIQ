@@ -15,8 +15,16 @@ describe('AppController', () => {
   });
 
   describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+    it('should return service metadata with online status', () => {
+      const res = appController.getRoot();
+      expect(res.status).toBe('online');
+      expect(res.service).toBe('SchoolIQ Enterprise SaaS Backend API');
+    });
+
+    it('should return health check ok', () => {
+      const res = appController.getHealth();
+      expect(res.status).toBe('ok');
+      expect(typeof res.uptime).toBe('number');
     });
   });
 });

@@ -150,7 +150,8 @@ export const PlatformConfigurationView: React.FC = () => {
               </label>
               <input
                 type="password"
-                defaultValue="EAAJ2026_ANVAY_PROD_GATEWAY_SECRET"
+                placeholder="Configured via environment secret"
+                defaultValue=""
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono text-xs bg-slate-50 focus:bg-white"
               />
             </div>

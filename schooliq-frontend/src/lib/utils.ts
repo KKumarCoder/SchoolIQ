@@ -14,3 +14,9 @@ export function formatCurrencyINR(amountInLakhsOrNum: number | string): string {
   }).format(amountInLakhsOrNum);
 }
 
+export function getAppBaseUrl(): string {
+  if (typeof window !== "undefined" && window.location.origin) {
+    return window.location.origin;
+  }
+  return process.env.NEXT_PUBLIC_APP_URL || "https://schooliqcrm.anvayrobo.com";
+}

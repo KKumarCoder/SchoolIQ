@@ -291,6 +291,7 @@ export interface ProvisioningAuditLog {
 export interface AuthSession {
   isAuthenticated: boolean;
   userType: "SCHOOL_USER" | "MASTER_ADMIN" | "GUEST";
+  token?: string;
   tenant?: SchoolTenant;
   user?: {
     id: string;

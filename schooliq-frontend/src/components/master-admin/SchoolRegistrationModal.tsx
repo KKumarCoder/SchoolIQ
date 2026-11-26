@@ -12,6 +12,7 @@ import {
   SchoolTenant,
 } from "@/types/masterAdmin";
 import { registerNewSchoolTenant } from "@/services/masterAdminStore";
+import { getAppBaseUrl } from "@/lib/utils";
 
 interface SchoolRegistrationModalProps {
   isOpen: boolean;
@@ -105,63 +106,72 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
     setAdminPasswordPreview(pwd);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!schoolName || !schoolCode || !adminUsername) return;
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      const today = new Date().toISOString().split("T")[0];
-      const nextYear = new Date();
-      nextYear.setFullYear(nextYear.getFullYear() + 1);
+    const today = new Date().toISOString().split("T")[0];
+    const nextYear = new Date();
+    nextYear.setFullYear(nextYear.getFullYear() + 1);
 
-      const newTenant = registerNewSchoolTenant({
-        schoolCode: schoolCode.trim().toUpperCase(),
-        name: schoolName.trim(),
-        board,
-        udiseNumber: udiseNumber.trim() || undefined,
-        schoolCategory: "Co-Educational",
-        schoolType: "Day School",
-        mediumOfInstruction: "English",
+    const payload = {
+      schoolCode: schoolCode.trim().toUpperCase(),
+      name: schoolName.trim(),
+      board,
+      udiseNumber: udiseNumber.trim() || undefined,
+      schoolCategory: "Co-Educational" as const,
+      schoolType: "Day School" as const,
+      mediumOfInstruction: "English" as const,
 
-        campusAddress: address.trim() || "Institutional Area",
-        city: city.trim() || "New Delhi",
-        state: state.trim() || "Delhi",
-        postalCode: postalCode.trim() || "110001",
+      campusAddress: address.trim() || "Institutional Area",
+      city: city.trim() || "New Delhi",
+      state: state.trim() || "Delhi",
+      postalCode: postalCode.trim() || "110001",
 
-        totalClassrooms: 30,
-        studentCapacity: Number(studentCapacity) || 1000,
-        currentStudentCount: 0,
-        staffCapacity: Number(staffCapacity) || 80,
-        currentStaffCount: 0,
+      totalClassrooms: 30,
+      studentCapacity: Number(studentCapacity) || 1000,
+      currentStudentCount: 0,
+      staffCapacity: Number(staffCapacity) || 80,
+      currentStaffCount: 0,
 
-        principalName: principalName.trim() || "Principal",
-        principalEmail: adminUsername.trim(),
-        principalPhone: contactPhone.trim() || "+91 98765 43210",
-        contactEmail: contactEmail.trim() || adminUsername.trim(),
-        contactPhone: contactPhone.trim() || "+91 98765 43210",
+      principalName: principalName.trim() || "Principal",
+      principalEmail: adminUsername.trim(),
+      principalPhone: contactPhone.trim() || "+91 98765 43210",
+      contactEmail: contactEmail.trim() || adminUsername.trim(),
+      contactPhone: contactPhone.trim() || "+91 98765 43210",
 
-        status: "Active",
-        plan,
-        academicSession: "2026-2027",
-        sessionStartMonth: "April",
-        subscriptionStartDate: today,
-        subscriptionEndDate: nextYear.toISOString().split("T")[0],
-        enabledModules: selectedModules,
-        hardwareEntitlements: {
-          posiflowScannerEnabled: posiflowScanner,
-          realtimeBiometricsEnabled: realtimeBiometrics,
-          rfidGateBoomBarrier: rfidGate,
-          gpsTrackingEnabled: true,
-        },
-        adminUsername: adminUsername.trim(),
-        adminPasswordPreview: adminPasswordPreview.trim(),
+      status: "Active" as const,
+      plan,
+      academicSession: "2026-2027",
+      sessionStartMonth: "April" as const,
+      subscriptionStartDate: today,
+      subscriptionEndDate: nextYear.toISOString().split("T")[0],
+      enabledModules: selectedModules,
+      hardwareEntitlements: {
+        posiflowScannerEnabled: posiflowScanner,
+        realtimeBiometricsEnabled: realtimeBiometrics,
+        rfidGateBoomBarrier: rfidGate,
+        gpsTrackingEnabled: true,
+      },
+      adminUsername: adminUsername.trim(),
+      adminPasswordPreview: adminPasswordPreview.trim(),
+    };
+
+    try {
+      await fetch("/api/master/schools", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       });
+    } catch (e) {
+      console.warn("Neon DB persistence warning:", e);
+    }
 
-      setIsSubmitting(false);
-      setRegisteredSchool(newTenant);
-      onSchoolRegistered(newTenant);
-    }, 700);
+    const newTenant = registerNewSchoolTenant(payload);
+    setIsSubmitting(false);
+    setRegisteredSchool(newTenant);
+    onSchoolRegistered(newTenant);
   };
 
   const resetForm = () => {
@@ -258,7 +268,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
             <Button
               variant="outline"
               onClick={() => {
-                const creds = `SchoolIQ Login Details:\nSchool: ${registeredSchool.name}\nSchool Code: ${registeredSchool.schoolCode}\nLogin: ${registeredSchool.adminUsername}\nPassword: ${registeredSchool.adminPasswordPreview}\nLogin URL: http://localhost:3000/login`;
+                const creds = `SchoolIQ Login Details:\nSchool: ${registeredSchool.name}\nSchool Code: ${registeredSchool.schoolCode}\nLogin: ${registeredSchool.adminUsername}\nPassword: ${registeredSchool.adminPasswordPreview}\nLogin URL: ${getAppBaseUrl()}/login`;
                 navigator.clipboard.writeText(creds);
                 alert("Credentials copied to clipboard!");
               }}

@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import bcrypt from 'bcryptjs';
+import { signToken } from './jwt.util.js';
 
 @Injectable()
 export class AuthService {
@@ -18,8 +19,19 @@ export class AuthService {
     // 1. Dedicated Master Admin Authentication Check
     if (mode === 'MASTER_ADMIN') {
       if (trimmedUser === masterAdminEmail && cleanPass === masterAdminPassword) {
+        const token = signToken({
+          sub: 'master-admin-01',
+          email: masterAdminEmail,
+          name: 'Amit Kumar',
+          userType: 'MASTER_ADMIN',
+          role: 'PLATFORM_SUPER_ADMIN',
+          tenantId: null,
+          schoolCode: null,
+        });
+
         return {
           success: true,
+          token,
           userType: 'MASTER_ADMIN',
           redirectTo: '/master-admin',
           user: {
@@ -87,16 +99,28 @@ export class AuthService {
             ) || dbUser.memberships[0];
 
           const tenant = membership?.tenant;
+          const userRole = membership?.role || 'PRINCIPAL';
+
+          const token = signToken({
+            sub: dbUser.id,
+            email: dbUser.email,
+            name: dbUser.name,
+            userType: 'SCHOOL_USER',
+            role: userRole,
+            tenantId: tenant?.id || null,
+            schoolCode: tenant?.schoolCode || null,
+          });
 
           return {
             success: true,
+            token,
             userType: 'SCHOOL_USER',
             redirectTo: '/',
             user: {
               id: dbUser.id,
               name: dbUser.name,
               email: dbUser.email,
-              role: membership?.role || 'PRINCIPAL',
+              role: userRole,
               designation: membership?.designation || 'Principal & Administrator',
             },
             tenant: tenant
@@ -127,8 +151,19 @@ export class AuthService {
     }
 
     // 4. Fallback for offline or demo seed users
+    const fallbackToken = signToken({
+      sub: 'demo-user-01',
+      email: trimmedUser || 'demo@schooliq.edu.in',
+      name: 'Demo School Administrator',
+      userType: 'SCHOOL_USER',
+      role: 'PRINCIPAL',
+      tenantId: 'demo-tenant-01',
+      schoolCode: schoolCode || 'ANVAYROBO-01',
+    });
+
     return {
       success: true,
+      token: fallbackToken,
       userType: 'SCHOOL_USER',
       redirectTo: '/',
       schoolCode: schoolCode || 'ANVAYROBO-01',
@@ -137,4 +172,3 @@ export class AuthService {
     };
   }
 }
-

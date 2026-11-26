@@ -19,6 +19,7 @@ import {
   updateSchoolStatus,
 } from "@/services/masterAdminStore";
 import { ManageSchoolModal } from "../ManageSchoolModal";
+import { getAppBaseUrl } from "@/lib/utils";
 
 export const SchoolManagementView: React.FC = () => {
   const [schools, setSchools] = useState<SchoolTenant[]>(() => {
@@ -64,7 +65,7 @@ export const SchoolManagementView: React.FC = () => {
   }, [schools, searchQuery, statusFilter, boardFilter, planFilter]);
 
   const handleCopyCredentials = (s: SchoolTenant) => {
-    const text = `*Official SchoolIQ ERP Credentials:*\n🏫 School: ${s.name}\n🔑 School Code: ${s.schoolCode}\n🌐 Portal Login URL: http://localhost:3000/login\n👤 Username: ${s.adminUsername}\n🔒 Password: ${s.adminPasswordPreview}\n📦 Active Modules: ${s.enabledModules.length} Modules`;
+    const text = `*Official SchoolIQ ERP Credentials:*\n🏫 School: ${s.name}\n🔑 School Code: ${s.schoolCode}\n🌐 Portal Login URL: ${getAppBaseUrl()}/login\n👤 Username: ${s.adminUsername}\n🔒 Password: ${s.adminPasswordPreview}\n📦 Active Modules: ${s.enabledModules.length} Modules`;
     navigator.clipboard.writeText(text);
     setCopiedId(s.id);
     setTimeout(() => setCopiedId(null), 2000);
