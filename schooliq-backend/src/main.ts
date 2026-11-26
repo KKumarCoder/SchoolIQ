@@ -1,11 +1,9 @@
 import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
-import { AppModule, ObserveInstrument } from './app.module.js';
+import { AppModule } from './app.module.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
-    instrument: ObserveInstrument,
-  });
+  const app = await NestFactory.create(AppModule);
 
   // Enable CORS for frontend localhost:3000 and production
   const allowedOrigins = (process.env.TRUSTED_ORIGINS || 'http://localhost:3000').split(',');
