@@ -10,8 +10,12 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   outputFileTracingRoot: tracingRoot,
   serverExternalPackages: ["@aws-sdk/client-s3"],
+  productionBrowserSourceMaps: false,
+  enablePrerenderSourceMaps: false,
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "framer-motion"],
+    webpackMemoryOptimizations: true,
+    serverSourceMaps: false,
   },
   turbopack: {
     root: tracingRoot,
