@@ -65,13 +65,13 @@ export async function apiCreateEnquiry(payload: Partial<Enquiry>): Promise<{ dat
     interestedClass: payload.interestedClass || "Class 1",
     previousSchool: payload.previousSchool,
     source: (payload.source as any) || "Website",
-    status: "New",
-    pipelineStage: "NEW_LEAD",
-    priority: "Medium",
+    address: payload.address || "",
+    city: payload.city || "",
     assignedCounsellor: payload.assignedCounsellor || "Priya Sharma",
+    status: "new",
+    priority: "Medium",
     notes: payload.notes,
     createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
   };
   saveTenantEnquiry(session?.tenant?.schoolCode, fallbackEnquiry);
   return { data: fallbackEnquiry, success: true };
@@ -108,3 +108,4 @@ export async function apiUpdatePipelineStage(enquiryId: string, stage: string): 
     return false;
   }
 }
+

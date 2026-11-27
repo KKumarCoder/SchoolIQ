@@ -26,3 +26,4 @@ import { ApplicationsService } from './applications.service.js';
   ],
 })
 export class AdmissionsModule {}
+

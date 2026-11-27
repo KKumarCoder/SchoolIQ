@@ -3,7 +3,8 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import * as Icons from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { resolveLucideIcon } from "@/lib/iconMap";
 import { NavigationItem } from "@/types/dashboard";
 import { cn } from "@/lib/utils";
 
@@ -22,9 +23,7 @@ export const SidebarItem: React.FC<SidebarItemProps> = ({
   const isActive = pathname === item.href;
 
   // Dynamically resolve Lucide Icon
-  const IconComponent =
-    (Icons as unknown as Record<string, React.ElementType>)[item.iconName] ||
-    Icons.ChevronRight;
+  const IconComponent = resolveLucideIcon(item.iconName, ChevronRight);
 
   return (
     <Link

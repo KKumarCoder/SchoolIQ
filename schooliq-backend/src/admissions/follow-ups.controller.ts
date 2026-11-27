@@ -69,3 +69,4 @@ export class FollowUpsController {
     return this.followUpsService.update(tenantId, id, body);
   }
 }
+

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Sparkles, ChevronRight, X } from "lucide-react";
-import * as Icons from "lucide-react";
+import { resolveLucideIcon } from "@/lib/iconMap";
 import { NAVIGATION_GROUPS } from "@/data/navigation";
 import { cn } from "@/lib/utils";
 
@@ -138,9 +138,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ isOpen, onClose }) =
                 {query ? "Search Results" : "Quick Navigation"}
               </div>
               {filteredItems.map((item, idx) => {
-                const IconComponent =
-                  (Icons as unknown as Record<string, React.ElementType>)[item.iconName] ||
-                  Icons.ChevronRight;
+                const IconComponent = resolveLucideIcon(item.iconName, ChevronRight);
                 const isSelected = idx === selectedIndex;
 
                 return (

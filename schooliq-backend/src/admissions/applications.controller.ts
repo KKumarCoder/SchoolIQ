@@ -67,3 +67,4 @@ export class ApplicationsController {
     return this.applicationsService.updateStatus(tenantId, id, status, reviewNotes, reviewedBy);
   }
 }
+

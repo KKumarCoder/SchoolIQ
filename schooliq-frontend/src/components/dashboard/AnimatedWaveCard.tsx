@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import * as Icons from "lucide-react";
+import { Activity } from "lucide-react";
+import { resolveLucideIcon } from "@/lib/iconMap";
 import { cn } from "@/lib/utils";
 
 export interface AnimatedWaveCardProps {
@@ -26,8 +27,7 @@ export const AnimatedWaveCard: React.FC<AnimatedWaveCardProps> = ({
   className,
 }) => {
   // Resolve Lucide Icon dynamically
-  const IconComponent =
-    (Icons as unknown as Record<string, React.ElementType>)[icon] || Icons.Activity;
+  const IconComponent = resolveLucideIcon(icon, Activity);
 
   const isNegative = trendDirection === "down";
 

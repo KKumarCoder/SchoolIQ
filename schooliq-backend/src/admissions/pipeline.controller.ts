@@ -49,3 +49,4 @@ export class PipelineController {
     return this.enquiriesService.updatePipelineStage(tenantId, id, stage);
   }
 }
+

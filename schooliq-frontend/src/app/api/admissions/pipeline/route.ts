@@ -6,3 +6,4 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   return proxyToBackend(req, "/api/admissions/pipeline");
 }
+

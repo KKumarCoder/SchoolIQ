@@ -64,3 +64,4 @@ export class EnquiriesController {
     return this.enquiriesService.delete(tenantId, id);
   }
 }
+

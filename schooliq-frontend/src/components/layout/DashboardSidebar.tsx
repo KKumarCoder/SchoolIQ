@@ -4,15 +4,21 @@ import React, { useState, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import * as Icons from "lucide-react";
 import {
+  ArrowUpRight,
+  Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
+  Circle,
+  Cpu,
+  Crown,
   LayoutDashboard,
+  School,
   Search,
   X,
-  ChevronLeft,
 } from "lucide-react";
+import { resolveLucideIcon } from "@/lib/iconMap";
 import { SIDEBAR_NAVIGATION, MASTER_ADMIN_NAVIGATION } from "@/data/navigation";
 import { NavigationGroup } from "@/types/dashboard";
 import { cn } from "@/lib/utils";
@@ -126,9 +132,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
 
   // Safe icon component resolver
   const renderIcon = (iconName: string, isActive: boolean) => {
-    const IconComponent =
-      (Icons as unknown as Record<string, React.ElementType>)[iconName] ||
-      Icons.Circle;
+    const IconComponent = resolveLucideIcon(iconName, Circle);
     return (
       <IconComponent
         className={cn(
@@ -255,7 +259,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               <div className="mb-2">
                 <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-900/60 to-indigo-950/80 border border-blue-400/30 text-xs font-bold text-amber-300 shadow-xs">
                   <span className="flex items-center gap-1.5">
-                    <Icons.Crown className="h-3.5 w-3.5 text-amber-400" />
+                    <Crown className="h-3.5 w-3.5 text-amber-400" />
                     Master Admin Console
                   </span>
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -380,7 +384,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                 <div className="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-950/70 via-blue-950/60 to-slate-900/90 border border-indigo-500/20 shadow-lg relative overflow-hidden">
                   <div className="flex items-center gap-2.5 mb-2">
                     <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyan-400 via-indigo-500 to-purple-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/30 shrink-0">
-                      <Icons.Cpu className="w-4 h-4" />
+                      <Cpu className="w-4 h-4" />
                     </div>
                     <div>
                       <p className="text-[11px] font-black tracking-wide text-white leading-tight">ANVAYROBO</p>
@@ -389,15 +393,15 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                   </div>
                   <div className="space-y-1 text-[10px] text-slate-300 font-medium">
                     <div className="flex items-center gap-1.5 text-teal-300">
-                      <Icons.Check className="w-3 h-3 text-teal-400 shrink-0" />
+                      <Check className="w-3 h-3 text-teal-400 shrink-0" />
                       <span>One Platform, Multiple Schools</span>
                     </div>
                     <div className="flex items-center gap-1.5 text-slate-300">
-                      <Icons.Check className="w-3 h-3 text-cyan-400 shrink-0" />
+                      <Check className="w-3 h-3 text-cyan-400 shrink-0" />
                       <span>Modular & Scalable</span>
                     </div>
                     <div className="flex items-center gap-1.5 text-slate-300">
-                      <Icons.Check className="w-3 h-3 text-indigo-400 shrink-0" />
+                      <Check className="w-3 h-3 text-indigo-400 shrink-0" />
                       <span>Secure & Role Based Access</span>
                     </div>
                   </div>
@@ -412,10 +416,10 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                   className="flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 hover:text-white text-[11px] font-semibold transition-colors border border-white/5"
                 >
                   <span className="flex items-center gap-2">
-                    <Icons.School className="h-3.5 w-3.5 text-teal-400" />
+                    <School className="h-3.5 w-3.5 text-teal-400" />
                     Open School ERP View
                   </span>
-                  <Icons.ArrowUpRight className="h-3 w-3 text-slate-400" />
+                  <ArrowUpRight className="h-3 w-3 text-slate-400" />
                 </Link>
               </div>
             </div>
@@ -429,7 +433,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between px-2.5 py-1 rounded-md bg-teal-500/10 border border-teal-400/20 text-[9.5px] font-bold text-teal-300 uppercase tracking-wider">
                     <span className="flex items-center gap-1.5">
-                      <Icons.School className="h-3 w-3 text-teal-400" />
+                      <School className="h-3 w-3 text-teal-400" />
                       School Tenant Workspace
                     </span>
                     <span className="text-slate-400 font-mono text-[9px]">ISOLATED</span>
