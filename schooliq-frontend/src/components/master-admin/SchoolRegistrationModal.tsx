@@ -248,6 +248,15 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
             </div>
 
             <div className="mt-4 pt-3 border-t border-slate-200">
+              <span className="text-[11px] font-bold text-slate-600 block mb-1">
+                Dedicated Customized School Login URL (Principal, Teachers &amp; Staff)
+              </span>
+              <div className="font-mono text-[11px] text-blue-700 bg-white border border-blue-200 px-2.5 py-1.5 rounded-lg break-all select-all">
+                {`${getAppBaseUrl()}/portal/${encodeURIComponent(registeredSchool.schoolCode)}`}
+              </div>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-slate-200">
               <span className="text-[11px] font-bold text-slate-500 block mb-1">
                 Active Modules ({registeredSchool.enabledModules.length})
               </span>
@@ -268,7 +277,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
             <Button
               variant="outline"
               onClick={() => {
-                const creds = `SchoolIQ Login Details:\nSchool: ${registeredSchool.name}\nSchool Code: ${registeredSchool.schoolCode}\nLogin: ${registeredSchool.adminUsername}\nPassword: ${registeredSchool.adminPasswordPreview}\nLogin URL: ${getAppBaseUrl()}/login`;
+                const creds = `SchoolIQ Login Details:\nSchool: ${registeredSchool.name}\nSchool Code: ${registeredSchool.schoolCode}\nLogin: ${registeredSchool.adminUsername}\nPassword: ${registeredSchool.adminPasswordPreview}\nLogin URL: ${getAppBaseUrl()}/portal/${encodeURIComponent(registeredSchool.schoolCode)}`;
                 navigator.clipboard.writeText(creds);
                 alert("Credentials copied to clipboard!");
               }}

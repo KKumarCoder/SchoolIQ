@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   User,
   Building,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getActiveAuthSession, logoutAuthSession } from "@/services/masterAdminStore";
+import { getRolePolicy } from "@/lib/rbac";
 
 export interface ProfileDropdownProps {
   name?: string;
@@ -29,17 +31,26 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
   email = "principal@dpa.edu",
   className,
 }) => {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const [isMasterAdmin, setIsMasterAdmin] = useState(false);
+  const [canManageUsers, setCanManageUsers] = useState(false);
   const [tenantCode, setTenantCode] = useState<string>("");
 
   useEffect(() => {
-    const session = getActiveAuthSession();
-    setIsMasterAdmin(session?.userType === "MASTER_ADMIN");
-    if (session?.tenant?.schoolCode) {
-      setTenantCode(session.tenant.schoolCode);
-    }
+    const sync = () => {
+      const session = getActiveAuthSession();
+      setIsMasterAdmin(session?.userType === "MASTER_ADMIN");
+      setCanManageUsers(getRolePolicy(session?.user?.role).canManageUsers);
+      setTenantCode(session?.tenant?.schoolCode || "");
+    };
+    const t = setTimeout(sync, 0);
+    window.addEventListener("schooliq_session_updated", sync);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("schooliq_session_updated", sync);
+    };
   }, []);
 
   useEffect(() => {
@@ -62,12 +73,17 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
     .join("")
     .toUpperCase();
 
-  const handleSignOut = () => {
-    setIsOpen(false);
-    logoutAuthSession();
-  };
+  const logoutUrl = isMasterAdmin
+    ? "/master-admin/login"
+    : tenantCode
+    ? `/portal/${encodeURIComponent(tenantCode)}`
+    : "/";
 
-  const logoutUrl = tenantCode ? `/login?code=${tenantCode}` : "/login";
+  const handleSignOut = async () => {
+    setIsOpen(false);
+    await logoutAuthSession();
+    router.replace(logoutUrl);
+  };
 
   return (
     <div ref={containerRef} className={cn("relative", className)}>
@@ -116,14 +132,45 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
 
           {/* Navigation Links */}
           <div className="py-1 space-y-0.5">
-            <Link
-              href="/settings/school-profile"
-              onClick={() => setIsOpen(false)}
-              className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 transition-colors"
-            >
-              <User className="h-4 w-4 text-slate-400" />
-              <span>Profile Settings</span>
-            </Link>
+            {canManageUsers && (
+              <>
+                <Link
+                  href="/settings/school-profile"
+                  onClick={() => setIsOpen(false)}
+                  className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 transition-colors"
+                >
+                  <User className="h-4 w-4 text-slate-400" />
+                  <span>Profile Settings</span>
+                </Link>
+
+                <Link
+                  href="/settings/academic-configuration"
+                  onClick={() => setIsOpen(false)}
+                  className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 transition-colors"
+                >
+                  <Building className="h-4 w-4 text-slate-400" />
+                  <span>School Campus &amp; Tenant</span>
+                </Link>
+
+                <Link
+                  href="/settings/roles-and-permissions"
+                  onClick={() => setIsOpen(false)}
+                  className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 transition-colors"
+                >
+                  <Settings className="h-4 w-4 text-slate-400" />
+                  <span>Staff Users &amp; Roles</span>
+                </Link>
+
+                <Link
+                  href="/settings/compliance-and-audit"
+                  onClick={() => setIsOpen(false)}
+                  className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 transition-colors"
+                >
+                  <HelpCircle className="h-4 w-4 text-slate-400" />
+                  <span>Audit &amp; Compliance</span>
+                </Link>
+              </>
+            )}
 
             {/* MULTI-TENANT CHECK: Only show Master Admin Console to actual Master Admins */}
             {isMasterAdmin && (
@@ -136,45 +183,18 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
                 <span>Master Admin Console</span>
               </Link>
             )}
-
-            <Link
-              href="/settings/academic-configuration"
-              onClick={() => setIsOpen(false)}
-              className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 transition-colors"
-            >
-              <Building className="h-4 w-4 text-slate-400" />
-              <span>School Campus & Tenant</span>
-            </Link>
-
-            <Link
-              href="/settings/roles-and-permissions"
-              onClick={() => setIsOpen(false)}
-              className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 transition-colors"
-            >
-              <Settings className="h-4 w-4 text-slate-400" />
-              <span>Preferences & Roles</span>
-            </Link>
-
-            <Link
-              href="/settings/compliance-and-audit"
-              onClick={() => setIsOpen(false)}
-              className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-700 transition-colors"
-            >
-              <HelpCircle className="h-4 w-4 text-slate-400" />
-              <span>Audit & Compliance</span>
-            </Link>
           </div>
 
           {/* Sign Out */}
           <div className="pt-1 mt-1 border-t border-slate-100">
-            <Link
-              href={logoutUrl}
+            <button
+              type="button"
               onClick={handleSignOut}
-              className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-50 text-rose-600 font-semibold transition-colors"
+              className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-50 text-rose-600 font-semibold transition-colors cursor-pointer"
             >
               <LogOut className="h-4 w-4" />
               <span>Sign Out</span>
-            </Link>
+            </button>
           </div>
         </div>
       )}

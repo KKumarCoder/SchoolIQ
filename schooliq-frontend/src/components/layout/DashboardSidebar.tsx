@@ -24,6 +24,7 @@ import { NavigationGroup } from "@/types/dashboard";
 import { cn } from "@/lib/utils";
 import { getActiveAuthSession } from "@/services/masterAdminStore";
 import { ModuleKey } from "@/types/masterAdmin";
+import { isGroupAllowedForRole } from "@/lib/rbac";
 
 const GROUP_MODULE_MAP: Record<string, ModuleKey[]> = {
   overview: [],
@@ -102,15 +103,19 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
     () => activeSession?.tenant?.enabledModules || [],
     [activeSession]
   );
+  const activeRole = activeSession?.user?.role;
 
   const isGroupAllowedForTenant = React.useCallback(
     (groupId: string) => {
+      if (!isGroupAllowedForRole(activeRole, groupId)) {
+        return false;
+      }
       if (schoolEnabledModules.length === 0) return true;
       const required = GROUP_MODULE_MAP[groupId];
       if (!required || required.length === 0) return true;
       return required.some((mod) => schoolEnabledModules.includes(mod));
     },
-    [schoolEnabledModules]
+    [activeRole, schoolEnabledModules]
   );
 
   const isMasterAdminRoute = pathname.startsWith("/master-admin");

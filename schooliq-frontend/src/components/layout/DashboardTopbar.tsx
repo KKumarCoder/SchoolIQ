@@ -11,6 +11,7 @@ import { SchoolSwitcher } from "./SchoolSwitcher";
 import { DigitalClockWatch } from "./DigitalClockWatch";
 import { getActiveAuthSession } from "@/services/masterAdminStore";
 import { AuthSession } from "@/types/masterAdmin";
+import { getRoleLabel } from "@/lib/rbac";
 
 interface DashboardTopbarProps {
   onToggleSidebar: () => void;
@@ -154,25 +155,20 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
           {/* Profile Dropdown */}
           <ProfileDropdown
             name={
-              isMasterAdminRoute
-                ? "Amit Kumar"
-                : activeSession?.user?.name || activeSession?.tenant?.principalName || "Dr. Rajeshwar Sharma"
+              activeSession?.user?.name ||
+              (isMasterAdminRoute ? "Platform Super Admin" : "School Member")
             }
             role={
               isMasterAdminRoute
                 ? "Platform Super Admin"
-                : activeSession?.user?.role || "Principal & Administrator"
+                : getRoleLabel(activeSession?.user?.role)
             }
             id={
               isMasterAdminRoute
                 ? "SUPER-ADMIN"
-                : activeSession?.user?.id || (activeSession?.tenant?.schoolCode ? `${activeSession.tenant.schoolCode}-ADMIN` : "PR-0428")
+                : activeSession?.user?.id || activeSession?.tenant?.schoolCode || "USER"
             }
-            email={
-              isMasterAdminRoute
-                ? "amit@anvayrobo.com"
-                : activeSession?.user?.email || activeSession?.tenant?.adminUsername || "principal@dpa.edu"
-            }
+            email={activeSession?.user?.email || ""}
           />
         </div>
       </header>

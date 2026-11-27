@@ -883,183 +883,42 @@ export const addAuditLog = (log: Omit<ProvisioningAuditLog, "id" | "timestamp">)
   }
 };
 
-// Authenticate School Login
-export const authenticateSchoolLogin = (
-  schoolCode: string,
-  username: string,
-  password: string
-): { success: boolean; message: string; session?: AuthSession } => {
-  const normalizedUser = username.trim().toLowerCase();
-
-  // 1. Direct Platform Super Admin Authentication Check
-  if (normalizedUser === "support@anvayrobo.com" && password === "Amitkumar12@") {
-    const session: AuthSession = {
-      isAuthenticated: true,
-      userType: "MASTER_ADMIN",
-      user: {
-        id: "master-admin-01",
-        name: "Amit Kumar",
-        email: "support@anvayrobo.com",
-        role: "PLATFORM_SUPER_ADMIN",
-      },
-    };
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, JSON.stringify(session));
-        window.dispatchEvent(new CustomEvent("schooliq_session_updated", { detail: session }));
-      } catch (e) {
-        console.warn("Session save error:", e);
-      }
-    }
-    return {
-      success: true,
-      message: "Welcome back, Amit Kumar! Authenticated as Platform Super Admin.",
-      session,
-    };
-  }
-
-  const schools = getMasterSchools();
-  const normalizedCode = schoolCode.trim().toUpperCase();
-
-  const school = schools.find((s) => s.schoolCode.toUpperCase() === normalizedCode);
-  if (!school) {
-    return {
-      success: false,
-      message: `School tenant code "${schoolCode}" not found on SchoolIQ platform.`,
-    };
-  }
-
-  if (school.status === "Suspended") {
-    return {
-      success: false,
-      message: `Tenant "${school.name}" is currently suspended. Please contact ANVAYROBO billing support.`,
-    };
-  }
-
-  // Check in user credentials store first for matching school and user
-  const creds = getUserCredentials();
-  const matchingCred = creds.find(
-    (c) =>
-      c.tenantCode.toUpperCase() === normalizedCode &&
-      c.loginIdentifier.toLowerCase() === normalizedUser &&
-      c.plainPasswordPreview === password
-  );
-
-  if (matchingCred) {
-    const session: AuthSession = {
-      isAuthenticated: true,
-      userType: "SCHOOL_USER",
-      tenant: school,
-      user: {
-        id: matchingCred.id,
-        name: matchingCred.fullName,
-        email: matchingCred.loginIdentifier,
-        role: matchingCred.roleDisplayName,
-      },
-    };
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, JSON.stringify(session));
-      } catch (e) {
-        console.warn("Session save error:", e);
-      }
-    }
-    return {
-      success: true,
-      message: `Welcome ${matchingCred.fullName}! Authenticated as ${matchingCred.roleDisplayName}.`,
-      session,
-    };
-  }
-
-  // Fallback to School Tenant primary admin credentials
-  if (
-    school.adminUsername.toLowerCase() === normalizedUser &&
-    school.adminPasswordPreview === password
-  ) {
-    const session: AuthSession = {
-      isAuthenticated: true,
-      userType: "SCHOOL_USER",
-      tenant: school,
-      user: {
-        id: `usr-${school.id}`,
-        name: school.principalName || "Principal",
-        email: school.adminUsername,
-        role: "Principal",
-      },
-    };
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, JSON.stringify(session));
-      } catch (e) {
-        console.warn("Session save error:", e);
-      }
-    }
-    return {
-      success: true,
-      message: `Welcome, ${school.principalName}! Logged into ${school.name}.`,
-      session,
-    };
-  }
-
-  return {
-    success: false,
-    message: "Invalid credentials. Please verify your Email/Username and Password.",
-  };
-};
-
 export const getActiveAuthSession = (): AuthSession => {
   if (typeof window === "undefined") {
     return {
-      isAuthenticated: true,
-      userType: "SCHOOL_USER",
-      tenant: INITIAL_SCHOOLS[0],
-      user: {
-        id: "usr-01",
-        name: INITIAL_SCHOOLS[0].principalName,
-        email: INITIAL_SCHOOLS[0].adminUsername,
-        role: "Principal",
-      },
+      isAuthenticated: false,
+      userType: "GUEST",
     };
   }
 
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.AUTH_SESSION);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw) as AuthSession;
+      if (parsed?.isAuthenticated && parsed.userType !== "GUEST") {
+        return parsed;
+      }
+    }
   } catch {
-    // fallback
+    // ignore malformed storage
   }
 
   return {
-    isAuthenticated: true,
-    userType: "SCHOOL_USER",
-    tenant: INITIAL_SCHOOLS[0],
-    user: {
-      id: "usr-01",
-      name: INITIAL_SCHOOLS[0].principalName,
-      email: INITIAL_SCHOOLS[0].adminUsername,
-      role: "Principal",
-    },
+    isAuthenticated: false,
+    userType: "GUEST",
   };
 };
 
 export const setActiveSchoolTenant = (school: SchoolTenant) => {
   if (typeof window === "undefined") return;
   const currentSession = getActiveAuthSession();
+  // Only Platform Super Admin may switch tenant preview context
+  if (!currentSession.isAuthenticated || currentSession.userType !== "MASTER_ADMIN") {
+    return;
+  }
   const updated: AuthSession = {
     ...currentSession,
     tenant: school,
-    user: currentSession?.user
-      ? {
-          ...currentSession.user,
-          name: school.principalName || currentSession.user.name,
-          email: school.adminUsername || currentSession.user.email,
-        }
-      : {
-          id: `usr-${school.id}`,
-          name: school.principalName || "Principal",
-          email: school.adminUsername || "principal@school.edu",
-          role: "Principal",
-        },
   };
   localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, JSON.stringify(updated));
   window.dispatchEvent(new CustomEvent("schooliq_session_updated", { detail: updated }));
@@ -1068,15 +927,115 @@ export const setActiveSchoolTenant = (school: SchoolTenant) => {
 export const setActiveAuthSession = (session: AuthSession) => {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, JSON.stringify(session));
-    window.dispatchEvent(new CustomEvent("schooliq_session_updated", { detail: session }));
+    // Never persist raw JWT tokens in localStorage; HttpOnly cookie carries the credential
+    const sanitized: AuthSession = {
+      isAuthenticated: session.isAuthenticated,
+      userType: session.userType,
+      tenant: session.tenant,
+      user: session.user,
+    };
+    localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, JSON.stringify(sanitized));
+    window.dispatchEvent(new CustomEvent("schooliq_session_updated", { detail: sanitized }));
   } catch (e) {
     console.warn("Session save error:", e);
   }
 };
 
-export const logoutAuthSession = () => {
+export const syncAuthSessionFromServer = async (): Promise<AuthSession | null> => {
+  if (typeof window === "undefined") return null;
+  try {
+    const res = await fetch("/api/auth/me", {
+      method: "GET",
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
+      window.dispatchEvent(
+        new CustomEvent("schooliq_session_updated", {
+          detail: { isAuthenticated: false, userType: "GUEST" },
+        })
+      );
+      return null;
+    }
+
+    const data = await res.json();
+    if (!data?.success || !data.user) {
+      return null;
+    }
+
+    const synced: AuthSession = {
+      isAuthenticated: true,
+      userType: data.userType,
+      user: data.user,
+      tenant: data.tenant
+        ? {
+            id: data.tenant.id,
+            schoolCode: data.tenant.schoolCode,
+            name: data.tenant.name,
+            board: data.tenant.affiliationBoard || "CBSE",
+            schoolCategory: "Co-Educational",
+            schoolType: "Day School",
+            mediumOfInstruction: "English",
+            campusAddress: "",
+            city: data.tenant.city || "",
+            state: data.tenant.state || "",
+            postalCode: "",
+            totalClassrooms: 0,
+            studentCapacity: 0,
+            currentStudentCount: 0,
+            staffCapacity: 0,
+            currentStaffCount: 0,
+            principalName: data.user.name,
+            principalEmail: data.user.email,
+            principalPhone: "",
+            contactEmail: data.user.email,
+            contactPhone: "",
+            status: "Active",
+            plan: "Standard",
+            academicSession: data.academicSession || "2026-2027",
+            sessionStartMonth: "April",
+            subscriptionStartDate: "",
+            subscriptionEndDate: "",
+            enabledModules: (data.tenant.enabledModules || []) as ModuleKey[],
+            hardwareEntitlements: {
+              posiflowScannerEnabled: false,
+              realtimeBiometricsEnabled: false,
+              rfidGateBoomBarrier: false,
+              gpsTrackingEnabled: false,
+            },
+            branding: {
+              logoUrl: data.tenant.logoUrl || undefined,
+              crestUrl: data.tenant.crestUrl || undefined,
+              primaryColor: data.tenant.primaryColor || "#081B4B",
+              secondaryColor: data.tenant.secondaryColor || "#00BFA6",
+            },
+            adminUsername: data.user.email,
+            adminPasswordPreview: "",
+            createdAt: "",
+          }
+        : undefined,
+    };
+
+    setActiveAuthSession(synced);
+    return synced;
+  } catch {
+    return null;
+  }
+};
+
+export const logoutAuthSession = async () => {
   if (typeof window !== "undefined") {
     localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
+    window.dispatchEvent(
+      new CustomEvent("schooliq_session_updated", {
+        detail: { isAuthenticated: false, userType: "GUEST" },
+      })
+    );
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // ignore network error on client cleanup
+    }
   }
 };

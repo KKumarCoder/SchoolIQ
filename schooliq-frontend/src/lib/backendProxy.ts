@@ -1,30 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBackendBaseUrl, getTokenFromRequest } from "@/lib/authCookie";
 
-const BACKEND_BASE_URL =
-  process.env.BACKEND_API_URL ||
-  process.env.NEXT_PUBLIC_BACKEND_URL ||
-  "http://localhost:4000";
+type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export async function proxyToBackend(
   req: NextRequest,
   endpointPath: string,
   options: {
-    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-    body?: any;
+    method?: HttpMethod;
+    body?: unknown;
     searchParams?: URLSearchParams;
   } = {}
 ) {
-  const method = options.method || (req.method as any) || "GET";
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-
-  const authHeader = req.headers.get("authorization");
-  if (authHeader) {
-    headers["Authorization"] = authHeader;
+  const token = getTokenFromRequest(req);
+  if (!token) {
+    return NextResponse.json(
+      { success: false, error: "Authentication required." },
+      { status: 401 }
+    );
   }
 
-  let url = `${BACKEND_BASE_URL}${endpointPath}`;
+  const method: HttpMethod = options.method || (req.method as HttpMethod) || "GET";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${token}`,
+  };
+
+  let url = `${getBackendBaseUrl()}${endpointPath}`;
   if (options.searchParams && options.searchParams.toString()) {
     url += `?${options.searchParams.toString()}`;
   } else {
@@ -40,9 +42,10 @@ export async function proxyToBackend(
     cache: "no-store",
   };
 
-  if (method !== "GET" && method !== "HEAD") {
+  if (method !== "GET") {
     if (options.body !== undefined) {
-      fetchInit.body = typeof options.body === "string" ? options.body : JSON.stringify(options.body);
+      fetchInit.body =
+        typeof options.body === "string" ? options.body : JSON.stringify(options.body);
     } else {
       const rawBody = await req.text().catch(() => "");
       if (rawBody) {
@@ -64,4 +67,3 @@ export async function proxyToBackend(
     );
   }
 }
-

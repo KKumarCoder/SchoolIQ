@@ -110,7 +110,7 @@ export const MasterAdminDashboardView: React.FC = () => {
   }, [schools, searchQuery, statusFilter, planFilter]);
 
   const handleCopyCredentials = (s: SchoolTenant) => {
-    const text = `*Official SchoolIQ ERP Credentials:*\n🏫 School: ${s.name}\n🔑 School Code: ${s.schoolCode}\n🌐 Portal Login URL: ${getAppBaseUrl()}/login\n👤 Username: ${s.adminUsername}\n🔒 Password: ${s.adminPasswordPreview}\n📦 Active Modules: ${s.enabledModules.length} Modules`;
+    const text = `*Official SchoolIQ ERP Credentials:*\n🏫 School: ${s.name}\n🔑 School Code: ${s.schoolCode}\n🌐 Portal Login URL: ${getAppBaseUrl()}/portal/${encodeURIComponent(s.schoolCode)}\n👤 Username: ${s.adminUsername}\n🔒 Password: ${s.adminPasswordPreview}\n📦 Active Modules: ${s.enabledModules.length} Modules`;
     navigator.clipboard.writeText(text);
     setCopiedId(s.id);
     setTimeout(() => setCopiedId(null), 2000);
@@ -642,7 +642,10 @@ export const MasterAdminDashboardView: React.FC = () => {
                             >
                               Manage Access
                             </Button>
-                            <Link href="/login" target="_blank">
+                            <Link
+                              href={`/portal/${encodeURIComponent(school.schoolCode)}`}
+                              target="_blank"
+                            >
                               <Button
                                 variant="ghost"
                                 size="sm"

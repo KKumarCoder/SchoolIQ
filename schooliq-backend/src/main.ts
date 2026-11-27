@@ -1,8 +1,10 @@
 import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { validateBackendEnv } from './config/env.validation.js';
 
 async function bootstrap() {
+  const envConfig = validateBackendEnv();
   const app = await NestFactory.create(AppModule);
 
   // Enable flexible CORS for local development, Vercel deployments, and production domains
@@ -34,7 +36,7 @@ async function bootstrap() {
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
   });
 
-  const port = Number(process.env.PORT) || 4000;
+  const port = envConfig.port;
   // Listen on 0.0.0.0 so cloud providers (Render, Railway, Docker, AWS) can route traffic to the container
   await app.listen(port, '0.0.0.0');
   console.log(`🚀 SchoolIQ Backend Server running at: http://0.0.0.0:${port}`);

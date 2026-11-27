@@ -96,7 +96,7 @@ const ManageSchoolModalContent: React.FC<{
   };
 
   const copyCredentials = () => {
-    const text = `SchoolIQ School Login:\nPortal: ${getAppBaseUrl()}/login\nSchool Code: ${school.schoolCode}\nUsername: ${school.adminUsername}\nPassword: ${passwordPreview}`;
+    const text = `SchoolIQ School Login:\nPortal: ${getAppBaseUrl()}/portal/${encodeURIComponent(school.schoolCode)}\nSchool Code: ${school.schoolCode}\nUsername: ${school.adminUsername}\nPassword: ${passwordPreview}`;
     navigator.clipboard.writeText(text);
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2000);
@@ -254,8 +254,11 @@ const ManageSchoolModalContent: React.FC<{
                 Principal & School Admin Login Access
               </h4>
               <p className="text-[11px] text-slate-500">
-                These credentials allow the school administration to log in at{" "}
-                <code className="text-blue-700 bg-blue-50 px-1 py-0.5 rounded">/login</code>.
+                Dedicated school login URL for Principal, Teachers &amp; Staff:{" "}
+                <code className="text-blue-700 bg-blue-50 px-1 py-0.5 rounded">
+                  /portal/{school.schoolCode}
+                </code>
+                .
               </p>
             </div>
 

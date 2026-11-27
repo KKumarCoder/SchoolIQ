@@ -9,32 +9,31 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
-  BadRequestException,
 } from '@nestjs/common';
 import { FollowUpsService } from './follow-ups.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import type { JwtPayload } from '../auth/jwt.util.js';
+import {
+  ADMISSIONS_ROLES,
+  resolveSchoolTenantId,
+} from '../auth/tenant-context.util.js';
 
 @Controller('api/admissions/follow-ups')
 @UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(...ADMISSIONS_ROLES)
 export class FollowUpsController {
   constructor(private readonly followUpsService: FollowUpsService) {}
 
-  private resolveTenantId(user: JwtPayload, explicitTenantId?: string): string {
-    if (user.role === 'PLATFORM_SUPER_ADMIN' || user.userType === 'MASTER_ADMIN') {
-      return explicitTenantId || user.tenantId || 'DEFAULT-TENANT';
-    }
-    if (!user.tenantId) {
-      throw new BadRequestException('User is not associated with an active school tenant.');
-    }
-    return user.tenantId;
-  }
-
   @Get()
-  async findAll(@CurrentUser() user: JwtPayload, @Query('status') status?: string, @Query('tenantId') queryTenantId?: string) {
-    const tenantId = this.resolveTenantId(user, queryTenantId);
+  async findAll(
+    @CurrentUser() user: JwtPayload,
+    @Query('status') status?: string,
+    @Query('tenantId') queryTenantId?: string
+  ) {
+    const tenantId = resolveSchoolTenantId(user, queryTenantId);
     return this.followUpsService.findAll(tenantId, status);
   }
 
@@ -44,7 +43,7 @@ export class FollowUpsController {
     @Param('enquiryId') enquiryId: string,
     @Query('tenantId') queryTenantId?: string
   ) {
-    const tenantId = this.resolveTenantId(user, queryTenantId);
+    const tenantId = resolveSchoolTenantId(user, queryTenantId);
     return this.followUpsService.findByEnquiry(tenantId, enquiryId);
   }
 
@@ -55,7 +54,7 @@ export class FollowUpsController {
     @Param('enquiryId') enquiryId: string,
     @Body() body: any
   ) {
-    const tenantId = this.resolveTenantId(user, body.tenantId);
+    const tenantId = resolveSchoolTenantId(user, body?.tenantId);
     return this.followUpsService.create(tenantId, enquiryId, body);
   }
 
@@ -65,8 +64,7 @@ export class FollowUpsController {
     @Param('id') id: string,
     @Body() body: any
   ) {
-    const tenantId = this.resolveTenantId(user, body.tenantId);
+    const tenantId = resolveSchoolTenantId(user, body?.tenantId);
     return this.followUpsService.update(tenantId, id, body);
   }
 }
-

@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight } from "lucide-react";
-import { resolveLucideIcon } from "@/lib/iconMap";
+import { ICON_MAP } from "@/lib/iconMap";
 import { NavigationItem } from "@/types/dashboard";
 import { cn } from "@/lib/utils";
 
@@ -22,9 +22,6 @@ export const SidebarItem: React.FC<SidebarItemProps> = ({
   const pathname = usePathname();
   const isActive = pathname === item.href;
 
-  // Dynamically resolve Lucide Icon
-  const IconComponent = resolveLucideIcon(item.iconName, ChevronRight);
-
   return (
     <Link
       href={item.href}
@@ -37,12 +34,12 @@ export const SidebarItem: React.FC<SidebarItemProps> = ({
           : "text-slate-300/80 hover:bg-white/[0.06] hover:text-white"
       )}
     >
-      <IconComponent
-        className={cn(
+      {React.createElement(ICON_MAP[item.iconName] ?? ChevronRight, {
+        className: cn(
           "h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-110",
           isActive ? "text-[#19D3AE]" : "text-slate-400 group-hover:text-white"
-        )}
-      />
+        ),
+      })}
 
       {!isCollapsed && (
         <div className="flex flex-1 items-center justify-between overflow-hidden">

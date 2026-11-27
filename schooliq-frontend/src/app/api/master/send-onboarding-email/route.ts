@@ -1,9 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateOnboardingHtmlEmail, OnboardingEmailPayload } from "@/lib/emailTemplate";
+import { verifySessionWithBackend } from "@/lib/authCookie";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const session = await verifySessionWithBackend(req);
+  if (!session) {
+    return NextResponse.json(
+      { success: false, error: "Authentication required." },
+      { status: 401 }
+    );
+  }
+  if (session.userType !== "MASTER_ADMIN" || session.user.role !== "PLATFORM_SUPER_ADMIN") {
+    return NextResponse.json(
+      { success: false, error: "Only Platform Super Admins can dispatch onboarding emails." },
+      { status: 403 }
+    );
+  }
+
   try {
     const body: OnboardingEmailPayload = await req.json();
 
@@ -75,4 +90,3 @@ export async function POST(req: NextRequest) {
     );
   }
 }
-

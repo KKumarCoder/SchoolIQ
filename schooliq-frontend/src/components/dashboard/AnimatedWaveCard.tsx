@@ -2,7 +2,7 @@
 
 import React from "react";
 import { Activity } from "lucide-react";
-import { resolveLucideIcon } from "@/lib/iconMap";
+import { ICON_MAP } from "@/lib/iconMap";
 import { cn } from "@/lib/utils";
 
 export interface AnimatedWaveCardProps {
@@ -26,9 +26,6 @@ export const AnimatedWaveCard: React.FC<AnimatedWaveCardProps> = ({
   accentColor,
   className,
 }) => {
-  // Resolve Lucide Icon dynamically
-  const IconComponent = resolveLucideIcon(icon, Activity);
-
   const isNegative = trendDirection === "down";
 
   // Palette config matching the reference screenshot
@@ -114,7 +111,10 @@ export const AnimatedWaveCard: React.FC<AnimatedWaveCardProps> = ({
             theme.iconColor
           )}
         >
-          <IconComponent className="h-5 w-5" strokeWidth={2.2} />
+          {React.createElement(ICON_MAP[icon] ?? Activity, {
+            className: "h-5 w-5",
+            strokeWidth: 2.2,
+          })}
         </div>
       </div>
 

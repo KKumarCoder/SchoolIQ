@@ -11,11 +11,12 @@ export interface OnboardingEmailPayload {
 }
 
 export function generateOnboardingHtmlEmail(data: OnboardingEmailPayload): string {
+  const baseUrl = (
+    process.env.NEXT_PUBLIC_APP_URL || "https://schooliqcrm.anvayrobo.com"
+  ).replace(/\/+$/, "");
   const portalUrl =
     data.loginUrl ||
-    (process.env.NEXT_PUBLIC_APP_URL
-      ? `${process.env.NEXT_PUBLIC_APP_URL}/login`
-      : "https://schooliqcrm.anvayrobo.com/login");
+    `${baseUrl}/portal/${encodeURIComponent(data.schoolCode)}`;
 
   const formattedModules = (data.enabledModules || [])
     .map((mod) => {
@@ -120,12 +121,25 @@ export function generateOnboardingHtmlEmail(data: OnboardingEmailPayload): strin
                       </tr>
                     </table>
 
+                    <!-- Dedicated Customized School Portal URL -->
+                    <table role="presentation" width="100%" style="margin-bottom: 12px;">
+                      <tr>
+                        <td width="38%" style="font-size: 12px; color: #64748B; font-weight: 600;">Dedicated School URL:</td>
+                        <td style="font-size: 12px; font-family: 'Courier New', monospace; font-weight: 700; color: #0284C7; word-break: break-all;">
+                          <a href="${portalUrl}" style="color: #0284C7; text-decoration: none;">${portalUrl}</a>
+                        </td>
+                      </tr>
+                    </table>
+
                     <!-- Action Button -->
                     <div style="margin-top: 18px; text-align: center;">
                       <a href="${portalUrl}" style="display: inline-block; background-color: #051336; color: #FFFFFF; font-weight: 700; font-size: 13px; padding: 12px 28px; border-radius: 8px; text-decoration: none; box-shadow: 0 4px 12px rgba(5, 19, 54, 0.25);">
-                        Launch SchoolIQ Management Portal →
+                        Open Customized School Login &rarr;
                       </a>
                     </div>
+                    <p style="font-size: 11px; color: #64748B; text-align: center; margin: 10px 0 0 0;">
+                      Share this dedicated link with your Principal, Teachers, Accountants, and Campus Staff.
+                    </p>
                   </td>
                 </tr>
               </table>

@@ -330,86 +330,89 @@ export const SchoolRegistrationFormView: React.FC = () => {
   // Restore Draft on Initial Mount
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const rawDraft = localStorage.getItem(DRAFT_STORAGE_KEY);
-      if (rawDraft) {
-        const draft = JSON.parse(rawDraft);
-        if (draft.schoolName) setSchoolName(draft.schoolName);
-        if (draft.schoolCode) setSchoolCode(draft.schoolCode);
-        if (draft.legalName) setLegalName(draft.legalName);
-        if (draft.trustSocietyName) setTrustSocietyName(draft.trustSocietyName);
-        if (draft.board) setBoard(draft.board);
-        if (draft.affiliationNo) setAffiliationNo(draft.affiliationNo);
-        if (draft.udiseNumber) setUdiseNumber(draft.udiseNumber);
-        if (draft.schoolCategory) setSchoolCategory(draft.schoolCategory);
-        if (draft.schoolType) setSchoolType(draft.schoolType);
-        if (draft.mediumOfInstruction) setMediumOfInstruction(draft.mediumOfInstruction);
-        if (draft.session) setSession(draft.session);
-        if (draft.sessionStartMonth) setSessionStartMonth(draft.sessionStartMonth);
-        if (draft.regDate) setRegDate(draft.regDate);
-        if (draft.regType) setRegType(draft.regType);
-        if (draft.logoUrl) {
-          setLogoUrl(draft.logoUrl);
-          setLogoUploadMsg("Restored from draft");
+    const timer = setTimeout(() => {
+      try {
+        const rawDraft = localStorage.getItem(DRAFT_STORAGE_KEY);
+        if (rawDraft) {
+          const draft = JSON.parse(rawDraft);
+          if (draft.schoolName) setSchoolName(draft.schoolName);
+          if (draft.schoolCode) setSchoolCode(draft.schoolCode);
+          if (draft.legalName) setLegalName(draft.legalName);
+          if (draft.trustSocietyName) setTrustSocietyName(draft.trustSocietyName);
+          if (draft.board) setBoard(draft.board);
+          if (draft.affiliationNo) setAffiliationNo(draft.affiliationNo);
+          if (draft.udiseNumber) setUdiseNumber(draft.udiseNumber);
+          if (draft.schoolCategory) setSchoolCategory(draft.schoolCategory);
+          if (draft.schoolType) setSchoolType(draft.schoolType);
+          if (draft.mediumOfInstruction) setMediumOfInstruction(draft.mediumOfInstruction);
+          if (draft.session) setSession(draft.session);
+          if (draft.sessionStartMonth) setSessionStartMonth(draft.sessionStartMonth);
+          if (draft.regDate) setRegDate(draft.regDate);
+          if (draft.regType) setRegType(draft.regType);
+          if (draft.logoUrl) {
+            setLogoUrl(draft.logoUrl);
+            setLogoUploadMsg("Restored from draft");
+          }
+          if (draft.campusAddress) setCampusAddress(draft.campusAddress);
+          if (draft.landmark) setLandmark(draft.landmark);
+          if (draft.villageOrSector) setVillageOrSector(draft.villageOrSector);
+          if (draft.city) setCity(draft.city);
+          if (draft.district) setDistrict(draft.district);
+          if (draft.state) setState(draft.state);
+          if (draft.postalCode) setPostalCode(draft.postalCode);
+          if (draft.latitude) setLatitude(draft.latitude);
+          if (draft.longitude) setLongitude(draft.longitude);
+          if (draft.totalClassrooms) setTotalClassrooms(draft.totalClassrooms);
+          if (draft.studentCapacity) setStudentCapacity(draft.studentCapacity);
+          if (draft.staffCapacity) setStaffCapacity(draft.staffCapacity);
+          if (draft.totalBusFleet) setTotalBusFleet(draft.totalBusFleet);
+          if (draft.principalName) setPrincipalName(draft.principalName);
+          if (draft.principalEmail) setPrincipalEmail(draft.principalEmail);
+          if (draft.principalPhone) setPrincipalPhone(draft.principalPhone);
+          if (draft.chairmanName) setChairmanName(draft.chairmanName);
+          if (draft.chairmanContact) setChairmanContact(draft.chairmanContact);
+          if (draft.chiefAccountantName) setChiefAccountantName(draft.chiefAccountantName);
+          if (draft.chiefAccountantContact) setChiefAccountantContact(draft.chiefAccountantContact);
+          if (draft.contactEmail) setContactEmail(draft.contactEmail);
+          if (draft.contactPhone) setContactPhone(draft.contactPhone);
+          if (draft.schoolWebsite) setSchoolWebsite(draft.schoolWebsite);
+          if (Array.isArray(draft.selectedModules) && draft.selectedModules.length > 0) {
+            setSelectedModules(draft.selectedModules);
+          }
+          if (typeof draft.posiflowScanner === "boolean") setPosiflowScanner(draft.posiflowScanner);
+          if (typeof draft.realtimeBiometrics === "boolean") setRealtimeBiometrics(draft.realtimeBiometrics);
+          if (draft.realtimeTerminalSerial) setRealtimeTerminalSerial(draft.realtimeTerminalSerial);
+          if (typeof draft.rfidGate === "boolean") setRfidGate(draft.rfidGate);
+          if (typeof draft.gpsTracking === "boolean") setGpsTracking(draft.gpsTracking);
+          if (draft.accountName) setAccountName(draft.accountName);
+          if (draft.bankName) setBankName(draft.bankName);
+          if (draft.accountNumber) setAccountNumber(draft.accountNumber);
+          if (draft.ifscCode) setIfscCode(draft.ifscCode);
+          if (draft.branch) setBranch(draft.branch);
+          if (draft.upiVpa) setUpiVpa(draft.upiVpa);
+          if (draft.primaryColor) setPrimaryColor(draft.primaryColor);
+          if (draft.secondaryColor) setSecondaryColor(draft.secondaryColor);
+          if (draft.tagline) setTagline(draft.tagline);
+          if (draft.subdomain) setSubdomain(draft.subdomain);
+          if (draft.adminUsername) setAdminUsername(draft.adminUsername);
+          if (draft.adminPasswordPreview) setAdminPasswordPreview(draft.adminPasswordPreview);
+          if (draft.plan) setPlan(draft.plan);
+          if (draft.contractValueInr) setContractValueInr(draft.contractValueInr);
+          if (draft.currentStep && draft.currentStep >= 1 && draft.currentStep <= 5) {
+            setActiveStep(draft.currentStep as StepNumber);
+          }
+          setHasRestoredDraft(true);
+          setLastSavedTime(
+            draft.savedAt
+              ? `Draft restored (${new Date(draft.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`
+              : "Draft restored"
+          );
         }
-        if (draft.campusAddress) setCampusAddress(draft.campusAddress);
-        if (draft.landmark) setLandmark(draft.landmark);
-        if (draft.villageOrSector) setVillageOrSector(draft.villageOrSector);
-        if (draft.city) setCity(draft.city);
-        if (draft.district) setDistrict(draft.district);
-        if (draft.state) setState(draft.state);
-        if (draft.postalCode) setPostalCode(draft.postalCode);
-        if (draft.latitude) setLatitude(draft.latitude);
-        if (draft.longitude) setLongitude(draft.longitude);
-        if (draft.totalClassrooms) setTotalClassrooms(draft.totalClassrooms);
-        if (draft.studentCapacity) setStudentCapacity(draft.studentCapacity);
-        if (draft.staffCapacity) setStaffCapacity(draft.staffCapacity);
-        if (draft.totalBusFleet) setTotalBusFleet(draft.totalBusFleet);
-        if (draft.principalName) setPrincipalName(draft.principalName);
-        if (draft.principalEmail) setPrincipalEmail(draft.principalEmail);
-        if (draft.principalPhone) setPrincipalPhone(draft.principalPhone);
-        if (draft.chairmanName) setChairmanName(draft.chairmanName);
-        if (draft.chairmanContact) setChairmanContact(draft.chairmanContact);
-        if (draft.chiefAccountantName) setChiefAccountantName(draft.chiefAccountantName);
-        if (draft.chiefAccountantContact) setChiefAccountantContact(draft.chiefAccountantContact);
-        if (draft.contactEmail) setContactEmail(draft.contactEmail);
-        if (draft.contactPhone) setContactPhone(draft.contactPhone);
-        if (draft.schoolWebsite) setSchoolWebsite(draft.schoolWebsite);
-        if (Array.isArray(draft.selectedModules) && draft.selectedModules.length > 0) {
-          setSelectedModules(draft.selectedModules);
-        }
-        if (typeof draft.posiflowScanner === "boolean") setPosiflowScanner(draft.posiflowScanner);
-        if (typeof draft.realtimeBiometrics === "boolean") setRealtimeBiometrics(draft.realtimeBiometrics);
-        if (draft.realtimeTerminalSerial) setRealtimeTerminalSerial(draft.realtimeTerminalSerial);
-        if (typeof draft.rfidGate === "boolean") setRfidGate(draft.rfidGate);
-        if (typeof draft.gpsTracking === "boolean") setGpsTracking(draft.gpsTracking);
-        if (draft.accountName) setAccountName(draft.accountName);
-        if (draft.bankName) setBankName(draft.bankName);
-        if (draft.accountNumber) setAccountNumber(draft.accountNumber);
-        if (draft.ifscCode) setIfscCode(draft.ifscCode);
-        if (draft.branch) setBranch(draft.branch);
-        if (draft.upiVpa) setUpiVpa(draft.upiVpa);
-        if (draft.primaryColor) setPrimaryColor(draft.primaryColor);
-        if (draft.secondaryColor) setSecondaryColor(draft.secondaryColor);
-        if (draft.tagline) setTagline(draft.tagline);
-        if (draft.subdomain) setSubdomain(draft.subdomain);
-        if (draft.adminUsername) setAdminUsername(draft.adminUsername);
-        if (draft.adminPasswordPreview) setAdminPasswordPreview(draft.adminPasswordPreview);
-        if (draft.plan) setPlan(draft.plan);
-        if (draft.contractValueInr) setContractValueInr(draft.contractValueInr);
-        if (draft.currentStep && draft.currentStep >= 1 && draft.currentStep <= 5) {
-          setActiveStep(draft.currentStep as StepNumber);
-        }
-        setHasRestoredDraft(true);
-        setLastSavedTime(
-          draft.savedAt
-            ? `Draft restored (${new Date(draft.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`
-            : "Draft restored"
-        );
+      } catch (err) {
+        console.error("Failed to restore onboarding draft:", err);
       }
-    } catch (err) {
-      console.error("Failed to restore onboarding draft:", err);
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const clearDraft = () => {
@@ -525,6 +528,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
           plan: tenant.plan,
           enabledModules: tenant.enabledModules,
           contactEmail: recipient,
+          loginUrl: `${getAppBaseUrl()}/portal/${encodeURIComponent(tenant.schoolCode)}`,
         }),
       });
 
@@ -743,7 +747,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
 
   const copyCredentials = () => {
     if (!registeredTenant) return;
-    const creds = `*Official SchoolIQ ERP Credentials:*\n🏫 School: ${registeredTenant.name}\n🔑 School Code: ${registeredTenant.schoolCode}\n🌐 Portal Login URL: ${getAppBaseUrl()}/login?code=${registeredTenant.schoolCode}\n👤 Admin Username: ${registeredTenant.adminUsername}\n🔒 Password: ${registeredTenant.adminPasswordPreview}\n📦 Active Modules: ${registeredTenant.enabledModules.length} Modules`;
+    const creds = `*Official SchoolIQ ERP Credentials:*\n🏫 School: ${registeredTenant.name}\n🔑 School Code: ${registeredTenant.schoolCode}\n🌐 Portal Login URL: ${getAppBaseUrl()}/portal/${encodeURIComponent(registeredTenant.schoolCode)}\n👤 Admin Username: ${registeredTenant.adminUsername}\n🔒 Password: ${registeredTenant.adminPasswordPreview}\n📦 Active Modules: ${registeredTenant.enabledModules.length} Modules`;
     navigator.clipboard.writeText(creds);
     setCopiedStatus(true);
     setTimeout(() => setCopiedStatus(false), 2000);
@@ -2404,11 +2408,36 @@ export const SchoolRegistrationFormView: React.FC = () => {
                 </div>
               </div>
 
+              {/* Dedicated School Portal URL Box */}
+              <div className="pt-3 border-t border-slate-200 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-700">
+                    Dedicated Customized School Login Link (Principal, Teachers &amp; Staff)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(
+                        `${getAppBaseUrl()}/portal/${encodeURIComponent(registeredTenant.schoolCode)}`
+                      );
+                      setCopiedStatus(true);
+                      setTimeout(() => setCopiedStatus(false), 2000);
+                    }}
+                    className="text-[11px] font-bold text-blue-600 hover:text-blue-800 cursor-pointer"
+                  >
+                    Copy Link
+                  </button>
+                </div>
+                <div className="font-mono text-[11px] text-blue-700 bg-white border border-blue-200 px-3 py-2 rounded-lg break-all select-all">
+                  {`${getAppBaseUrl()}/portal/${encodeURIComponent(registeredTenant.schoolCode)}`}
+                </div>
+              </div>
+
               {/* Scannable Login QR Code */}
               <div className="pt-3 border-t border-slate-200 flex items-center gap-4">
                 <div className="bg-white p-2 rounded-lg border border-slate-200 shadow-2xs">
                   <QRCodeImage
-                    value={`${getAppBaseUrl()}/login?code=${registeredTenant.schoolCode}`}
+                    value={`${getAppBaseUrl()}/portal/${encodeURIComponent(registeredTenant.schoolCode)}`}
                     size={80}
                   />
                 </div>
@@ -2479,7 +2508,10 @@ export const SchoolRegistrationFormView: React.FC = () => {
                 {copiedStatus ? "Copied to Clipboard!" : "Copy Full Credentials"}
               </Button>
 
-              <Link href={`/login?code=${registeredTenant.schoolCode}`} target="_blank">
+              <Link
+                href={`/portal/${encodeURIComponent(registeredTenant.schoolCode)}`}
+                target="_blank"
+              >
                 <Button size="sm" className="text-xs bg-blue-600 hover:bg-blue-700 text-white font-bold">
                   <ExternalLink className="w-3.5 h-3.5 mr-1" />
                   Test Login as School

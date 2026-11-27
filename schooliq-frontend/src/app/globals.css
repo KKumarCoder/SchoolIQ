@@ -136,12 +136,58 @@ body {
   will-change: transform;
 }
 
+/* Robotics & Hardware Login Background Animations */
+@keyframes roboticsFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(8px, -16px, 0) rotate(4deg);
+  }
+}
+
+@keyframes roboticsFloatReverse {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(-10px, 14px, 0) rotate(-5deg);
+  }
+}
+
+@keyframes roboticsSpinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-robotics-float {
+  animation: roboticsFloat 8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-robotics-float-reverse {
+  animation: roboticsFloatReverse 10s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-robotics-spin {
+  animation: roboticsSpinSlow 24s linear infinite;
+  will-change: transform;
+}
+
 /* Accessibility: prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   .animate-wave-front,
   .animate-wave-middle,
   .animate-wave-back,
-  .animate-wave-bob {
+  .animate-wave-bob,
+  .animate-robotics-float,
+  .animate-robotics-float-reverse,
+  .animate-robotics-spin {
     animation: none !important;
   }
 }

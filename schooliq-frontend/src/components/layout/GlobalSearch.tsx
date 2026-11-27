@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Search, Sparkles, ChevronRight, X } from "lucide-react";
 import { resolveLucideIcon } from "@/lib/iconMap";
 import { NAVIGATION_GROUPS } from "@/data/navigation";
+import { getActiveAuthSession } from "@/services/masterAdminStore";
+import { isGroupAllowedForRole } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
 export interface GlobalSearchProps {
@@ -18,9 +20,13 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ isOpen, onClose }) =
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Flatten all navigation items with group context
+  // Flatten authorized navigation items with group context
   const allNavItems = useMemo(() => {
-    return NAVIGATION_GROUPS.flatMap((group) =>
+    const session = getActiveAuthSession();
+    const role = session?.user?.role;
+    return NAVIGATION_GROUPS.filter(
+      (group) => group.id !== "master-admin" && isGroupAllowedForRole(role, group.id)
+    ).flatMap((group) =>
       group.items.map((item) => ({
         ...item,
         groupTitle: group.title,

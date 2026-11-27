@@ -292,6 +292,11 @@ export class SchoolsService {
       throw new InternalServerErrorException(msg);
     }
 
+    const appBaseUrl = (
+      process.env.NEXT_PUBLIC_APP_URL || 'https://schooliqcrm.anvayrobo.com'
+    ).replace(/\/+$/, '');
+    const loginUrl = `${appBaseUrl}/portal/${encodeURIComponent(cleanSchoolCode)}`;
+
     // 5. Send automated onboarding email via Resend API (non-blocking)
     try {
       const resendApiKey = process.env.RESEND_API_KEY;
@@ -309,6 +314,7 @@ export class SchoolsService {
           plan,
           enabledModules,
           contactEmail: cleanAdminUsername,
+          loginUrl,
         });
 
         await fetch('https://api.resend.com/emails', {
@@ -333,6 +339,7 @@ export class SchoolsService {
     return {
       success: true,
       message: `School "${name}" (${cleanSchoolCode}) successfully registered and persisted in Neon PostgreSQL database.`,
+      loginUrl,
       tenant: result.tenant,
       user: {
         id: result.user.id,

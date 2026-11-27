@@ -5,11 +5,8 @@ import { getTenantEnquiriesList, saveTenantEnquiry } from "./tenantDataStore";
 import { getActiveAuthSession } from "./masterAdminStore";
 
 function getAuthHeaders(): HeadersInit {
-  const session = getActiveAuthSession();
-  const token = session?.token;
   return {
     "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
 
@@ -57,14 +54,14 @@ export async function apiCreateEnquiry(payload: Partial<Enquiry>): Promise<{ dat
     enquiryNumber: `ENQ-2026-${Math.floor(1000 + Math.random() * 9000)}`,
     studentName: payload.studentName || "",
     dateOfBirth: payload.dateOfBirth || "2018-05-15",
-    gender: (payload.gender as any) || "Male",
+    gender: (payload.gender as Enquiry["gender"]) || "Male",
     parentName: payload.parentName || "",
-    relationship: (payload.relationship as any) || "Father",
+    relationship: (payload.relationship as Enquiry["relationship"]) || "Father",
     mobileNumber: payload.mobileNumber || "",
     email: payload.email || "",
     interestedClass: payload.interestedClass || "Class 1",
     previousSchool: payload.previousSchool,
-    source: (payload.source as any) || "Website",
+    source: (payload.source as Enquiry["source"]) || "Website",
     address: payload.address || "",
     city: payload.city || "",
     assignedCounsellor: payload.assignedCounsellor || "Priya Sharma",

@@ -69,10 +69,14 @@ export async function uploadImageToR2(
     );
   }
 
-  const folder = options?.folder || "logos";
+  const folder = (options?.folder || "logos").replace(/[^a-zA-Z0-9_-]/g, "");
+  const safeSchoolCode = (options?.schoolCode || "general")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, "");
   const extension = file.name.split(".").pop()?.toLowerCase() || "png";
   const uniqueId = crypto.randomUUID().slice(0, 8);
-  const fileKey = `schooliq/${folder}/${Date.now()}-${uniqueId}.${extension}`;
+  const fileKey = `schooliq/${safeSchoolCode}/${folder}/${Date.now()}-${uniqueId}.${extension}`;
 
   const arrayBuffer = await file.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);

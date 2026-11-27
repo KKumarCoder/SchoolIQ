@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import { verifySessionWithBackend } from "@/lib/authCookie";
 
 export const dynamic = "force-dynamic";
 
@@ -8,11 +9,9 @@ let s3ClientInstance: S3Client | null = null;
 function getR2Client(): S3Client | null {
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
-  const endpoint =
-    process.env.R2_ENDPOINT ||
-    "https://abcf07c0b804b76a85ee80be422efb89.r2.cloudflarestorage.com";
+  const endpoint = process.env.R2_ENDPOINT;
 
-  if (!accessKeyId || !secretAccessKey) {
+  if (!accessKeyId || !secretAccessKey || !endpoint) {
     return null;
   }
 
@@ -31,6 +30,11 @@ function getR2Client(): S3Client | null {
 }
 
 export async function GET(req: NextRequest) {
+  const session = await verifySessionWithBackend(req);
+  if (!session) {
+    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  }
+
   try {
     const { searchParams } = new URL(req.url);
     const key = searchParams.get("key");
@@ -40,6 +44,17 @@ export async function GET(req: NextRequest) {
     }
 
     const cleanKey = decodeURIComponent(key).replace(/^\/+/, "");
+    if (cleanKey.includes("..") || !cleanKey.startsWith("schooliq/")) {
+      return NextResponse.json({ error: "Invalid media key" }, { status: 400 });
+    }
+
+    // Enforce tenant prefix isolation for School-level users
+    if (session.userType === "SCHOOL_USER") {
+      const schoolCode = session.tenant?.schoolCode?.toUpperCase();
+      if (!schoolCode || !cleanKey.toUpperCase().startsWith(`SCHOOLIQ/${schoolCode}/`)) {
+        return NextResponse.json({ error: "Cross-tenant media access denied" }, { status: 403 });
+      }
+    }
 
     const r2Client = getR2Client();
     if (!r2Client) {
@@ -59,7 +74,6 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "File not found" }, { status: 404 });
     }
 
-    // Convert S3 body stream to Uint8Array/Buffer
     const byteArray = await s3Response.Body.transformToByteArray();
     const contentType = s3Response.ContentType || "image/png";
 
@@ -68,7 +82,7 @@ export async function GET(req: NextRequest) {
       headers: {
         "Content-Type": contentType,
         "Content-Length": byteArray.length.toString(),
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": "private, max-age=3600",
       },
     });
   } catch (err: unknown) {

@@ -1,14 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { uploadImageToR2 } from "@/lib/r2Storage";
+import { verifySessionWithBackend } from "@/lib/authCookie";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const session = await verifySessionWithBackend(req);
+  if (!session) {
+    return NextResponse.json(
+      { success: false, error: "Authentication required to upload media." },
+      { status: 401 }
+    );
+  }
+
   try {
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
     const folder = (formData.get("folder") as string) || "logos";
-    const schoolCode = (formData.get("schoolCode") as string) || "general";
+    const requestedSchoolCode = (formData.get("schoolCode") as string) || "";
 
     if (!file) {
       return NextResponse.json(
@@ -17,7 +26,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await uploadImageToR2(file, { folder, schoolCode });
+    let scopedSchoolCode = "PLATFORM";
+    if (session.userType === "SCHOOL_USER") {
+      if (!session.tenant?.schoolCode) {
+        return NextResponse.json(
+          { success: false, error: "Verified tenant context is required." },
+          { status: 403 }
+        );
+      }
+      scopedSchoolCode = session.tenant.schoolCode;
+    } else if (requestedSchoolCode.trim()) {
+      scopedSchoolCode = requestedSchoolCode.trim().toUpperCase();
+    }
+
+    const result = await uploadImageToR2(file, {
+      folder,
+      schoolCode: scopedSchoolCode,
+    });
 
     return NextResponse.json(result);
   } catch (error: unknown) {
@@ -29,4 +54,3 @@ export async function POST(req: NextRequest) {
     );
   }
 }
-
