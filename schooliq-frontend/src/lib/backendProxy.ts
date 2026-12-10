@@ -56,6 +56,20 @@ export async function proxyToBackend(
 
   try {
     const res = await fetch(url, fetchInit);
+    const contentType = res.headers.get("content-type") || "";
+    if (
+      contentType.includes("application/pdf") ||
+      contentType.includes("application/octet-stream")
+    ) {
+      const buf = await res.arrayBuffer();
+      const respHeaders = new Headers();
+      respHeaders.set("Content-Type", contentType);
+      const disp = res.headers.get("content-disposition");
+      if (disp) {
+        respHeaders.set("Content-Disposition", disp);
+      }
+      return new NextResponse(buf, { status: res.status, headers: respHeaders });
+    }
     const data = await res.json().catch(() => ({}));
     return NextResponse.json(data, { status: res.status });
   } catch (error: unknown) {

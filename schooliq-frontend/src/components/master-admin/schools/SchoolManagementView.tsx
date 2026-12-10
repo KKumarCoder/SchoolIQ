@@ -16,9 +16,10 @@ import { SchoolTenant } from "@/types/masterAdmin";
 import {
   getMasterSchools,
   syncSchoolsFromDb,
-  updateSchoolStatus,
+  updateSchoolProfileRemote,
 } from "@/services/masterAdminStore";
 import { ManageSchoolModal } from "../ManageSchoolModal";
+import { SchoolLogoAvatar } from "@/components/common/SchoolLogoAvatar";
 import { getAppBaseUrl } from "@/lib/utils";
 
 export const SchoolManagementView: React.FC = () => {
@@ -41,10 +42,13 @@ export const SchoolManagementView: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const handleUpdate = () => loadData();
+    void syncSchoolsFromDb().then((synced) => {
+      setSchools(synced);
+    });
+    const handleUpdate = () => setSchools(getMasterSchools());
     window.addEventListener("schooliq_tenants_updated", handleUpdate);
     return () => window.removeEventListener("schooliq_tenants_updated", handleUpdate);
-  }, [loadData]);
+  }, []);
 
   const filteredSchools = useMemo(() => {
     return schools.filter((s) => {
@@ -71,9 +75,13 @@ export const SchoolManagementView: React.FC = () => {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleStatusToggle = (school: SchoolTenant) => {
+  const handleStatusToggle = async (school: SchoolTenant) => {
     const nextStatus = school.status === "Active" ? "Suspended" : "Active";
-    updateSchoolStatus(school.id, nextStatus);
+    const res = await updateSchoolProfileRemote(school.id, { status: nextStatus });
+    if (!res.success) {
+      alert(res.error || "Failed to update school status.");
+      return;
+    }
     loadData();
   };
 
@@ -189,9 +197,11 @@ export const SchoolManagementView: React.FC = () => {
                   <tr key={school.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 font-bold flex items-center justify-center shrink-0">
-                          <Building2 className="w-4 h-4" />
-                        </div>
+                        <SchoolLogoAvatar
+                          logoUrl={school.branding?.logoUrl}
+                          name={school.name}
+                          sizeClass="w-9 h-9"
+                        />
                         <div>
                           <div className="font-bold text-slate-900 text-xs">
                             {school.name}
@@ -245,13 +255,13 @@ export const SchoolManagementView: React.FC = () => {
                         {school.adminUsername}
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className="font-mono text-[10px] font-bold text-amber-700 bg-amber-50 px-1 py-0.2 rounded border border-amber-200">
-                          {school.adminPasswordPreview}
+                        <span className="text-[10px] text-slate-400 font-medium">
+                          Hashed in PostgreSQL
                         </span>
                         <button
                           type="button"
                           onClick={() => handleCopyCredentials(school)}
-                          title="Copy Login Credentials"
+                          title="Copy Portal Details"
                           className="text-slate-400 hover:text-blue-600 transition-colors cursor-pointer"
                         >
                           {copiedId === school.id ? (

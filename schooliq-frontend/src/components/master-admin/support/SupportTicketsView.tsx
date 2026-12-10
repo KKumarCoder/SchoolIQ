@@ -1,93 +1,235 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   Headphones,
   Search,
+  Send,
+  RefreshCw,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Loader2,
+  Building2,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 
-interface SupportTicket {
+interface TicketMessage {
   id: string;
-  ticketNumber: string;
-  schoolName: string;
-  schoolCode: string;
-  subject: string;
-  module: string;
-  priority: "Urgent" | "High" | "Normal";
-  status: "Open" | "In_Progress" | "Resolved";
+  senderType: "SCHOOL_USER" | "MASTER_ADMIN";
+  senderName: string;
+  senderEmail: string;
+  message: string;
   createdAt: string;
-  lastReply: string;
 }
 
-const TICKETS_DATA: SupportTicket[] = [
-  {
-    id: "tk-01",
-    ticketNumber: "#TK-7842",
-    schoolName: "Lloyd Institute of Technology",
-    schoolCode: "LLOYD-GN",
-    subject: "Posiflow T-6900 USB scanner device timeout on Gate 2",
-    module: "Attendance",
-    priority: "High",
-    status: "Resolved",
-    createdAt: "Today, 09:15 AM",
-    lastReply: "Driver reinstall resolved COM port collision.",
-  },
-  {
-    id: "tk-02",
-    ticketNumber: "#TK-7843",
-    schoolName: "Delhi Public School, R.K. Puram",
-    schoolCode: "DPS-RKP",
-    subject: "Requesting fee receipt numbering prefix change for Term 2",
-    module: "Finance",
-    priority: "Normal",
-    status: "In_Progress",
-    createdAt: "Today, 10:45 AM",
-    lastReply: "Assigned to Finance Onboarding Specialist.",
-  },
-  {
-    id: "tk-03",
-    ticketNumber: "#TK-7844",
-    schoolName: "Green Valley International",
-    schoolCode: "GVI-UDR",
-    subject: "WhatsApp broadcast circular template approval pending",
-    module: "Communication",
-    priority: "Urgent",
-    status: "Open",
-    createdAt: "Today, 11:30 AM",
-    lastReply: "Awaiting DLT verification approval.",
-  },
-  {
-    id: "tk-04",
-    ticketNumber: "#TK-7845",
-    schoolName: "St. Xavier's Public School",
-    schoolCode: "STX-JODH",
-    subject: "Realtime Pro 304 Mini biometric face push sync verification",
-    module: "Attendance",
-    priority: "Normal",
-    status: "Resolved",
-    createdAt: "Yesterday, 04:20 PM",
-    lastReply: "Face template sync verified with 1,240 records.",
-  },
-];
+interface MasterTicketRecord {
+  id: string;
+  ticketNumber: string;
+  subject: string;
+  moduleKey: string;
+  priority: "URGENT" | "HIGH" | "NORMAL";
+  status: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
+  createdByName: string;
+  createdByEmail: string;
+  createdByRole: string;
+  createdAt: string;
+  updatedAt: string;
+  tenant: {
+    id: string;
+    name: string;
+    schoolCode: string;
+  };
+  messages: TicketMessage[];
+  _count?: {
+    messages: number;
+  };
+}
 
 export const SupportTicketsView: React.FC = () => {
-  const [tickets] = useState<SupportTicket[]>(TICKETS_DATA);
+  const [tickets, setTickets] = useState<MasterTicketRecord[]>([]);
+  const [selectedTicket, setSelectedTicket] =
+    useState<MasterTicketRecord | null>(null);
+  const [openCount, setOpenCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [loading, setLoading] = useState(true);
+  const [replyText, setReplyText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
-  const filteredTickets = tickets.filter((t) => {
-    const q = searchQuery.toLowerCase();
-    const matchesSearch =
-      t.ticketNumber.toLowerCase().includes(q) ||
-      t.schoolName.toLowerCase().includes(q) ||
-      t.subject.toLowerCase().includes(q) ||
-      t.module.toLowerCase().includes(q);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
 
-    const matchesStatus = statusFilter === "All" || t.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  useEffect(() => {
+    selectedIdRef.current = selectedTicket?.id || null;
+  }, [selectedTicket]);
+
+  const applyTicketSnapshot = useCallback(
+    (
+      snapshot: {
+        list: MasterTicketRecord[];
+        openCount: number;
+        detailTicket: MasterTicketRecord | null;
+      } | null
+    ) => {
+      if (snapshot) {
+        setTickets(snapshot.list);
+        setOpenCount(snapshot.openCount);
+        setSelectedTicket(snapshot.detailTicket);
+      }
+      setLoading(false);
+    },
+    []
+  );
+
+  const fetchTicketsSnapshot = useCallback(async () => {
+    const params = new URLSearchParams();
+    if (statusFilter !== "All") params.set("status", statusFilter);
+    if (searchQuery.trim()) params.set("search", searchQuery.trim());
+
+    const res = await fetch(
+      `/api/master/tickets${params.toString() ? `?${params.toString()}` : ""}`,
+      { cache: "no-store" }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.success) return null;
+
+    const list = (data.tickets || []) as MasterTicketRecord[];
+    const activeId = selectedIdRef.current || list[0]?.id;
+    let detailTicket: MasterTicketRecord | null = null;
+    if (activeId) {
+      const detailRes = await fetch(
+        `/api/master/tickets/${encodeURIComponent(activeId)}`,
+        { cache: "no-store" }
+      );
+      const detailData = await detailRes.json().catch(() => ({}));
+      if (detailRes.ok && detailData?.success && detailData.ticket) {
+        detailTicket = detailData.ticket as MasterTicketRecord;
+      }
+    }
+
+    return {
+      list,
+      openCount: Number(data.openCount || 0),
+      detailTicket,
+    };
+  }, [searchQuery, statusFilter]);
+
+  const loadTickets = useCallback(async () => {
+    try {
+      const snapshot = await fetchTicketsSnapshot();
+      applyTicketSnapshot(snapshot);
+    } catch {
+      setErrorMsg("Unable to load tickets from backend.");
+      setLoading(false);
+    }
+  }, [fetchTicketsSnapshot, applyTicketSnapshot]);
+
+  useEffect(() => {
+    let active = true;
+    const poll = () => {
+      fetchTicketsSnapshot()
+        .then((snapshot) => {
+          if (active) applyTicketSnapshot(snapshot);
+        })
+        .catch(() => {
+          if (active) {
+            setErrorMsg("Unable to load tickets from backend.");
+            setLoading(false);
+          }
+        });
+    };
+    poll();
+    const timer = setInterval(poll, 8000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [fetchTicketsSnapshot, applyTicketSnapshot]);
+
+  const handleSelectTicket = async (tk: MasterTicketRecord) => {
+    setErrorMsg("");
+    try {
+      const res = await fetch(`/api/master/tickets/${encodeURIComponent(tk.id)}`, {
+        cache: "no-store",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success && data.ticket) {
+        setSelectedTicket(data.ticket as MasterTicketRecord);
+      } else {
+        setSelectedTicket(tk);
+      }
+    } catch {
+      setSelectedTicket(tk);
+    }
+  };
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [selectedTicket?.messages?.length]);
+
+  const handleSendReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTicket || !replyText.trim()) return;
+    setErrorMsg("");
+    setSending(true);
+    try {
+      const res = await fetch(
+        `/api/master/tickets/${encodeURIComponent(selectedTicket.id)}/messages`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: replyText.trim() }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setErrorMsg(data?.message || data?.error || "Failed to send reply.");
+        setSending(false);
+        return;
+      }
+      setReplyText("");
+      setSelectedTicket(data.ticket as MasterTicketRecord);
+      await loadTickets();
+    } catch {
+      setErrorMsg("Network error while sending reply.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleChangeStatus = async (
+    nextStatus: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED"
+  ) => {
+    if (!selectedTicket) return;
+    setErrorMsg("");
+    setUpdatingStatus(true);
+    try {
+      const res = await fetch(
+        `/api/master/tickets/${encodeURIComponent(selectedTicket.id)}/status`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: nextStatus }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setErrorMsg(data?.message || data?.error || "Failed to update status.");
+        setUpdatingStatus(false);
+        return;
+      }
+      setSelectedTicket(data.ticket as MasterTicketRecord);
+      await loadTickets();
+    } catch {
+      setErrorMsg("Network error while updating status.");
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
 
   return (
     <div className="space-y-5 pb-16">
@@ -100,24 +242,36 @@ export const SupportTicketsView: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
-                School Support &amp; Issue Tickets
+                School Support &amp; Issue Chat Console
               </h1>
-              <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider rounded-full bg-teal-50 text-teal-700 border border-teal-200">
-                SLA Helpdesk
+              <span className="px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                {openCount} Active
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Customer support tickets from school principals, device troubleshooting, and SLA tracking.
+              Live tickets from school staff (with automatic email alerts to anvayrobo@gmail.com).
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button size="sm" className="text-xs h-8.5 bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs">
-            + New Ticket (Internal)
-          </Button>
-        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void loadTickets()}
+          className="text-xs h-8.5"
+        >
+          <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+          Sync Tickets
+        </Button>
       </div>
+
+      {errorMsg && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
 
       {/* Filter and Search Bar */}
       <Card className="border border-slate-200/80 bg-white shadow-xs p-3.5 rounded-2xl">
@@ -126,107 +280,238 @@ export const SupportTicketsView: React.FC = () => {
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search by ticket #, school name, module, or issue description..."
+              placeholder="Search by ticket #, school name, code, reporter, or subject..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-10 pr-4 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="text-xs border border-slate-200 rounded-xl px-3 py-2 font-medium bg-white"
-            >
-              <option value="All">All Statuses ({tickets.length})</option>
-              <option value="Open">Open</option>
-              <option value="In_Progress">In Progress</option>
-              <option value="Resolved">Resolved</option>
-            </select>
-          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="text-xs border border-slate-200 rounded-xl px-3 py-2 font-medium bg-white w-full sm:w-auto"
+          >
+            <option value="All">All Statuses ({tickets.length})</option>
+            <option value="OPEN">Open</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="RESOLVED">Resolved</option>
+            <option value="CLOSED">Closed</option>
+          </select>
         </div>
       </Card>
 
-      {/* Tickets Table */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 uppercase tracking-wider font-bold text-[10px]">
-              <tr>
-                <th className="py-3 px-4">Ticket Ref &amp; Priority</th>
-                <th className="py-3 px-4">School Tenant</th>
-                <th className="py-3 px-4">Issue Description</th>
-                <th className="py-3 px-4">Target Module</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">Created Time</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredTickets.map((t) => (
-                <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="py-3.5 px-4">
-                    <div className="font-mono font-bold text-blue-700 text-xs">
-                      {t.ticketNumber}
+      {/* Split Pane Ticket Queue & Live Chat */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-xs flex flex-col max-h-[600px]">
+          <div className="px-4 py-3 bg-slate-50/80 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+            School Ticket Queue ({tickets.length})
+          </div>
+
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+            {loading ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                Loading real tickets from database...
+              </div>
+            ) : tickets.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                No support tickets match your filter.
+              </div>
+            ) : (
+              tickets.map((t) => {
+                const isSelected = selectedTicket?.id === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => void handleSelectTicket(t)}
+                    className={`w-full text-left p-4 transition-colors cursor-pointer ${
+                      isSelected
+                        ? "bg-blue-50/70 border-l-4 border-blue-600"
+                        : "hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-blue-700">
+                          {t.ticketNumber}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold ${
+                            t.priority === "URGENT"
+                              ? "bg-rose-100 text-rose-700"
+                              : t.priority === "HIGH"
+                              ? "bg-amber-100 text-amber-700"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {t.priority}
+                        </span>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${
+                          t.status === "RESOLVED" || t.status === "CLOSED"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : t.status === "IN_PROGRESS"
+                            ? "bg-blue-50 text-blue-700 border-blue-200"
+                            : "bg-rose-50 text-rose-700 border-rose-200"
+                        }`}
+                      >
+                        {t.status.replace("_", " ")}
+                      </span>
                     </div>
-                    <span
-                      className={`inline-block px-1.5 py-0.2 rounded text-[9.5px] font-bold mt-1 ${
-                        t.priority === "Urgent"
-                          ? "bg-rose-50 text-rose-700 border border-rose-200"
-                          : t.priority === "High"
-                          ? "bg-amber-50 text-amber-700 border border-amber-200"
-                          : "bg-slate-100 text-slate-600"
-                      }`}
+
+                    <div className="text-xs font-bold text-slate-900 line-clamp-1">
+                      {t.subject}
+                    </div>
+                    <div className="flex items-center justify-between mt-1.5 text-[11px] text-slate-500">
+                      <span className="flex items-center gap-1 truncate font-medium">
+                        <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
+                        {t.tenant?.name} ({t.tenant?.schoolCode})
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                        {t._count?.messages ?? t.messages?.length ?? 0} msgs
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl shadow-xs flex flex-col h-[600px]">
+          {!selectedTicket ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
+              <Headphones className="w-10 h-10 text-slate-300 mb-2" />
+              <p className="text-sm font-bold text-slate-600">
+                Select a ticket from the queue
+              </p>
+              <p className="text-xs mt-1">
+                Read the full conversation, chat back with the school, or resolve the issue.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="font-mono font-bold text-blue-700">
+                      {selectedTicket.ticketNumber}
+                    </span>
+                    <span className="font-bold text-slate-800">
+                      {selectedTicket.tenant?.name}
+                    </span>
+                    <span className="font-mono text-[10.5px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">
+                      {selectedTicket.tenant?.schoolCode}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900 mt-0.5">
+                    {selectedTicket.subject}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Reporter: {selectedTicket.createdByName} (
+                    {selectedTicket.createdByEmail}) &bull; {selectedTicket.createdByRole}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {selectedTicket.status !== "IN_PROGRESS" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={updatingStatus}
+                      onClick={() => void handleChangeStatus("IN_PROGRESS")}
+                      className="h-7 text-[11px]"
                     >
-                      {t.priority}
-                    </span>
-                  </td>
-
-                  <td className="py-3.5 px-4">
-                    <div className="font-bold text-slate-900">{t.schoolName}</div>
-                    <span className="font-mono text-[10px] text-slate-400">{t.schoolCode}</span>
-                  </td>
-
-                  <td className="py-3.5 px-4 max-w-sm">
-                    <div className="font-semibold text-slate-800 line-clamp-1">{t.subject}</div>
-                    <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">{t.lastReply}</p>
-                  </td>
-
-                  <td className="py-3.5 px-4">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                      {t.module}
-                    </span>
-                  </td>
-
-                  <td className="py-3.5 px-4">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        t.status === "Resolved"
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          : t.status === "In_Progress"
-                          ? "bg-blue-50 text-blue-700 border-blue-200"
-                          : "bg-rose-50 text-rose-700 border-rose-200"
-                      }`}
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                      {t.status.replace("_", " ")}
-                    </span>
-                  </td>
-
-                  <td className="py-3.5 px-4 text-slate-500 text-[11px] font-medium">
-                    {t.createdAt}
-                  </td>
-
-                  <td className="py-3.5 px-4 text-right">
-                    <Button variant="ghost" size="sm" className="h-7 text-xs font-semibold text-blue-600 hover:text-blue-800">
-                      Resolve
+                      <Clock className="w-3 h-3 mr-1" />
+                      In Progress
                     </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  )}
+                  {selectedTicket.status !== "RESOLVED" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={updatingStatus}
+                      onClick={() => void handleChangeStatus("RESOLVED")}
+                      className="h-7 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                    >
+                      <CheckCircle2 className="w-3 h-3 mr-1" />
+                      Mark Resolved
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#F8FAFC]">
+                {(selectedTicket.messages || []).map((m) => {
+                  const isAdmin = m.senderType === "MASTER_ADMIN";
+                  return (
+                    <div
+                      key={m.id}
+                      className={`flex ${isAdmin ? "justify-end" : "justify-start"}`}
+                    >
+                      <div
+                        className={`max-w-[78%] rounded-2xl px-4 py-2.5 text-xs shadow-2xs ${
+                          isAdmin
+                            ? "bg-[#081B4B] text-white rounded-br-sm"
+                            : "bg-white border border-slate-200 text-slate-800 rounded-bl-sm"
+                        }`}
+                      >
+                        <div
+                          className={`text-[10px] font-bold mb-1 ${
+                            isAdmin ? "text-teal-300" : "text-blue-700"
+                          }`}
+                        >
+                          {m.senderName} ({isAdmin ? "Super Admin" : "School Reporter"})
+                        </div>
+                        <p className="whitespace-pre-wrap leading-relaxed">
+                          {m.message}
+                        </p>
+                        <div
+                          className={`text-[9.5px] mt-1 text-right ${
+                            isAdmin ? "text-slate-300" : "text-slate-400"
+                          }`}
+                        >
+                          {new Date(m.createdAt).toLocaleString()}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div ref={messagesEndRef} />
+              </div>
+
+              <form
+                onSubmit={handleSendReply}
+                className="p-3.5 border-t border-slate-100 bg-white flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder="Reply to school (also emails reporter via Resend)..."
+                  className="flex-1 px-3.5 py-2.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={sending || !replyText.trim()}
+                  className="h-9 px-4 text-xs bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                >
+                  {sending ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5 mr-1.5" />
+                      Send Reply
+                    </>
+                  )}
+                </Button>
+              </form>
+            </>
+          )}
         </div>
       </div>
     </div>

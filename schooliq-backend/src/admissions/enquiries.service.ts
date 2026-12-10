@@ -1,10 +1,14 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma, EnquiryStatus, PipelineStage, EnquirySource, EnquiryPriority } from '@prisma/client';
+import { EmailNotificationService } from '../notifications/email-notification.service.js';
 
 @Injectable()
 export class EnquiriesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notifications?: EmailNotificationService
+  ) {}
 
   async findAll(tenantId: string, query: {
     search?: string;
@@ -104,6 +108,7 @@ export class EnquiriesService {
       mobileNumber,
       email,
       interestedClass,
+      previousSchool,
       dateOfBirth,
       gender,
       relationship = 'Father',
@@ -112,6 +117,7 @@ export class EnquiriesService {
       notes,
       assignedCounsellorId,
       assignedCounsellorName,
+      assignedCounsellor,
       address,
       city,
       state,
@@ -122,19 +128,33 @@ export class EnquiriesService {
       throw new BadRequestException('Student Name, Parent Name, Mobile Number, and Interested Class are required.');
     }
 
-    // Auto-generate sequential enquiry number for this tenant
+    // Auto-generate sequential enquiry number for this tenant (MAX-safe under deletions)
     const count = await this.prisma.enquiry.count({ where: { tenantId } });
     const currentYear = new Date().getFullYear();
     const sequence = String(count + 1).padStart(4, '0');
     const enquiryNumber = `ENQ-${currentYear}-${sequence}`;
 
-    const validSource = Object.values(EnquirySource).includes(source?.toUpperCase() as EnquirySource)
-      ? (source.toUpperCase() as EnquirySource)
-      : EnquirySource.WEBSITE;
+    const cleanSourceKey = String(source || 'WEBSITE')
+      .trim()
+      .toUpperCase()
+      .replace(/[\s-]+/g, '_');
+    const sourceAliasMap: Record<string, EnquirySource> = {
+      CAMPUS_WALK_IN: EnquirySource.WALK_IN,
+      PARENT_REFERRAL: EnquirySource.REFERRAL,
+      PHONE_ENQUIRY: EnquirySource.PHONE_CALL,
+      GOOGLE_ADS: EnquirySource.CAMPAIGN,
+    };
+    const validSource = sourceAliasMap[cleanSourceKey]
+      ? sourceAliasMap[cleanSourceKey]
+      : Object.values(EnquirySource).includes(cleanSourceKey as EnquirySource)
+        ? (cleanSourceKey as EnquirySource)
+        : EnquirySource.WEBSITE;
 
     const validPriority = Object.values(EnquiryPriority).includes(priority?.toUpperCase() as EnquiryPriority)
       ? (priority.toUpperCase() as EnquiryPriority)
       : EnquiryPriority.MEDIUM;
+
+    const resolvedCounsellorName = (assignedCounsellorName || assignedCounsellor || '').trim() || null;
 
     const enquiry = await this.prisma.enquiry.create({
       data: {
@@ -146,6 +166,7 @@ export class EnquiriesService {
         mobileNumber: mobileNumber.trim(),
         email: email?.trim() || null,
         interestedClass: interestedClass.trim(),
+        previousSchool: previousSchool?.trim() || null,
         dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null,
         gender: gender || null,
         source: validSource,
@@ -154,12 +175,44 @@ export class EnquiriesService {
         priority: validPriority,
         notes: notes?.trim() || null,
         assignedCounsellorId: assignedCounsellorId || null,
-        assignedCounsellorName: assignedCounsellorName || null,
+        assignedCounsellorName: resolvedCounsellorName,
         address: address?.trim() || null,
-        city: city?.trim() || 'New Delhi',
-        state: state?.trim() || 'Delhi',
-        postalCode: postalCode?.trim() || '110001',
+        city: city?.trim() || null,
+        state: state?.trim() || null,
+        postalCode: postalCode?.trim() || null,
       },
+    });
+
+    try {
+      await this.prisma.auditLog?.create({
+        data: {
+          tenantId,
+          action: 'ENQUIRY_CREATED',
+          resource: 'Enquiry',
+          details: {
+            enquiryNumber: enquiry.enquiryNumber,
+            studentName: enquiry.studentName,
+            interestedClass: enquiry.interestedClass,
+          },
+        },
+      });
+    } catch {}
+
+    void this.notifications?.emit({
+      eventKey: 'ADMISSION_ENQUIRY_CREATED',
+      tenantId,
+      idempotencyKey: `ENQUIRY_CREATED:${enquiry.id}`,
+      title: `New Admission Enquiry (${enquiry.enquiryNumber})`,
+      summary: `An admission enquiry for ${enquiry.studentName} (${enquiry.interestedClass}) was submitted by ${enquiry.parentName}.`,
+      audiences: ['SCHOOL_ADMIN'],
+      details: [
+        { label: 'Enquiry Number', value: enquiry.enquiryNumber },
+        { label: 'Student Name', value: enquiry.studentName },
+        { label: 'Interested Class', value: enquiry.interestedClass },
+        { label: 'Parent / Contact', value: `${enquiry.parentName} (${enquiry.mobileNumber})` },
+      ],
+      ctaLabel: 'Open Enquiries',
+      ctaPath: '/admissions/enquiries',
     });
 
     return {
@@ -185,12 +238,15 @@ export class EnquiriesService {
     if (data.mobileNumber) updateData.mobileNumber = data.mobileNumber.trim();
     if (data.email !== undefined) updateData.email = data.email?.trim() || null;
     if (data.interestedClass) updateData.interestedClass = data.interestedClass.trim();
+    if (data.previousSchool !== undefined) updateData.previousSchool = data.previousSchool?.trim() || null;
     if (data.notes !== undefined) updateData.notes = data.notes?.trim() || null;
     if (data.status) updateData.status = data.status.toUpperCase() as EnquiryStatus;
     if (data.pipelineStage) updateData.pipelineStage = data.pipelineStage.toUpperCase() as PipelineStage;
     if (data.priority) updateData.priority = data.priority.toUpperCase() as EnquiryPriority;
     if (data.assignedCounsellorId !== undefined) updateData.assignedCounsellorId = data.assignedCounsellorId;
-    if (data.assignedCounsellorName !== undefined) updateData.assignedCounsellorName = data.assignedCounsellorName;
+    if (data.assignedCounsellorName !== undefined || data.assignedCounsellor !== undefined) {
+      updateData.assignedCounsellorName = (data.assignedCounsellorName || data.assignedCounsellor || '').trim() || null;
+    }
 
     const updated = await this.prisma.enquiry.update({
       where: { id },

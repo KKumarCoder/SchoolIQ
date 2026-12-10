@@ -6,9 +6,10 @@ const ALLOWED_MIME_TYPES = [
   "image/webp",
   "image/svg+xml",
   "image/gif",
+  "application/pdf",
 ];
 
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export interface UploadResult {
   success: boolean;
@@ -53,19 +54,20 @@ export async function uploadImageToR2(
   options?: {
     folder?: string;
     schoolCode?: string;
+    privateTenantMedia?: boolean;
   }
 ): Promise<UploadResult> {
   // 1. Security Check: Validate MIME Type
   if (!ALLOWED_MIME_TYPES.includes(file.type)) {
     throw new Error(
-      `Invalid file type "${file.type}". Allowed formats: PNG, JPEG, WEBP, SVG, GIF.`
+      `Invalid file type "${file.type}". Allowed formats: PNG, JPEG, WEBP, SVG, GIF, PDF.`
     );
   }
 
-  // 2. Security Check: Validate File Size (Max 5MB)
+  // 2. Security Check: Validate File Size (Max 10MB)
   if (file.size > MAX_FILE_SIZE_BYTES) {
     throw new Error(
-      `File size exceeds 5 MB limit (Uploaded: ${(file.size / (1024 * 1024)).toFixed(2)} MB).`
+      `File size exceeds 10 MB limit (Uploaded: ${(file.size / (1024 * 1024)).toFixed(2)} MB).`
     );
   }
 
@@ -97,16 +99,21 @@ export async function uploadImageToR2(
         })
       );
 
-      // Base64 dataUrl for instant zero-latency client preview
-      const base64 = buffer.toString("base64");
-      const previewDataUrl = `data:${file.type};base64,${base64}`;
+      // Base64 dataUrl for instant zero-latency client image preview only
+      const isImage = file.type.startsWith("image/");
+      const base64 = isImage ? buffer.toString("base64") : "";
+      const previewDataUrl = isImage ? `data:${file.type};base64,${base64}` : undefined;
 
-      // Proxied API URL that directly streams from Cloudflare R2 on localhost and production
+      // Proxied API URL that directly streams from Cloudflare R2 behind tenant session verification
       const proxiedUrl = `/api/media?key=${encodeURIComponent(fileKey)}`;
 
       const publicDomain = process.env.R2_PUBLIC_DOMAIN;
       let finalPublicUrl = proxiedUrl;
-      if (publicDomain && (publicDomain.includes(".r2.dev") || !publicDomain.includes("schooliqcrm.anvayrobo.com"))) {
+      if (
+        !options?.privateTenantMedia &&
+        publicDomain &&
+        (publicDomain.includes(".r2.dev") || !publicDomain.includes("schooliqcrm.anvayrobo.com"))
+      ) {
         finalPublicUrl = `${publicDomain.replace(/\/$/, "")}/${fileKey}`;
       }
 

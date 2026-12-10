@@ -6,7 +6,7 @@ import { Search, Sparkles, ChevronRight, X } from "lucide-react";
 import { resolveLucideIcon } from "@/lib/iconMap";
 import { NAVIGATION_GROUPS } from "@/data/navigation";
 import { getActiveAuthSession } from "@/services/masterAdminStore";
-import { isGroupAllowedForRole } from "@/lib/rbac";
+import { isGroupAllowedForTenant } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
 export interface GlobalSearchProps {
@@ -24,8 +24,11 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ isOpen, onClose }) =
   const allNavItems = useMemo(() => {
     const session = getActiveAuthSession();
     const role = session?.user?.role;
+    const enabledModules = session?.tenant?.enabledModules || [];
     return NAVIGATION_GROUPS.filter(
-      (group) => group.id !== "master-admin" && isGroupAllowedForRole(role, group.id)
+      (group) =>
+        group.id !== "master-admin" &&
+        isGroupAllowedForTenant(role, enabledModules, group.id)
     ).flatMap((group) =>
       group.items.map((item) => ({
         ...item,

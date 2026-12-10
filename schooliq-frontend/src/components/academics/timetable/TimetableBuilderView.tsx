@@ -158,6 +158,7 @@ export const TimetableBuilderView: React.FC = () => {
     }
 
     const subject = MOCK_SUBJECTS.find((s) => s.id === slotSubjectId) || MOCK_SUBJECTS[0];
+    if (!subject || !activeClass) return;
     const teacher = teachingStaff.find((t) => t.id === slotTeacherId);
 
     const newOrUpdatedEntry: TimetableEntry = {
@@ -359,7 +360,7 @@ export const TimetableBuilderView: React.FC = () => {
                     onChange={(e) => setSelectedSectionName(e.target.value)}
                     className="h-9 px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                   >
-                    {activeClass.sections.map((sec) => (
+                    {(activeClass?.sections || []).map((sec) => (
                       <option key={sec.id} value={sec.name}>
                         Section {sec.name} ({sec.roomNumber})
                       </option>

@@ -21,7 +21,7 @@ export const FeeReceiptsView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedModeFilter, setSelectedModeFilter] = useState("All");
   const [selectedReceiptForPreview, setSelectedReceiptForPreview] =
-    useState<FeeReceipt | null>(MOCK_RECEIPTS[0]);
+    useState<FeeReceipt | null>(MOCK_RECEIPTS[0] || null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const formatINR = (val: number) => {

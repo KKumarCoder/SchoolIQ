@@ -39,7 +39,6 @@ import {
   MODULE_ROUTE_MAP,
   MODULE_VERSION_MAP,
 } from "@/services/moduleTestingService";
-import { startDemoMode } from "@/services/demoModeService";
 import { CENTRAL_MODULES_CATALOG } from "@/data/subModulesCatalog";
 
 interface ModuleTestingCardProps {
@@ -77,9 +76,8 @@ export const ModuleTestingCard: React.FC<ModuleTestingCardProps> = ({
   const route = MODULE_ROUTE_MAP[module.key] || "/academics";
   const catalogEntry = CENTRAL_MODULES_CATALOG.find((c) => c.key === module.key);
 
-  const handleLaunchDemo = () => {
-    startDemoMode(module.key);
-    router.push(`${route}?demo=true&module=${module.key}`);
+  const handleOpenRoute = () => {
+    router.push(route);
   };
 
   // Status badge styling helper
@@ -256,10 +254,10 @@ export const ModuleTestingCard: React.FC<ModuleTestingCardProps> = ({
 
             <Button
               size="sm"
-              onClick={handleLaunchDemo}
+              onClick={handleOpenRoute}
               className="text-xs h-7.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold border border-blue-200 shadow-2xs"
             >
-              <span>Launch Demo</span>
+              <span>Open Module</span>
               <ArrowUpRight className="w-3 h-3 ml-1" />
             </Button>
 

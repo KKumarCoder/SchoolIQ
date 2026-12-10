@@ -48,7 +48,8 @@ export class ApplicationsController {
   @HttpCode(HttpStatus.CREATED)
   async create(@CurrentUser() user: JwtPayload, @Body() body: any) {
     const tenantId = resolveSchoolTenantId(user, body?.tenantId);
-    return this.applicationsService.create(tenantId, body);
+    const actorName = user.name || user.email;
+    return this.applicationsService.create(tenantId, body, actorName);
   }
 
   @Patch(':id/status')
@@ -71,5 +72,40 @@ export class ApplicationsController {
       reviewNotes,
       reviewedBy
     );
+  }
+
+  @Patch(':id/documents')
+  async verifyDocument(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      docId: string;
+      status: 'verified' | 'rejected';
+      rejectionReason?: string;
+      tenantId?: string;
+    }
+  ) {
+    const tenantId = resolveSchoolTenantId(user, body?.tenantId);
+    const reviewerName = user.name || user.email;
+    return this.applicationsService.verifyDocument(tenantId, id, body, reviewerName);
+  }
+
+  @Post(':id/enroll')
+  @HttpCode(HttpStatus.CREATED)
+  async enrollStudent(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      sectionName?: string;
+      rollNo?: string;
+      academicSessionId?: string;
+      tenantId?: string;
+    }
+  ) {
+    const tenantId = resolveSchoolTenantId(user, body?.tenantId);
+    const actorName = user.name || user.email;
+    return this.applicationsService.enrollStudent(tenantId, id, body, actorName);
   }
 }

@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { Building2, Check, ChevronDown, School, ShieldCheck } from "lucide-react";
+import { SchoolLogoAvatar } from "@/components/common/SchoolLogoAvatar";
 import { cn } from "@/lib/utils";
 import {
   getMasterSchools,
@@ -54,10 +55,10 @@ export const SchoolSwitcher: React.FC<SchoolSwitcherProps> = ({
     activeSession?.tenant ||
     schools.find((s) => s.id === selectedSchoolId) ||
     schools[0] || {
-      id: "default",
-      name: "Shri Ram Public School",
-      schoolCode: "SRPS",
-      city: "Dadri",
+      id: "unassigned",
+      name: isMasterAdmin ? "Select School" : "School Workspace",
+      schoolCode: isMasterAdmin ? "ANVAYROBO" : "PORTAL",
+      city: "",
       enabledModules: [],
     };
 
@@ -135,9 +136,12 @@ export const SchoolSwitcher: React.FC<SchoolSwitcherProps> = ({
         aria-label="Select School Campus"
         className="flex items-center gap-2 rounded-xl bg-slate-100/90 px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-200/80 transition-colors cursor-pointer select-none border border-slate-200/60 shadow-2xs"
       >
-        <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#081B4B] text-teal-300 shrink-0">
-          <School className="h-3.5 w-3.5" />
-        </div>
+        <SchoolLogoAvatar
+          logoUrl={selectedSchool.branding?.logoUrl}
+          name={selectedSchool.name}
+          sizeClass="h-6 w-6 rounded-lg bg-[#081B4B] text-teal-300 border-transparent"
+          fallbackIcon={<School className="h-3.5 w-3.5" />}
+        />
         <div className="text-left hidden md:block max-w-[145px]">
           <span className="block truncate font-bold text-slate-900 leading-tight">
             {selectedSchool.name}
@@ -185,11 +189,18 @@ export const SchoolSwitcher: React.FC<SchoolSwitcherProps> = ({
                   )}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <Building2
-                      className={cn(
-                        "h-4 w-4 shrink-0",
-                        isSelected ? "text-[#00BFA6]" : "text-slate-400"
-                      )}
+                    <SchoolLogoAvatar
+                      logoUrl={school.branding?.logoUrl}
+                      name={school.name}
+                      sizeClass="h-7 w-7 rounded-lg"
+                      fallbackIcon={
+                        <Building2
+                          className={cn(
+                            "h-4 w-4 shrink-0",
+                            isSelected ? "text-[#00BFA6]" : "text-slate-400"
+                          )}
+                        />
+                      }
                     />
                     <div className="truncate">
                       <p className="font-semibold truncate text-xs">{school.name}</p>

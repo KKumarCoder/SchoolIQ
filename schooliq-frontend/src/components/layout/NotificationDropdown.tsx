@@ -1,69 +1,99 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import {
-  Bell,
-  Sparkles,
-  Bus,
-  CreditCard,
-  Calendar,
-} from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Bell, ShieldCheck, Activity } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getActiveAuthSession } from "@/services/masterAdminStore";
 
 interface NotificationItem {
   id: string;
   title: string;
   desc: string;
   time: string;
-  type: "fee" | "transport" | "enquiry" | "academic";
   unread: boolean;
 }
 
-const initialNotifications: NotificationItem[] = [
-  {
-    id: "n-1",
-    title: "Fee Payment Recorded",
-    desc: "₹38,500 credited for Vihaan Patel (ADM1234)",
-    time: "10m ago",
-    type: "fee",
-    unread: true,
-  },
-  {
-    id: "n-2",
-    title: "Bus 04 Delayed",
-    desc: "Traffic delay on Heritage Line - ETA +15 mins",
-    time: "18m ago",
-    type: "transport",
-    unread: true,
-  },
-  {
-    id: "n-3",
-    title: "New Enquiry Added",
-    desc: "Sunita Verma submitted admission enquiry for Class 5",
-    time: "25m ago",
-    type: "enquiry",
-    unread: true,
-  },
-  {
-    id: "n-4",
-    title: "PTM Schedule Confirmed",
-    desc: "Class 7 Parent-Teacher meeting confirmed for 01 Feb",
-    time: "2h ago",
-    type: "academic",
-    unread: false,
-  },
-];
-
 export const NotificationDropdown: React.FC = () => {
+  const pathname = usePathname();
+  const isMasterAdminRoute = pathname.startsWith("/master-admin");
+
   const [isOpen, setIsOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(initialNotifications);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [loading, setLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const unreadCount = notifications.filter((n) => n.unread).length;
 
   useEffect(() => {
+    const session = getActiveAuthSession();
+    if (!session.isAuthenticated) return;
+
+    let active = true;
+    const endpoint = isMasterAdminRoute
+      ? "/api/master/audit-logs?limit=6"
+      : "/api/school/dashboard/overview";
+
+    fetch(endpoint, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.success) return;
+        if (isMasterAdminRoute && Array.isArray(data.items)) {
+          setNotifications(
+            data.items.map(
+              (item: {
+                id: string;
+                action: string;
+                schoolName?: string;
+                actorName?: string;
+                createdAt: string;
+              }) => ({
+                id: item.id,
+                title: item.action.replace(/_/g, " "),
+                desc: `${item.schoolName || "Platform"} · ${item.actorName || "Admin"}`,
+                time: new Date(item.createdAt).toLocaleDateString("en-IN", {
+                  day: "2-digit",
+                  month: "short",
+                }),
+                unread: false,
+              })
+            )
+          );
+        } else if (Array.isArray(data.recentActivities)) {
+          setNotifications(
+            data.recentActivities.map(
+              (act: {
+                id: string;
+                title: string;
+                description: string;
+                timeAgo: string;
+              }) => ({
+                id: act.id,
+                title: act.title,
+                desc: act.description,
+                time: act.timeAgo,
+                unread: false,
+              })
+            )
+          );
+        }
+        setLoading(false);
+      })
+      .catch(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isMasterAdminRoute]);
+
+  useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(e.target as Node)
+      ) {
         setIsOpen(false);
       }
     };
@@ -75,19 +105,6 @@ export const NotificationDropdown: React.FC = () => {
 
   const markAllRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
-  };
-
-  const getIcon = (type: NotificationItem["type"]) => {
-    switch (type) {
-      case "fee":
-        return <CreditCard className="h-4 w-4 text-emerald-500" />;
-      case "transport":
-        return <Bus className="h-4 w-4 text-amber-500" />;
-      case "enquiry":
-        return <Sparkles className="h-4 w-4 text-blue-500" />;
-      case "academic":
-        return <Calendar className="h-4 w-4 text-purple-500" />;
-    }
   };
 
   return (
@@ -111,7 +128,9 @@ export const NotificationDropdown: React.FC = () => {
         <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white p-3 shadow-2xl border border-slate-100 z-50 animate-in fade-in zoom-in-95 duration-150">
           <div className="flex items-center justify-between px-2 py-1.5 border-b border-slate-100 pb-2.5">
             <div className="flex items-center gap-2">
-              <h4 className="text-xs font-bold text-slate-900">Notifications</h4>
+              <h4 className="text-xs font-bold text-slate-900">
+                Activity &amp; Alerts
+              </h4>
               {unreadCount > 0 && (
                 <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-[#00BFA6]">
                   {unreadCount} new
@@ -129,9 +148,13 @@ export const NotificationDropdown: React.FC = () => {
           </div>
 
           <div className="divide-y divide-slate-100 my-1 max-h-80 overflow-y-auto">
-            {notifications.length === 0 ? (
+            {loading ? (
+              <div className="py-6 text-center text-xs text-slate-400">
+                Loading database events...
+              </div>
+            ) : notifications.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-400">
-                No notifications right now
+                No recent backend alerts or activity logs.
               </div>
             ) : (
               notifications.map((item) => (
@@ -142,8 +165,12 @@ export const NotificationDropdown: React.FC = () => {
                     item.unread && "bg-slate-50/40"
                   )}
                 >
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100/80">
-                    {getIcon(item.type)}
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    {isMasterAdminRoute ? (
+                      <ShieldCheck className="h-4 w-4" />
+                    ) : (
+                      <Activity className="h-4 w-4" />
+                    )}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between">
@@ -154,22 +181,13 @@ export const NotificationDropdown: React.FC = () => {
                         {item.time}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-500 leading-tight mt-0.5">
+                    <p className="text-[11px] text-slate-500 leading-tight mt-0.5 truncate">
                       {item.desc}
                     </p>
                   </div>
-                  {item.unread && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#00BFA6] shrink-0 mt-1.5" />
-                  )}
                 </div>
               ))
             )}
-          </div>
-
-          <div className="pt-2 border-t border-slate-100 text-center">
-            <span className="text-[11px] font-semibold text-slate-400 hover:text-slate-600 cursor-pointer">
-              View all notification history
-            </span>
           </div>
         </div>
       )}

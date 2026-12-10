@@ -39,34 +39,26 @@ const navItems: AcademicsNavItem[] = [
     label: "Classes & Sections",
     href: "/academics/classes",
     icon: Building2,
-    badge: "14 Gr.",
   },
   {
     label: "Subjects & Curriculum",
     href: "/academics/curriculum",
     icon: BookOpen,
-    badge: 28,
   },
   {
     label: "Timetable Builder",
     href: "/academics/timetable",
     icon: CalendarDays,
-    badge: "Builder",
-    badgeVariant: "teal",
   },
   {
     label: "Lesson Planning",
     href: "/academics/lesson-planning",
     icon: Sparkles,
-    badge: "AI Ready",
-    badgeVariant: "teal",
   },
   {
     label: "Homework & Assignments",
     href: "/academics/homework",
     icon: BookMarked,
-    badge: 3,
-    badgeVariant: "warning",
   },
   {
     label: "Academic Config",
@@ -77,13 +69,11 @@ const navItems: AcademicsNavItem[] = [
     label: "Students (SIS)",
     href: "/academics/students",
     icon: Users,
-    badge: 1420,
   },
   {
     label: "Faculty (Staff)",
     href: "/academics/teachers",
     icon: GraduationCap,
-    badge: 98,
   },
 ];
 

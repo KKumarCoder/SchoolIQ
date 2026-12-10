@@ -37,6 +37,27 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
   const [isMasterAdmin, setIsMasterAdmin] = useState(false);
   const [canManageUsers, setCanManageUsers] = useState(false);
   const [tenantCode, setTenantCode] = useState<string>("");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState<string>(name);
+
+  useEffect(() => {
+    setDisplayName(name);
+  }, [name]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/examinations/school-profile")
+      .then((r) => r.json())
+      .then((j) => {
+        if (!active || !j?.success || !j?.adminProfile) return;
+        if (j.adminProfile.name) setDisplayName(j.adminProfile.name);
+        if (j.adminProfile.image) setAvatarUrl(j.adminProfile.image);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const sync = () => {
@@ -93,12 +114,16 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
         aria-label="User Profile"
         className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer select-none"
       >
-        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#081B4B] text-white font-bold text-xs shadow-xs">
-          {initials || "PS"}
+        <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#081B4B] text-white font-bold text-xs shadow-xs">
+          {avatarUrl ? (
+            <img src={avatarUrl} alt={name} className="h-full w-full object-cover" />
+          ) : (
+            initials || "PS"
+          )}
         </div>
         <div className="hidden sm:flex flex-col text-left">
           <span className="text-xs font-bold text-slate-900 leading-tight">
-            {name}
+            {displayName}
           </span>
           <span className="text-[10px] text-slate-400 font-medium leading-tight">
             {role}

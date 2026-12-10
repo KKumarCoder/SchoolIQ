@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
-  Search,
   Camera,
   Trash2,
   KeyRound,
@@ -26,7 +25,6 @@ import {
   ChevronUp,
   Mail,
   RefreshCw,
-  UploadCloud,
   Loader2,
   ArrowRight,
   ArrowLeft,
@@ -45,7 +43,10 @@ import {
   SchoolType,
   SchoolTenant,
 } from "@/types/masterAdmin";
-import { registerNewSchoolTenant } from "@/services/masterAdminStore";
+import {
+  getMasterSchools,
+  syncSchoolsFromDb,
+} from "@/services/masterAdminStore";
 import { getAppBaseUrl } from "@/lib/utils";
 import { CENTRAL_MODULES_CATALOG } from "@/data/subModulesCatalog";
 
@@ -87,7 +88,7 @@ const ONBOARDING_STEPS: StepConfig[] = [
     step: 4,
     title: "Module Entitlements & Hardware IoT",
     shortTitle: "Modules & Hardware",
-    subtitle: "11 ERP modules licensing & gate biometric terminals",
+    subtitle: "Configurable ERP modules licensing & gate biometric terminals",
     icon: Layers,
   },
   {
@@ -98,6 +99,15 @@ const ONBOARDING_STEPS: StepConfig[] = [
     icon: KeyRound,
   },
 ];
+
+function generateStrongPassword(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$";
+  let pwd = "SIQ-";
+  for (let i = 0; i < 8; i++) {
+    pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return pwd;
+}
 
 export const SchoolRegistrationFormView: React.FC = () => {
   const router = useRouter();
@@ -111,10 +121,14 @@ export const SchoolRegistrationFormView: React.FC = () => {
   const [sessionStartMonth, setSessionStartMonth] = useState<"April" | "June">("April");
   const [regDate, setRegDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [regType, setRegType] = useState("Enterprise Annual Contract");
-  const [leadSearch, setLeadSearch] = useState("");
+  const [templateSchools, setTemplateSchools] = useState<SchoolTenant[]>(() =>
+    typeof window !== "undefined" ? getMasterSchools() : []
+  );
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
 
   // Cloudflare R2 Logo Upload Integration
   const [logoUrl, setLogoUrl] = useState<string>("");
+  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string>("");
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [logoUploadMsg, setLogoUploadMsg] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -139,11 +153,16 @@ export const SchoolRegistrationFormView: React.FC = () => {
 
       const data = await res.json();
       if (res.ok && data.success) {
-        setLogoUrl(data.previewUrl || data.url);
+        const persistedUrl =
+          typeof data.url === "string" && !data.url.startsWith("data:")
+            ? data.url
+            : "";
+        setLogoUrl(persistedUrl);
+        setLogoPreviewUrl(data.previewUrl || data.url || "");
         setLogoUploadMsg(
           data.storageProvider === "cloudflare_r2"
             ? "Live on Cloudflare R2"
-            : "Logo loaded"
+            : "Preview loaded (R2 keys required for cloud URL)"
         );
       } else {
         alert(`Upload error: ${data.error || "Failed to upload image."}`);
@@ -175,27 +194,27 @@ export const SchoolRegistrationFormView: React.FC = () => {
   const [campusAddress, setCampusAddress] = useState("");
   const [landmark, setLandmark] = useState("");
   const [villageOrSector, setVillageOrSector] = useState("");
-  const [city, setCity] = useState("New Delhi");
-  const [district, setDistrict] = useState("South Delhi");
-  const [state, setState] = useState("Delhi");
-  const [postalCode, setPostalCode] = useState("110001");
-  const [latitude, setLatitude] = useState("28.6139");
-  const [longitude, setLongitude] = useState("77.2090");
-  const [totalClassrooms, setTotalClassrooms] = useState(45);
-  const [studentCapacity, setStudentCapacity] = useState(2500);
-  const [staffCapacity, setStaffCapacity] = useState(150);
-  const [totalBusFleet, setTotalBusFleet] = useState(16);
+  const [city, setCity] = useState("");
+  const [district, setDistrict] = useState("");
+  const [state, setState] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [latitude, setLatitude] = useState("");
+  const [longitude, setLongitude] = useState("");
+  const [totalClassrooms, setTotalClassrooms] = useState(30);
+  const [studentCapacity, setStudentCapacity] = useState(1000);
+  const [staffCapacity, setStaffCapacity] = useState(100);
+  const [totalBusFleet, setTotalBusFleet] = useState(0);
 
   // Step 3: Key Stakeholders & Contacts
   const [principalName, setPrincipalName] = useState("");
   const [principalEmail, setPrincipalEmail] = useState("");
-  const [principalPhone, setPrincipalPhone] = useState("+91 98110 12345");
+  const [principalPhone, setPrincipalPhone] = useState("");
   const [chairmanName, setChairmanName] = useState("");
   const [chairmanContact, setChairmanContact] = useState("");
   const [chiefAccountantName, setChiefAccountantName] = useState("");
   const [chiefAccountantContact, setChiefAccountantContact] = useState("");
   const [contactEmail, setContactEmail] = useState("");
-  const [contactPhone, setContactPhone] = useState("+91 11 26001122");
+  const [contactPhone, setContactPhone] = useState("");
   const [schoolWebsite, setSchoolWebsite] = useState("");
 
   // Step 4: Platform Modules Entitlements & Hardware IoT
@@ -215,13 +234,13 @@ export const SchoolRegistrationFormView: React.FC = () => {
   // Hardware & Biometric IoT
   const [posiflowScanner, setPosiflowScanner] = useState(true);
   const [realtimeBiometrics, setRealtimeBiometrics] = useState(true);
-  const [realtimeTerminalSerial, setRealtimeTerminalSerial] = useState("RSS20240475119");
+  const [realtimeTerminalSerial, setRealtimeTerminalSerial] = useState("");
   const [rfidGate, setRfidGate] = useState(false);
   const [gpsTracking, setGpsTracking] = useState(true);
 
   // Step 5: Bank, Custom Branding & Admin Provisioning
   const [accountName, setAccountName] = useState("");
-  const [bankName, setBankName] = useState("HDFC Bank");
+  const [bankName, setBankName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [ifscCode, setIfscCode] = useState("");
   const [branch, setBranch] = useState("");
@@ -232,11 +251,13 @@ export const SchoolRegistrationFormView: React.FC = () => {
   const [subdomain, setSubdomain] = useState("");
 
   const [adminUsername, setAdminUsername] = useState("");
-  const [adminPasswordPreview, setAdminPasswordPreview] = useState("SchoolIQ@2026!");
+  const [adminPasswordPreview, setAdminPasswordPreview] = useState(() =>
+    generateStrongPassword()
+  );
   const [showPassword, setShowPassword] = useState(true);
   const [plan, setPlan] = useState<SubscriptionPlan>("Enterprise");
-  const [contractValueInr, setContractValueInr] = useState(350000);
-  const [sendWhatsAppOnCreate, setSendWhatsAppOnCreate] = useState(true);
+  const [contractValueInr, setContractValueInr] = useState(0);
+  const [markContractPaid, setMarkContractPaid] = useState(false);
 
   // Resend Email Integration (Verified Domain: schooliqcrm.anvayrobo.com)
   const [sendEmailViaResend, setSendEmailViaResend] = useState(true);
@@ -327,6 +348,37 @@ export const SchoolRegistrationFormView: React.FC = () => {
     }
   };
 
+  // Load existing schools for optional branch template cloning
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let active = true;
+    void syncSchoolsFromDb().then((rows) => {
+      if (active) setTemplateSchools(rows);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleApplySchoolTemplate = (templateId: string) => {
+    setSelectedTemplateId(templateId);
+    const tpl = templateSchools.find((s) => s.id === templateId);
+    if (!tpl) return;
+    setBoard(tpl.board);
+    setSchoolCategory(tpl.schoolCategory);
+    setSchoolType(tpl.schoolType);
+    setMediumOfInstruction(tpl.mediumOfInstruction);
+    if (tpl.trustSocietyName) setTrustSocietyName(tpl.trustSocietyName);
+    if (tpl.state) setState(tpl.state);
+    if (tpl.enabledModules?.length) setSelectedModules(tpl.enabledModules);
+    if (tpl.branding?.primaryColor) setPrimaryColor(tpl.branding.primaryColor);
+    if (tpl.branding?.secondaryColor) setSecondaryColor(tpl.branding.secondaryColor);
+    setPosiflowScanner(Boolean(tpl.hardwareEntitlements?.posiflowScannerEnabled));
+    setRealtimeBiometrics(Boolean(tpl.hardwareEntitlements?.realtimeBiometricsEnabled));
+    setRfidGate(Boolean(tpl.hardwareEntitlements?.rfidGateBoomBarrier));
+    setGpsTracking(Boolean(tpl.hardwareEntitlements?.gpsTrackingEnabled));
+  };
+
   // Restore Draft on Initial Mount
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -349,8 +401,9 @@ export const SchoolRegistrationFormView: React.FC = () => {
           if (draft.sessionStartMonth) setSessionStartMonth(draft.sessionStartMonth);
           if (draft.regDate) setRegDate(draft.regDate);
           if (draft.regType) setRegType(draft.regType);
-          if (draft.logoUrl) {
+          if (draft.logoUrl && typeof draft.logoUrl === "string" && !draft.logoUrl.startsWith("data:")) {
             setLogoUrl(draft.logoUrl);
+            setLogoPreviewUrl(draft.logoUrl);
             setLogoUploadMsg("Restored from draft");
           }
           if (draft.campusAddress) setCampusAddress(draft.campusAddress);
@@ -632,11 +685,17 @@ export const SchoolRegistrationFormView: React.FC = () => {
     const nextYear = new Date();
     nextYear.setFullYear(nextYear.getFullYear() + 1);
 
+    const hasBankInput =
+      Boolean(bankName.trim()) &&
+      (Boolean(accountNumber.trim()) ||
+        Boolean(ifscCode.trim()) ||
+        Boolean(upiVpa.trim()));
+
     const registrationPayload = {
       schoolCode: schoolCode.trim().toUpperCase(),
       name: schoolName.trim(),
       legalName: legalName.trim() || schoolName.trim(),
-      trustSocietyName: trustSocietyName.trim() || `${schoolName.trim()} Educational Trust`,
+      trustSocietyName: trustSocietyName.trim() || undefined,
       board,
       affiliationNumber: affiliationNo.trim() || undefined,
       udiseNumber: udiseNumber.trim() || undefined,
@@ -644,7 +703,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
       schoolType,
       mediumOfInstruction,
 
-      campusAddress: campusAddress.trim() || "Institutional Area",
+      campusAddress: campusAddress.trim() || undefined,
       landmark: landmark.trim() || undefined,
       villageOrSector: villageOrSector.trim() || undefined,
       city: city.trim() || "New Delhi",
@@ -654,31 +713,33 @@ export const SchoolRegistrationFormView: React.FC = () => {
       latitude: latitude.trim() || undefined,
       longitude: longitude.trim() || undefined,
 
-      totalClassrooms: Number(totalClassrooms) || 30,
-      studentCapacity: Number(studentCapacity) || 2000,
+      totalClassrooms: Number(totalClassrooms) || 0,
+      studentCapacity: Number(studentCapacity) || 0,
       currentStudentCount: 0,
-      staffCapacity: Number(staffCapacity) || 100,
+      staffCapacity: Number(staffCapacity) || 0,
       currentStaffCount: 0,
-      totalBusFleet: Number(totalBusFleet) || 10,
+      totalBusFleet: Number(totalBusFleet) || 0,
 
       principalName: principalName.trim() || "Principal",
-      principalEmail: principalEmail.trim() || adminUsername.trim(),
-      principalPhone: principalPhone.trim(),
+      principalEmail: (principalEmail.trim() || adminUsername.trim()).toLowerCase(),
+      principalPhone: principalPhone.trim() || undefined,
       chairmanName: chairmanName.trim() || undefined,
       chairmanContact: chairmanContact.trim() || undefined,
       chiefAccountantName: chiefAccountantName.trim() || undefined,
       chiefAccountantContact: chiefAccountantContact.trim() || undefined,
-      contactEmail: contactEmail.trim() || adminUsername.trim(),
-      contactPhone: contactPhone.trim(),
+      contactEmail: (contactEmail.trim() || adminUsername.trim()).toLowerCase(),
+      contactPhone: contactPhone.trim() || principalPhone.trim() || "",
       schoolWebsite: schoolWebsite.trim() || undefined,
 
       status: "Active" as const,
       plan,
+      regType,
       academicSession: session,
       sessionStartMonth,
       subscriptionStartDate: today,
       subscriptionEndDate: nextYear.toISOString().split("T")[0],
-      contractValueInr: Number(contractValueInr) || 250000,
+      contractValueInr: Number(contractValueInr) || 0,
+      paymentStatus: markContractPaid ? "PAID" : "PENDING",
 
       enabledModules: selectedModules,
       hardwareEntitlements: {
@@ -688,22 +749,24 @@ export const SchoolRegistrationFormView: React.FC = () => {
         rfidGateBoomBarrier: rfidGate,
         gpsTrackingEnabled: gpsTracking,
       },
-      bankDetails: {
-        accountName: accountName.trim() || `${schoolName.trim()} Fee Account`,
-        bankName: bankName.trim(),
-        accountNumber: accountNumber.trim() || "123456789012",
-        ifscCode: ifscCode.trim() || "HDFC0001234",
-        branch: branch.trim() || city.trim(),
-        upiVpa: upiVpa.trim() || `${schoolCode.toLowerCase()}@hdfcbank`,
-      },
+      bankDetails: hasBankInput
+        ? {
+            accountName: accountName.trim() || `${schoolName.trim()} Fee Account`,
+            bankName: bankName.trim(),
+            accountNumber: accountNumber.trim(),
+            ifscCode: ifscCode.trim().toUpperCase(),
+            branch: branch.trim() || city.trim(),
+            upiVpa: upiVpa.trim() || undefined,
+          }
+        : undefined,
       branding: {
-        logoUrl: logoUrl || undefined,
+        logoUrl: logoUrl && !logoUrl.startsWith("data:") ? logoUrl : undefined,
         primaryColor,
         secondaryColor,
         tagline: tagline.trim() || undefined,
         subdomain: subdomain.trim() || undefined,
       },
-      adminUsername: adminUsername.trim(),
+      adminUsername: adminUsername.trim().toLowerCase(),
       adminPasswordPreview: adminPasswordPreview.trim(),
     };
 
@@ -714,17 +777,32 @@ export const SchoolRegistrationFormView: React.FC = () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...registrationPayload,
-          logoUrl: logoUrl || undefined,
+          logoUrl: logoUrl && !logoUrl.startsWith("data:") ? logoUrl : undefined,
+          sendOnboardingEmail: false,
         }),
       });
 
-      const dbData = await dbRes.json();
+      const dbData = await dbRes.json().catch(() => ({}));
       if (!dbRes.ok || !dbData.success) {
-        throw new Error(dbData.error || "Failed to persist school in database.");
+        const msg = Array.isArray(dbData.message)
+          ? dbData.message.join(", ")
+          : dbData.message || dbData.error || "Failed to persist school in database.";
+        throw new Error(msg);
       }
 
-      // 2. Synchronize in local client store
-      const newTenant = registerNewSchoolTenant(registrationPayload);
+      // 2. Refresh live tenant cache from PostgreSQL
+      await syncSchoolsFromDb();
+
+      const newTenant: SchoolTenant = {
+        ...registrationPayload,
+        id: dbData.tenant?.id || `db-${Date.now()}`,
+        campusAddress: registrationPayload.campusAddress || "",
+        principalPhone: registrationPayload.principalPhone || "",
+        dedicatedTableName: dbData.dedicatedTableName || dbData.tenant?.dedicatedTableName,
+        enabledModules: (dbData.tenant?.enabledModules ||
+          registrationPayload.enabledModules) as ModuleKey[],
+        createdAt: new Date().toISOString().split("T")[0],
+      };
 
       // Clear draft on successful creation
       try {
@@ -761,6 +839,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
       setPrincipalEmail("");
       setAdminUsername("");
       setLogoUrl("");
+      setLogoPreviewUrl("");
       setLogoUploadMsg("");
       setActiveStep(1);
     }
@@ -947,7 +1026,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
                   onChange={(e) => setRegType(e.target.value)}
                   className="w-full h-8 px-2 rounded-md bg-white border border-slate-300 text-slate-800 font-medium focus:outline-hidden focus:border-blue-500"
                 >
-                  <option>Enterprise Annual Contract (All 11 Modules)</option>
+                  <option>Enterprise Annual Contract (Full Suite)</option>
                   <option>Standard Academic &amp; Attendance Tier</option>
                   <option>Starter CRM &amp; Student SIS Tier</option>
                   <option>60-Day Full Evaluation Trial</option>
@@ -957,18 +1036,24 @@ export const SchoolRegistrationFormView: React.FC = () => {
 
               <div className="md:col-span-2">
                 <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
-                  Pull Lead from Admissions CRM / Pipeline
+                  Copy Settings from Existing School (Optional)
                 </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    placeholder="Search prospect school name, city or lead ID..."
-                    value={leadSearch}
-                    onChange={(e) => setLeadSearch(e.target.value)}
-                    className="w-full h-8 pl-2 pr-7 rounded-md bg-slate-50 border border-slate-300 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:border-blue-500"
-                  />
-                  <Search className="h-3.5 w-3.5 text-slate-400 absolute right-2 top-2.5 pointer-events-none" />
-                </div>
+                <select
+                  value={selectedTemplateId}
+                  onChange={(e) => handleApplySchoolTemplate(e.target.value)}
+                  className="w-full h-8 px-2 rounded-md bg-slate-50 border border-slate-300 text-slate-800 font-medium focus:bg-white focus:outline-hidden focus:border-blue-500"
+                >
+                  <option value="">
+                    {templateSchools.length > 0
+                      ? "— Fresh Onboarding (No Template) —"
+                      : "— Fresh Onboarding (No Registered Schools Yet) —"}
+                  </option>
+                  {templateSchools.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.schoolCode})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -1012,11 +1097,11 @@ export const SchoolRegistrationFormView: React.FC = () => {
                     <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
                     <span className="text-[8.5px] font-bold text-blue-700 mt-1">Uploading...</span>
                   </div>
-                ) : logoUrl ? (
+                ) : logoPreviewUrl || logoUrl ? (
                   <div className="relative w-full h-full p-1 bg-white flex flex-col items-center justify-center">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={logoUrl}
+                      src={logoPreviewUrl || logoUrl}
                       alt="School Emblem"
                       className="max-h-full max-w-full object-contain"
                       onError={(e) => {
@@ -1063,9 +1148,10 @@ export const SchoolRegistrationFormView: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setLogoUrl("");
+                  setLogoPreviewUrl("");
                   setLogoUploadMsg("");
                 }}
-                disabled={!logoUrl}
+                disabled={!logoPreviewUrl && !logoUrl}
                 title="Remove Logo"
                 className="h-6.5 w-6.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center shadow-xs transition-colors cursor-pointer disabled:opacity-40"
               >
@@ -2168,7 +2254,7 @@ export const SchoolRegistrationFormView: React.FC = () => {
                       onChange={(e) => setPlan(e.target.value as SubscriptionPlan)}
                       className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white font-medium text-slate-800"
                     >
-                      <option value="Enterprise">Enterprise (All 11 Modules + Priority SLA)</option>
+                      <option value="Enterprise">Enterprise (Full Platform + Priority SLA)</option>
                       <option value="Standard">Standard Tier</option>
                       <option value="Starter">Starter Tier</option>
                       <option value="Custom">Custom Enterprise Contract</option>
@@ -2220,13 +2306,13 @@ export const SchoolRegistrationFormView: React.FC = () => {
                 <div className="pt-2 border-t border-slate-200 flex items-center gap-2 text-xs">
                   <input
                     type="checkbox"
-                    id="send_whatsapp"
-                    checked={sendWhatsAppOnCreate}
-                    onChange={(e) => setSendWhatsAppOnCreate(e.target.checked)}
-                    className="rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    id="mark_contract_paid"
+                    checked={markContractPaid}
+                    onChange={(e) => setMarkContractPaid(e.target.checked)}
+                    className="rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                   />
-                  <label htmlFor="send_whatsapp" className="font-semibold text-slate-700 cursor-pointer">
-                    Simulate automated Welcome WhatsApp / SMS dispatch with credentials to Principal&apos;s Mobile
+                  <label htmlFor="mark_contract_paid" className="font-semibold text-slate-700 cursor-pointer">
+                    Payment already received for initial annual contract (records subscription status as PAID in Master Ledger)
                   </label>
                 </div>
               </div>
@@ -2408,6 +2494,17 @@ export const SchoolRegistrationFormView: React.FC = () => {
                 </div>
               </div>
 
+              {registeredTenant.dedicatedTableName && (
+                <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500 font-semibold">
+                    Isolated DB Table (RLS Locked):
+                  </span>
+                  <span className="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                    {registeredTenant.dedicatedTableName}
+                  </span>
+                </div>
+              )}
+
               {/* Dedicated School Portal URL Box */}
               <div className="pt-3 border-t border-slate-200 space-y-1.5">
                 <div className="flex items-center justify-between">
@@ -2507,6 +2604,17 @@ export const SchoolRegistrationFormView: React.FC = () => {
                 <Copy className="w-3.5 h-3.5 mr-1" />
                 {copiedStatus ? "Copied to Clipboard!" : "Copy Full Credentials"}
               </Button>
+
+              <a
+                href={`https://wa.me/${(registeredTenant.principalPhone || registeredTenant.contactPhone || "").replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
+                  `Official SchoolIQ ERP Credentials:\nSchool: ${registeredTenant.name}\nSchool Code: ${registeredTenant.schoolCode}\nPortal Login URL: ${getAppBaseUrl()}/portal/${encodeURIComponent(registeredTenant.schoolCode)}\nAdmin Username: ${registeredTenant.adminUsername}\nInitial Password: ${registeredTenant.adminPasswordPreview}\nActive Modules: ${registeredTenant.enabledModules.length}`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition-colors"
+              >
+                Share on WhatsApp
+              </a>
 
               <Link
                 href={`/portal/${encodeURIComponent(registeredTenant.schoolCode)}`}

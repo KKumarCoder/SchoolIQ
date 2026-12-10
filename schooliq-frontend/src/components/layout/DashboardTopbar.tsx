@@ -143,14 +143,15 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
             )}
           </div>
 
-          {/* Help Circle Button */}
-          <button
-            aria-label="Help and Documentation"
-            title="Help & Knowledge Base"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+          {/* Help & Support Chat Button */}
+          <Link
+            href={isMasterAdminRoute ? "/master-admin/support" : "/support"}
+            aria-label="Help & Support Ticket Chat"
+            title="Support & Issue Chat"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-blue-50 hover:text-blue-700 transition-colors cursor-pointer"
           >
             <HelpCircle className="h-5 w-5" />
-          </button>
+          </Link>
 
           {/* Profile Dropdown */}
           <ProfileDropdown

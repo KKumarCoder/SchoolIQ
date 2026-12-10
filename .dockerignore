@@ -1,0 +1,29 @@
+# Version control & local secrets
+.git
+.gitignore
+**/.env
+**/.env.*
+!**/.env.example
+
+# Node & frontend artifacts not needed in backend+worker image
+**/node_modules
+**/.next
+**/dist
+**/build
+**/out
+**/coverage
+**/*.tsbuildinfo
+*.log
+npm-debug.log*
+schooliq-frontend
+
+# Python local virtualenvs, caches & test fixtures
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+schooliq-omr-worker/tests
+
+# Runtime uploads/artifacts (mount Railway Volume at /app/schooliq-backend/storage)
+schooliq-backend/storage
+

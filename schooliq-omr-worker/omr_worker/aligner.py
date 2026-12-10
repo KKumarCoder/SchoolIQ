@@ -1,0 +1,331 @@
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Tuple
+import cv2
+import numpy as np
+from .config import CalibrationConfig
+
+
+@dataclass
+class DetectedMarker:
+    marker_id: str  # TL, TR, BL, BR
+    cx: float
+    cy: float
+    score: float
+    area: float
+
+
+@dataclass
+class AlignmentResult:
+    aligned: bool
+    confidence: float
+    warped_bgr: Optional[np.ndarray] = None
+    markers: Optional[Dict[str, Dict[str, float]]] = None
+    aspect_error: float = 1.0
+    error_reason: Optional[str] = None
+
+
+def _normalize_illumination(gray: np.ndarray) -> np.ndarray:
+    h, w = gray.shape[:2]
+    k = max(31, int(min(h, w) * 0.065))
+    if k % 2 == 0:
+        k += 1
+    bg = cv2.GaussianBlur(gray, (k, k), 0).astype(np.float32)
+    norm = (gray.astype(np.float32) / np.maximum(bg, 12.0)) * 210.0
+    return np.clip(norm, 0, 255).astype(np.uint8)
+
+
+def _score_bullseye_pattern(norm_gray: np.ndarray, cx: float, cy: float, size_px: float) -> float:
+    """Inspect radial ink darkness: inner core dark, middle ring white, outer band dark."""
+    h, w = norm_gray.shape[:2]
+    r_outer = max(4.0, size_px * 0.5)
+
+    def mean_in_box(half: float, exclude_inner: float = 0.0) -> Optional[float]:
+        x0 = max(0, int(round(cx - half)))
+        y0 = max(0, int(round(cy - half)))
+        x1 = min(w, int(round(cx + half + 1)))
+        y1 = min(h, int(round(cy + half + 1)))
+        if x1 <= x0 or y1 <= y0:
+            return None
+        patch = norm_gray[y0:y1, x0:x1]
+        if exclude_inner <= 0:
+            return float(np.mean(patch))
+        ih = int(round(exclude_inner))
+        mask = np.ones_like(patch, dtype=bool)
+        pcx, pcy = patch.shape[1] // 2, patch.shape[0] // 2
+        mask[max(0, pcy - ih) : min(patch.shape[0], pcy + ih + 1), max(0, pcx - ih) : min(patch.shape[1], pcx + ih + 1)] = False
+        vals = patch[mask]
+        return float(np.mean(vals)) if vals.size > 0 else None
+
+    core = mean_in_box(max(1.5, r_outer * 0.16))
+    mid = mean_in_box(max(3.0, r_outer * 0.42), exclude_inner=max(1.5, r_outer * 0.20))
+    outer = mean_in_box(r_outer * 0.86, exclude_inner=max(3.0, r_outer * 0.48))
+
+    if core is None or mid is None or outer is None:
+        return 0.0
+
+    # Bullseye should have bright white mid-ring vs dark core & dark outer square
+    outer_contrast = (mid - outer) / 255.0
+    core_contrast = (mid - core) / 255.0
+    if outer_contrast < 0.14 or core_contrast < 0.06:
+        return 0.0
+
+    score = min(1.0, max(0.0, outer_contrast * 1.4 + core_contrast * 0.9))
+    return float(score)
+
+
+def _find_marker_candidates(
+    norm_gray: np.ndarray,
+) -> List[Tuple[float, float, float, float]]:
+    """Returns candidate (cx, cy, size_px, score) tuples."""
+    h, w = norm_gray.shape[:2]
+    page_area = float(h * w)
+    min_area = page_area * 0.00014
+    max_area = page_area * 0.012
+
+    candidates: List[Tuple[float, float, float, float]] = []
+
+    binaries = [
+        cv2.adaptiveThreshold(
+            norm_gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 41, 11
+        ),
+        cv2.threshold(norm_gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[1],
+    ]
+
+    for binary in binaries:
+        contours, hierarchy = cv2.findContours(
+            binary, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE
+        )
+        if hierarchy is None or len(contours) == 0:
+            continue
+        hier = hierarchy[0]
+
+        for idx, cnt in enumerate(contours):
+            area = cv2.contourArea(cnt)
+            if area < min_area or area > max_area:
+                continue
+
+            rect = cv2.minAreaRect(cnt)
+            rw, rh = rect[1]
+            if rw <= 2 or rh <= 2:
+                continue
+            aspect = min(rw, rh) / max(rw, rh)
+            if aspect < 0.62:
+                continue
+
+            rectangularity = area / float(rw * rh)
+            if rectangularity < 0.65:
+                continue
+
+            peri = cv2.arcLength(cnt, True)
+            approx = cv2.approxPolyDP(cnt, 0.045 * peri, True)
+            if len(approx) < 4 or len(approx) > 7:
+                continue
+
+            cx, cy = float(rect[0][0]), float(rect[0][1])
+            size_px = float((rw + rh) * 0.5)
+
+            # Nested child hole check (bullseye marker has inner white ring contour!)
+            child_idx = hier[idx][2]
+            nesting_bonus = 0.0
+            if child_idx != -1:
+                child_area = cv2.contourArea(contours[child_idx])
+                if 0.06 * area <= child_area <= 0.65 * area:
+                    nesting_bonus = 0.35
+
+            bullseye_score = _score_bullseye_pattern(norm_gray, cx, cy, size_px)
+            if bullseye_score <= 0.05 and nesting_bonus == 0.0:
+                continue
+
+            geom_score = 0.35 * aspect + 0.30 * rectangularity
+            total_score = min(1.0, 0.45 * bullseye_score + geom_score + nesting_bonus)
+            candidates.append((cx, cy, size_px, float(total_score)))
+
+    # Deduplicate near-identical candidates
+    candidates.sort(key=lambda c: c[3], reverse=True)
+    deduped: List[Tuple[float, float, float, float]] = []
+    for cand in candidates:
+        if any(abs(cand[0] - d[0]) < 15 and abs(cand[1] - d[1]) < 15 for d in deduped):
+            continue
+        deduped.append(cand)
+    return deduped
+
+
+def _pick_corner_markers(
+    candidates: List[Tuple[float, float, float, float]], w: int, h: int
+) -> Optional[Dict[str, DetectedMarker]]:
+    if len(candidates) < 4:
+        return None
+
+    # Restrict to plausible outer corner margins to avoid false matches inside answer grid
+    corner_regions = {
+        "TL": lambda x, y: x < 0.42 * w and y < 0.35 * h,
+        "TR": lambda x, y: x > 0.58 * w and y < 0.35 * h,
+        "BL": lambda x, y: x < 0.42 * w and y > 0.65 * h,
+        "BR": lambda x, y: x > 0.58 * w and y > 0.65 * h,
+    }
+    ideal_targets = {
+        "TL": (0.067 * w, 0.047 * h),
+        "TR": (0.933 * w, 0.047 * h),
+        "BL": (0.067 * w, 0.953 * h),
+        "BR": (0.933 * w, 0.953 * h),
+    }
+
+    selected: Dict[str, DetectedMarker] = {}
+    for key, pred in corner_regions.items():
+        region_cands = [c for c in candidates if pred(c[0], c[1])]
+        if not region_cands:
+            return None
+
+        tx, ty = ideal_targets[key]
+        diag = float(np.hypot(w, h))
+
+        def rank(c: Tuple[float, float, float, float]) -> float:
+            dist_pen = float(np.hypot(c[0] - tx, c[1] - ty)) / max(diag, 1.0)
+            return c[3] - 0.35 * dist_pen
+
+        best = max(region_cands, key=rank)
+        selected[key] = DetectedMarker(
+            marker_id=key,
+            cx=best[0],
+            cy=best[1],
+            score=best[3],
+            area=best[2] * best[2],
+        )
+
+    return selected
+
+
+def _resolve_marker_targets(
+    config: CalibrationConfig, marker_specs: Optional[List[Dict[str, Any]]]
+) -> Dict[str, Tuple[float, float]]:
+    px_per_mm = config.canonical_px_per_mm
+    defaults = {
+        "TL": (14.0 * px_per_mm, 14.0 * px_per_mm),
+        "TR": (196.0 * px_per_mm, 14.0 * px_per_mm),
+        "BL": (14.0 * px_per_mm, 283.0 * px_per_mm),
+        "BR": (196.0 * px_per_mm, 283.0 * px_per_mm),
+    }
+    if not marker_specs:
+        return defaults
+    out = dict(defaults)
+    for m in marker_specs:
+        mid = m.get("id")
+        if mid in out and m.get("cxMm") is not None and m.get("cyMm") is not None:
+            out[mid] = (float(m["cxMm"]) * px_per_mm, float(m["cyMm"]) * px_per_mm)
+    return out
+
+
+def align_page_to_canonical_a4(
+    bgr_image: np.ndarray,
+    config: CalibrationConfig,
+    marker_specs: Optional[List[Dict[str, Any]]] = None,
+) -> AlignmentResult:
+    """Detects 4 registration fiducials and warps scan into deterministic 210x297mm canonical space."""
+    h, w = bgr_image.shape[:2]
+    gray = cv2.cvtColor(bgr_image, cv2.COLOR_BGR2GRAY)
+    norm_gray = _normalize_illumination(gray)
+
+    candidates = _find_marker_candidates(norm_gray)
+    picked = _pick_corner_markers(candidates, w, h)
+    if not picked:
+        return AlignmentResult(
+            aligned=False,
+            confidence=0.0,
+            error_reason="Could not locate all 4 corner registration markers (TL, TR, BL, BR).",
+        )
+
+    tl, tr, bl, br = picked["TL"], picked["TR"], picked["BL"], picked["BR"]
+
+    # Validate convex quadrilateral & canonical proportions (182mm / 269mm = 0.6766)
+    src_pts = np.array(
+        [[tl.cx, tl.cy], [tr.cx, tr.cy], [br.cx, br.cy], [bl.cx, bl.cy]],
+        dtype=np.float32,
+    )
+    if not cv2.isContourConvex(src_pts.astype(np.int32)):
+        return AlignmentResult(
+            aligned=False,
+            confidence=0.0,
+            error_reason="Detected registration markers do not form a valid convex page rectangle.",
+        )
+
+    top_w = float(np.hypot(tr.cx - tl.cx, tr.cy - tl.cy))
+    bot_w = float(np.hypot(br.cx - bl.cx, br.cy - bl.cy))
+    left_h = float(np.hypot(bl.cx - tl.cx, bl.cy - tl.cy))
+    right_h = float(np.hypot(br.cx - tr.cx, br.cy - tr.cy))
+
+    if min(top_w, bot_w) < 0.30 * w or min(left_h, right_h) < 0.30 * h:
+        return AlignmentResult(
+            aligned=False,
+            confidence=0.0,
+            error_reason="Detected registration marker span is implausibly small for an A4 sheet.",
+        )
+
+    avg_w = (top_w + bot_w) * 0.5
+    avg_h = (left_h + right_h) * 0.5
+    observed_ratio = avg_w / max(avg_h, 1.0)
+    canonical_ratio = 182.0 / 269.0  # ~0.6766
+    aspect_error = abs(observed_ratio - canonical_ratio) / canonical_ratio
+
+    # Allow reasonable mobile-camera foreshortening up to 45% ratio distortion
+    if aspect_error > 0.45:
+        return AlignmentResult(
+            aligned=False,
+            confidence=0.1,
+            aspect_error=float(aspect_error),
+            error_reason=f"Severe perspective/aspect distortion (error={aspect_error:.2f}).",
+        )
+
+    # Marker area consistency across the 4 corners
+    areas = [m.area for m in (tl, tr, bl, br)]
+    area_ratio = min(areas) / max(max(areas), 1.0)
+
+    mean_marker_score = sum(m.score for m in (tl, tr, bl, br)) / 4.0
+    confidence = float(
+        max(
+            0.0,
+            min(
+                1.0,
+                0.55 * mean_marker_score
+                + 0.25 * max(0.0, 1.0 - aspect_error * 1.4)
+                + 0.20 * min(1.0, area_ratio * 1.3),
+            ),
+        )
+    )
+
+    if confidence < config.min_marker_confidence:
+        return AlignmentResult(
+            aligned=False,
+            confidence=confidence,
+            aspect_error=float(aspect_error),
+            error_reason=f"Alignment confidence {confidence:.2f} below minimum threshold {config.min_marker_confidence:.2f}.",
+        )
+
+    targets = _resolve_marker_targets(config, marker_specs)
+    dst_pts = np.array(
+        [targets["TL"], targets["TR"], targets["BR"], targets["BL"]],
+        dtype=np.float32,
+    )
+
+    matrix = cv2.getPerspectiveTransform(src_pts, dst_pts)
+    warped = cv2.warpPerspective(
+        bgr_image,
+        matrix,
+        (config.canonical_width_px, config.canonical_height_px),
+        flags=cv2.INTER_CUBIC,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=(255, 255, 255),
+    )
+
+    marker_details = {
+        k: {"cx": round(v.cx, 2), "cy": round(v.cy, 2), "score": round(v.score, 3)}
+        for k, v in picked.items()
+    }
+    marker_details["aspectError"] = {"value": round(aspect_error, 4)}
+
+    return AlignmentResult(
+        aligned=True,
+        confidence=round(confidence, 4),
+        warped_bgr=warped,
+        markers=marker_details,
+        aspect_error=float(aspect_error),
+    )

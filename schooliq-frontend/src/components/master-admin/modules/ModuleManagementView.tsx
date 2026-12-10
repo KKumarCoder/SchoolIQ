@@ -98,10 +98,23 @@ export const ModuleManagementView: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const syncModuleQuery = () => {
+      const params = new URLSearchParams(window.location.search);
+      const modParam = params.get("module");
+      if (modParam) {
+        const found = PLATFORM_MODULES.find((m) => m.key === modParam);
+        if (found) {
+          setSearchQuery(found.shortCode);
+        }
+      }
+    };
+
     const handleUpdate = () => reloadData();
     window.addEventListener("schooliq_module_tests_updated", handleUpdate);
+    window.addEventListener("popstate", syncModuleQuery);
     return () => {
       window.removeEventListener("schooliq_module_tests_updated", handleUpdate);
+      window.removeEventListener("popstate", syncModuleQuery);
     };
   }, [reloadData]);
 

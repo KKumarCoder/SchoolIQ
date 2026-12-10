@@ -73,6 +73,7 @@ export const FeeAssignmentView: React.FC = () => {
     const structure =
       MOCK_FEE_STRUCTURES.find((s) => s.id === formStructureId) ||
       MOCK_FEE_STRUCTURES[0];
+    if (!structure) return;
 
     const baseAmount = structure.totalAnnualAmount;
     let discount = 0;

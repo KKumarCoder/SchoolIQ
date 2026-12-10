@@ -134,6 +134,21 @@ export interface Application {
   category: "General" | "OBC" | "SC" | "ST" | "EWS";
   appliedClass: string;
   academicYear: string;
+  studentPhotoUrl?: string | null;
+  enrolledStudentId?: string | null;
+  assignedSectionName?: string | null;
+  enrolledAt?: string | null;
+  enrolledStudent?: {
+    id: string;
+    admissionNo: string;
+    rollNo?: string | null;
+    photoUrl?: string | null;
+    status: string;
+    section?: {
+      name: string;
+      class?: { name: string };
+    };
+  } | null;
   fatherName: string;
   fatherOccupation?: string;
   motherName: string;
@@ -173,11 +188,16 @@ export interface PipelineCard {
 
 export interface ConfirmedAdmission {
   id: string;
+  applicationId?: string;
   admissionNumber: string;
   studentName: string;
   gender: string;
   class: string;
   section: string;
+  rollNo?: string | null;
+  studentPhotoUrl?: string | null;
+  qrTokenIssued?: boolean;
+  enrolledStudentId?: string | null;
   academicSession: string;
   parentName: string;
   parentContact: string;

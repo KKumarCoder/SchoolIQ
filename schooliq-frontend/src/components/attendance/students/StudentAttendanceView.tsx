@@ -301,7 +301,7 @@ export const StudentAttendanceView: React.FC = () => {
                 onChange={(e) => setSelectedSection(e.target.value)}
                 className="w-full h-9 px-2 text-xs font-bold rounded-lg border border-slate-200 bg-white text-blue-700"
               >
-                {activeClass.sections.map((sec) => (
+                {(activeClass?.sections || []).map((sec) => (
                   <option key={sec.id} value={sec.name}>
                     Section {sec.name} ({sec.roomNumber})
                   </option>
@@ -382,7 +382,7 @@ export const StudentAttendanceView: React.FC = () => {
         <CardHeader className="p-4 border-b border-slate-200 bg-white flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <CardTitle className="text-sm font-bold text-slate-900">
-              {activeClass.name} — Section {selectedSection} Attendance Register
+              {activeClass?.name || "Class"} — Section {selectedSection} Attendance Register
             </CardTitle>
             <span className="text-xs text-slate-400">({filteredRoster.length} students)</span>
           </div>
@@ -537,7 +537,7 @@ export const StudentAttendanceView: React.FC = () => {
             <CheckCircle2 className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
             <div>
               <h4 className="text-xs font-bold text-slate-900">
-                Confirm Daily Submission for {activeClass.name} - Section {selectedSection}
+                Confirm Daily Submission for {activeClass?.name || "Class"} - Section {selectedSection}
               </h4>
               <p className="text-[11px] text-slate-600 mt-0.5">
                 Submitting will synchronize attendance with parent mobile applications and trigger

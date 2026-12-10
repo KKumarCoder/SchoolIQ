@@ -13,7 +13,7 @@ import { StudentsNav } from "../StudentsNav";
 
 export const StudentTransferView: React.FC = () => {
   const [selectedStudentId, setSelectedStudentId] = useState(
-    MOCK_STUDENTS[0].id
+    MOCK_STUDENTS[0]?.id || ""
   );
   const [tcData, setTcData] = useState<TransferCertificate>(MOCK_SAMPLE_TC);
   const [isDuesCleared, setIsDuesCleared] = useState(true);
@@ -21,6 +21,21 @@ export const StudentTransferView: React.FC = () => {
 
   const activeStudent =
     MOCK_STUDENTS.find((s) => s.id === selectedStudentId) || MOCK_STUDENTS[0];
+
+  if (!activeStudent) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Student Transfer & Certificate (TC) Hub"
+          subtitle="Process formal student withdrawals, dues verification, and issue official school Transfer Certificates."
+        />
+        <StudentsNav />
+        <Card className="p-10 text-center text-xs text-slate-500">
+          No enrolled student records found in the backend database for this school yet.
+        </Card>
+      </div>
+    );
+  }
 
   const handleGenerateTC = (e: React.FormEvent) => {
     e.preventDefault();

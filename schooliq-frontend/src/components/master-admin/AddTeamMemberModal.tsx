@@ -3,8 +3,7 @@
 import React, { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import { MasterTeamRole } from "@/types/masterAdmin";
-import { addMasterTeamMember } from "@/services/masterAdminStore";
+import { AlertCircle } from "lucide-react";
 
 interface AddTeamMemberModalProps {
   isOpen: boolean;
@@ -19,50 +18,62 @@ export const AddTeamMemberModal: React.FC<AddTeamMemberModalProps> = ({
 }) => {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [role, setRole] = useState<MasterTeamRole>("Onboarding_Specialist");
+  const [designation, setDesignation] = useState("Onboarding Specialist");
+  const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
-  const getPermissionsForRole = (r: MasterTeamRole): string[] => {
-    switch (r) {
-      case "Super_Admin":
-        return ["FULL_ACCESS", "REGISTER_SCHOOLS", "MODIFY_MODULES", "RESET_CREDENTIALS", "DELETE_TENANTS"];
-      case "Sales_Executive":
-        return ["VIEW_DEMOS", "CREATE_TRIALS", "VIEW_PIPELINE"];
-      case "Onboarding_Specialist":
-        return ["REGISTER_SCHOOLS", "SETUP_DATA_IMPORT", "CONFIGURE_HARDWARE", "TRAIN_STAFF"];
-      case "Technical_Support":
-        return ["VIEW_DIAGNOSTICS", "RESET_PASSWORDS", "DEVICE_LOGS", "TICKET_MANAGEMENT"];
-    }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName || !email) return;
+    setErrorMsg("");
+
+    if (!fullName.trim() || !email.trim() || password.trim().length < 8) {
+      setErrorMsg(
+        "Full name, official email, and password (minimum 8 characters) are required."
+      );
+      return;
+    }
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      addMasterTeamMember({
-        fullName: fullName.trim(),
-        email: email.trim(),
-        phone: phone.trim() || "+91 99000 11222",
-        role,
-        status: "Active",
-        assignedSchoolsCount: 0,
-        permissions: getPermissionsForRole(role),
+    try {
+      const res = await fetch("/api/master/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          password: password.trim(),
+          role: "PLATFORM_SUPER_ADMIN",
+          designation: designation.trim() || "Platform Admin",
+          tenantId: null,
+        }),
       });
 
-      setIsSubmitting(false);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setErrorMsg(
+          data?.message ||
+            data?.error ||
+            `Failed to create internal admin user (HTTP ${res.status}).`
+        );
+        return;
+      }
+
       onAdded();
       handleClose();
-    }, 500);
+    } catch {
+      setErrorMsg("Network error while creating internal team member.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleClose = () => {
     setFullName("");
     setEmail("");
-    setPhone("");
-    setRole("Onboarding_Specialist");
+    setDesignation("Onboarding Specialist");
+    setPassword("");
+    setErrorMsg("");
     onClose();
   };
 
@@ -70,10 +81,17 @@ export const AddTeamMemberModal: React.FC<AddTeamMemberModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Invite Team Member to ANVAYROBO Master Console"
+      title="Create Internal ANVAYROBO Admin Account"
       size="md"
     >
       <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        {errorMsg && (
+          <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-1">
             Full Name <span className="text-rose-500">*</span>
@@ -81,7 +99,7 @@ export const AddTeamMemberModal: React.FC<AddTeamMemberModalProps> = ({
           <input
             type="text"
             required
-            placeholder="e.g. Priya Sharma"
+            placeholder="Full Name"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
@@ -95,55 +113,56 @@ export const AddTeamMemberModal: React.FC<AddTeamMemberModalProps> = ({
           <input
             type="email"
             required
-            placeholder="priya@anvayrobo.com"
+            placeholder="member@anvayrobo.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number</label>
-          <input
-            type="tel"
-            placeholder="+91 98765 43210"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">Internal Platform Role</label>
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value as MasterTeamRole)}
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">
+            Internal Designation
+          </label>
+          <select
+            value={designation}
+            onChange={(e) => setDesignation(e.target.value)}
+            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium bg-white"
           >
-            <option value="Super_Admin">Super Admin (Unlimited Access)</option>
-            <option value="Onboarding_Specialist">Onboarding Specialist (Tenant Provisioning)</option>
-            <option value="Sales_Executive">Sales Executive (Trial Provisioning & Leads)</option>
-            <option value="Technical_Support">Technical Support (Diagnostics & Password Reset)</option>
+            <option value="Platform Super Admin">Platform Super Admin</option>
+            <option value="Onboarding Specialist">Onboarding Specialist</option>
+            <option value="Technical Support Engineer">
+              Technical Support Engineer
+            </option>
           </select>
         </div>
 
-        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600">
-          <div className="font-bold text-slate-700 mb-1">Role Permissions:</div>
-          <div className="flex flex-wrap gap-1">
-            {getPermissionsForRole(role).map((p) => (
-              <span key={p} className="bg-white border border-slate-200 px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-600">
-                {p}
-              </span>
-            ))}
-          </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-700 mb-1">
+            Initial Password (min 8 chars) <span className="text-rose-500">*</span>
+          </label>
+          <input
+            type="password"
+            required
+            minLength={8}
+            placeholder="Strong password (stored hashed via bcrypt)"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+          />
         </div>
 
-        <div className="flex justify-end gap-2 pt-4 border-t border-slate-200">
-          <Button type="button" variant="ghost" onClick={handleClose}>
+        <div className="pt-2 flex justify-end gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={handleClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={isSubmitting || !fullName || !email}>
-            {isSubmitting ? "Adding..." : "Add Team Member"}
+          <Button
+            type="submit"
+            size="sm"
+            disabled={isSubmitting}
+            className="bg-blue-600 text-white font-bold"
+          >
+            {isSubmitting ? "Saving to DB..." : "Create Account"}
           </Button>
         </div>
       </form>

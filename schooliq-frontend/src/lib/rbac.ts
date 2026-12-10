@@ -49,6 +49,7 @@ const ALL_SCHOOL_PATH_PREFIXES = [
   "/finance",
   "/transport",
   "/communication",
+  "/ai",
   "/ai-intelligence",
   "/operations",
   "/reports",
@@ -237,13 +238,71 @@ export function isGroupAllowedForRole(
   return policy.allowedGroups.includes(groupId);
 }
 
+export const GROUP_MODULE_REQUIREMENTS: Record<string, string[]> = {
+  overview: [],
+  admissions: ["admissions"],
+  academics: ["academics", "sis", "timetable", "attendance"],
+  attendance: ["academics", "attendance"],
+  staff: ["staff"],
+  "staff-hr": ["staff"],
+  examination: ["examinations"],
+  finance: ["finance"],
+  transport: ["transport"],
+  library: ["operations", "library"],
+  communication: ["communication"],
+  "ai-intelligence": ["ai-intelligence", "reports"],
+  operations: ["operations", "library"],
+  reports: ["reports"],
+  settings: ["settings"],
+  support: [],
+};
+
+const PATH_MODULE_REQUIREMENTS: Array<{ prefix: string; modules: string[] }> = [
+  { prefix: "/admissions", modules: ["admissions"] },
+  { prefix: "/academics", modules: ["academics", "sis", "timetable", "attendance"] },
+  { prefix: "/attendance", modules: ["academics", "attendance"] },
+  { prefix: "/staff", modules: ["staff"] },
+  { prefix: "/examination", modules: ["examinations"] },
+  { prefix: "/examinations", modules: ["examinations"] },
+  { prefix: "/finance", modules: ["finance"] },
+  { prefix: "/transport", modules: ["transport"] },
+  { prefix: "/library", modules: ["operations", "library"] },
+  { prefix: "/communication", modules: ["communication"] },
+  { prefix: "/ai", modules: ["ai-intelligence", "reports"] },
+  { prefix: "/ai-intelligence", modules: ["ai-intelligence", "reports"] },
+  { prefix: "/operations", modules: ["operations", "library"] },
+  { prefix: "/reports", modules: ["reports"] },
+  { prefix: "/settings/exam-branding", modules: ["examinations"] },
+  { prefix: "/settings/school-profile", modules: ["examinations"] },
+  { prefix: "/settings", modules: ["settings"] },
+];
+
+export function isGroupAllowedForTenant(
+  rawRole: string | null | undefined,
+  enabledModules: string[] | null | undefined,
+  groupId: string
+): boolean {
+  if (!isGroupAllowedForRole(rawRole, groupId)) {
+    return false;
+  }
+  const required = GROUP_MODULE_REQUIREMENTS[groupId];
+  if (!required || required.length === 0) {
+    return true;
+  }
+  const tenantModules = Array.isArray(enabledModules) ? enabledModules : [];
+  return required.some((mod) => tenantModules.includes(mod));
+}
+
 export function isPathAllowedForRole(
   rawRole: string | null | undefined,
   userType: string | null | undefined,
-  pathname: string
+  pathname: string,
+  enabledModules?: string[] | null
 ): boolean {
   if (
     pathname === "/" ||
+    pathname === "/support" ||
+    pathname.startsWith("/support/") ||
     pathname.startsWith("/portal/") ||
     pathname === "/master-admin/login"
   ) {
@@ -255,10 +314,24 @@ export function isPathAllowedForRole(
   }
 
   const policy = getRolePolicy(rawRole);
-  return policy.allowedPathPrefixes.some(
+  const roleOk = policy.allowedPathPrefixes.some(
     (prefix) =>
       prefix !== "/" &&
       (pathname === prefix || pathname.startsWith(`${prefix}/`))
   );
+  if (!roleOk) {
+    return false;
+  }
+
+  if (userType !== "MASTER_ADMIN" && Array.isArray(enabledModules)) {
+    const matchedRule = PATH_MODULE_REQUIREMENTS.find(
+      (rule) => pathname === rule.prefix || pathname.startsWith(`${rule.prefix}/`)
+    );
+    if (matchedRule) {
+      return matchedRule.modules.some((m) => enabledModules.includes(m));
+    }
+  }
+
+  return true;
 }
 

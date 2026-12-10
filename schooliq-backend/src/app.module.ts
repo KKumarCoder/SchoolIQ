@@ -6,9 +6,27 @@ import { SchoolsModule } from './schools/schools.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AdmissionsModule } from './admissions/admissions.module.js';
 import { SchoolUsersModule } from './school-users/school-users.module.js';
+import { SupportModule } from './support/support.module.js';
+import { MasterAdminModule } from './master-admin/master-admin.module.js';
+import { SchoolDashboardModule } from './school-dashboard/school-dashboard.module.js';
+import { SchoolStudentsModule } from './school-students/school-students.module.js';
+import { ExaminationsModule } from './examinations/examinations.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 
 @Module({
-  imports: [PrismaModule, SchoolsModule, AuthModule, AdmissionsModule, SchoolUsersModule],
+  imports: [
+    PrismaModule,
+    NotificationsModule,
+    SchoolsModule,
+    AuthModule,
+    AdmissionsModule,
+    SchoolUsersModule,
+    SupportModule,
+    MasterAdminModule,
+    SchoolDashboardModule,
+    SchoolStudentsModule,
+    ExaminationsModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

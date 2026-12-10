@@ -43,29 +43,21 @@ const navItems: StaffNavItem[] = [
     label: "Staff Directory",
     href: "/staff/directory",
     icon: Users,
-    badge: 142,
-    badgeVariant: "default",
   },
   {
     label: "New Staff",
     href: "/staff/new",
     icon: UserPlus,
-    badge: "Form",
-    badgeVariant: "teal",
   },
   {
     label: "Departments",
     href: "/staff/departments",
     icon: Building2,
-    badge: 9,
-    badgeVariant: "default",
   },
   {
     label: "Designations",
     href: "/staff/designations",
     icon: Award,
-    badge: 14,
-    badgeVariant: "default",
   },
   {
     label: "Daily Attendance",
@@ -76,15 +68,11 @@ const navItems: StaffNavItem[] = [
     label: "Biometric Logs",
     href: "/staff/biometric",
     icon: Clock,
-    badge: "Live",
-    badgeVariant: "teal",
   },
   {
     label: "Leave Applications",
     href: "/staff/leaves",
     icon: CalendarDays,
-    badge: 4,
-    badgeVariant: "warning",
   },
   {
     label: "Payroll Engine",
@@ -110,8 +98,6 @@ const navItems: StaffNavItem[] = [
     label: "Employee Master (ERP)",
     href: "/staff/employee-master",
     icon: IdCard,
-    badge: "Counter",
-    badgeVariant: "teal",
   },
 ];
 

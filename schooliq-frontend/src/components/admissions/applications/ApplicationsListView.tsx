@@ -1,14 +1,9 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Plus,
-  Search,
-  Eye,
-  FileCheck2,
-} from "lucide-react";
+import { Plus, Search, Eye, FileCheck2, AlertCircle, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -18,21 +13,46 @@ import { Pagination } from "@/components/ui/Pagination";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { AdmissionsNav } from "@/components/admissions/AdmissionsNav";
 import { Application, ApplicationStatus } from "@/types/admissions";
-import { MOCK_APPLICATIONS } from "@/data/admissions/mockData";
+import { apiFetchApplications } from "@/services/admissionsApiService";
 
 export const ApplicationsListView: React.FC = () => {
   const router = useRouter();
-  const [applications] = useState<Application[]>(MOCK_APPLICATIONS);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [classFilter, setClassFilter] = useState<string>("all");
-
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [sortColumn, setSortColumn] = useState<string>("submissionDate");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
 
-  // Filter applications
+  const loadApplications = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    const res = await apiFetchApplications();
+    if (!res.success) {
+      setErrorMsg(res.error || "Failed to load admission applications.");
+    } else {
+      setApplications(res.data);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      void loadApplications();
+    });
+    const handler = () => void loadApplications();
+    window.addEventListener("schooliq_applications_updated", handler);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("schooliq_applications_updated", handler);
+    };
+  }, [loadApplications]);
+
   const filteredData = useMemo(() => {
     return applications.filter((app) => {
       if (searchQuery.trim()) {
@@ -50,21 +70,18 @@ export const ApplicationsListView: React.FC = () => {
     });
   }, [applications, searchQuery, statusFilter, classFilter]);
 
-  // Sort
   const sortedData = useMemo(() => {
     return [...filteredData].sort((a, b) => {
       let aVal = a[sortColumn as keyof Application] ?? "";
       let bVal = b[sortColumn as keyof Application] ?? "";
       if (typeof aVal === "string") aVal = aVal.toLowerCase();
       if (typeof bVal === "string") bVal = bVal.toLowerCase();
-
       if (aVal < bVal) return sortDirection === "asc" ? -1 : 1;
       if (aVal > bVal) return sortDirection === "asc" ? 1 : -1;
       return 0;
     });
   }, [filteredData, sortColumn, sortDirection]);
 
-  // Paginate
   const paginatedData = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return sortedData.slice(start, start + pageSize);
@@ -103,7 +120,7 @@ export const ApplicationsListView: React.FC = () => {
   const columns: Column<Application>[] = [
     {
       key: "applicationNumber",
-      header: "App Number",
+      header: "App No",
       sortable: true,
       render: (row) => (
         <span className="font-mono text-[11px] font-bold text-[#2563EB]">
@@ -113,14 +130,28 @@ export const ApplicationsListView: React.FC = () => {
     },
     {
       key: "studentName",
-      header: "Student & Parent",
+      header: "Applicant & Photo",
       sortable: true,
       render: (row) => (
-        <div>
-          <p className="font-bold text-slate-900">{row.studentName}</p>
-          <p className="text-[11px] text-slate-400">
-            {row.fatherName} • {row.guardianMobile}
-          </p>
+        <div className="flex items-center gap-2.5">
+          {row.studentPhotoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={row.studentPhotoUrl}
+              alt={row.studentName}
+              className="h-8 w-8 rounded-full object-cover border border-slate-200 shrink-0"
+            />
+          ) : (
+            <div className="h-8 w-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-[11px] font-bold shrink-0">
+              {(row.studentName || "S")[0]}
+            </div>
+          )}
+          <div>
+            <p className="font-bold text-slate-900">{row.studentName}</p>
+            <p className="text-[11px] text-slate-400">
+              {row.gender} • DOB: {row.dateOfBirth}
+            </p>
+          </div>
         </div>
       ),
     },
@@ -129,112 +160,123 @@ export const ApplicationsListView: React.FC = () => {
       header: "Applied Class",
       sortable: true,
       render: (row) => (
-        <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-          {row.appliedClass} ({row.academicYear})
-        </span>
+        <span className="font-semibold text-slate-800">{row.appliedClass}</span>
       ),
     },
     {
-      key: "submissionDate",
-      header: "Submitted",
-      sortable: true,
-      render: (row) => <span className="text-slate-600">{row.submissionDate}</span>,
-    },
-    {
-      key: "assignedReviewer",
-      header: "Assigned Reviewer",
+      key: "fatherName",
+      header: "Parent Contact",
       render: (row) => (
-        <span className="font-medium text-slate-800">{row.assignedReviewer}</span>
+        <div>
+          <p className="text-slate-700 font-medium">{row.fatherName}</p>
+          <p className="text-[11px] font-mono text-slate-400">{row.guardianMobile}</p>
+        </div>
       ),
+    },
+    {
+      key: "documents",
+      header: "Docs",
+      render: (row) => {
+        const verified = row.documents.filter((d) => d.status === "verified").length;
+        return (
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
+            <FileCheck2 className="h-3.5 w-3.5 text-[#00BFA6]" />
+            {verified}/{row.documents.length}
+          </span>
+        );
+      },
     },
     {
       key: "status",
-      header: "Stage / Status",
+      header: "Status",
       sortable: true,
       render: (row) => (
-        <StatusBadge variant={getStatusBadgeVariant(row.status)} size="sm">
+        <StatusBadge variant={getStatusBadgeVariant(row.status)}>
           {row.status.replace("_", " ")}
         </StatusBadge>
       ),
     },
     {
       key: "actions",
-      header: "Actions",
-      align: "right",
+      header: "Action",
       render: (row) => (
-        <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-          <Link href={`/admissions/applications/${row.id}`} title="Review Application">
-            <button className="p-1.5 rounded-lg text-slate-400 hover:text-[#2563EB] hover:bg-blue-50 transition-colors">
-              <Eye className="h-4 w-4" />
-            </button>
-          </Link>
-          <Link href={`/admissions/document-verification?appId=${row.id}`} title="Verify Documents">
-            <button className="p-1.5 rounded-lg text-slate-400 hover:text-[#00BFA6] hover:bg-teal-50 transition-colors">
-              <FileCheck2 className="h-4 w-4" />
-            </button>
-          </Link>
-        </div>
+        <Link href={`/admissions/applications/${row.id}`}>
+          <Button variant="outline" size="xs" icon={<Eye className="h-3 w-3" />}>
+            Review
+          </Button>
+        </Link>
       ),
     },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <PageHeader
-        title="Application Management"
-        subtitle="Review, approve, and track submitted admission applications for academic year 2026-2027"
+        title="Admission Applications Directory"
+        subtitle="Review submitted forms, uploaded photos & documents, and verify applicants"
         breadcrumbs={[
           { label: "Admissions CRM", href: "/admissions/overview" },
           { label: "Applications" },
         ]}
         actions={
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={loadApplications}
+              leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />}
+            >
+              Refresh
+            </Button>
             <Link href="/admissions/applications/new">
-              <Button
-                variant="teal"
-                size="sm"
-                icon={<Plus className="h-4 w-4" />}
-              >
-                New Application Form
+              <Button variant="teal" size="sm" icon={<Plus className="h-4 w-4" />}>
+                New Application
               </Button>
             </Link>
           </div>
         }
       />
 
-      {/* Module Navigation Subbar */}
       <AdmissionsNav />
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs">
-        <div className="relative w-full sm:max-w-md">
+      {errorMsg && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 flex items-center justify-between">
+          <span className="flex items-center gap-2 text-xs text-rose-800">
+            <AlertCircle className="h-4 w-4 text-rose-600" />
+            {errorMsg}
+          </span>
+          <Button variant="outline" size="sm" onClick={loadApplications}>
+            Retry
+          </Button>
+        </div>
+      )}
+
+      <div className="rounded-2xl bg-white border border-slate-100 p-4 shadow-2xs flex flex-col md:flex-row gap-3">
+        <div className="flex-1">
           <Input
-            placeholder="Search by student, parent, or application ID..."
+            placeholder="Search by applicant name, APP No, parent name, mobile..."
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
               setCurrentPage(1);
             }}
-            prefixIcon={<Search className="h-4 w-4 text-slate-400" />}
+            leftIcon={<Search className="h-4 w-4" />}
           />
         </div>
-
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex items-center gap-3">
           <Select
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="w-40"
           >
-            <option value="all">All Stages</option>
+            <option value="all">All Statuses</option>
             <option value="submitted">Submitted</option>
             <option value="under_review">Under Review</option>
-            <option value="documents_pending">Documents Pending</option>
+            <option value="documents_pending">Docs Pending</option>
             <option value="approved">Approved</option>
-            <option value="admitted">Admitted</option>
+            <option value="admitted">Enrolled</option>
             <option value="rejected">Rejected</option>
           </Select>
 
@@ -244,41 +286,47 @@ export const ApplicationsListView: React.FC = () => {
               setClassFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="w-32"
           >
             <option value="all">All Classes</option>
+            <option value="Nursery">Nursery</option>
             <option value="Class 1">Class 1</option>
-            <option value="Class 3">Class 3</option>
-            <option value="Class 4">Class 4</option>
-            <option value="Class 6">Class 6</option>
+            <option value="Class 5">Class 5</option>
             <option value="Class 8">Class 8</option>
+            <option value="Class 9">Class 9</option>
+            <option value="Class 10">Class 10</option>
           </Select>
         </div>
       </div>
 
-      {/* Applications Data Table */}
-      <DataTable
+      <DataTable<Application>
         columns={columns}
         data={paginatedData}
         rowKey={(row) => row.id}
+        isLoading={loading}
+        onRowClick={(row) => router.push(`/admissions/applications/${row.id}`)}
         sortColumn={sortColumn}
         sortDirection={sortDirection}
         onSort={handleSort}
-        onRowClick={(row) => router.push(`/admissions/applications/${row.id}`)}
+        emptyState={
+          <div className="py-10 text-center text-xs text-slate-400">
+            No applications submitted yet. Click &ldquo;New Application&rdquo; or convert an enquiry lead.
+          </div>
+        }
       />
 
-      {/* Pagination Bar */}
-      <Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        totalItems={sortedData.length}
-        pageSize={pageSize}
-        onPageChange={setCurrentPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setCurrentPage(1);
-        }}
-      />
+      {sortedData.length > 0 && (
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          totalItems={sortedData.length}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(sz) => {
+            setPageSize(sz);
+            setCurrentPage(1);
+          }}
+        />
+      )}
     </div>
   );
 };

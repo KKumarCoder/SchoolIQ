@@ -41,14 +41,11 @@ const navItems: FinanceNavItem[] = [
     label: "Fee Collection",
     href: "/finance/collection",
     icon: Coins,
-    badge: "Counter",
-    badgeVariant: "teal",
   },
   {
     label: "Fee Structure",
     href: "/finance/fee-structure",
     icon: Layers,
-    badge: 3,
   },
   {
     label: "Student Assignments",
@@ -64,22 +61,16 @@ const navItems: FinanceNavItem[] = [
     label: "Pending Dues",
     href: "/finance/dues",
     icon: AlertTriangle,
-    badge: "182 Due",
-    badgeVariant: "danger",
   },
   {
     label: "Scholarships",
     href: "/finance/scholarships",
     icon: Percent,
-    badge: 5,
-    badgeVariant: "teal",
   },
   {
     label: "Refund Management",
     href: "/finance/refunds",
     icon: RotateCcw,
-    badge: 3,
-    badgeVariant: "warning",
   },
   {
     label: "Transactions",

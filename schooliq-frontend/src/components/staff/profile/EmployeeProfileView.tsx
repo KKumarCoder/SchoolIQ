@@ -40,8 +40,7 @@ interface EmployeeProfileViewProps {
 }
 
 export const EmployeeProfileView: React.FC<EmployeeProfileViewProps> = ({ employeeId }) => {
-  // Find employee or fallback to primary demo employee
-  const employee: Employee =
+  const employee: Employee | undefined =
     MOCK_EMPLOYEES.find(
       (e) => e.id.toLowerCase() === employeeId.toLowerCase() || e.code === employeeId
     ) || MOCK_EMPLOYEES[0];
@@ -59,8 +58,19 @@ export const EmployeeProfileView: React.FC<EmployeeProfileViewProps> = ({ employ
     | "activity"
   >("overview");
 
+  if (!employee) {
+    return (
+      <div className="space-y-6">
+        <StaffNav />
+        <Card className="p-10 text-center text-xs text-slate-500">
+          No employee profile found in the backend database for this school yet.
+        </Card>
+      </div>
+    );
+  }
+
   // Filtered sub-data for this employee
-  const timetable = MOCK_TIMETABLE_SLOTS[employee.id] || MOCK_TIMETABLE_SLOTS["EMP-0101"] || [];
+  const timetable = MOCK_TIMETABLE_SLOTS[employee.id] || [];
   const documents = MOCK_STAFF_DOCUMENTS.filter((d) => d.employeeId === employee.id);
   const reviews = MOCK_PERFORMANCE_REVIEWS.filter((r) => r.employeeId === employee.id);
   const activityLogs = MOCK_ACTIVITY_LOGS.filter((a) => a.employeeId === employee.id);

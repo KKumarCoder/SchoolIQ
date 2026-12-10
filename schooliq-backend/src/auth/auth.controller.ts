@@ -23,6 +23,13 @@ export class AuthController {
     return this.authService.login(body);
   }
 
+  @Post('logout')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async logout(@CurrentUser() user: JwtPayload) {
+    return this.authService.logout(user);
+  }
+
   @Get('me')
   @UseGuards(JwtAuthGuard)
   async getMe(@CurrentUser() user: JwtPayload) {

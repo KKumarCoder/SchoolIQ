@@ -21,27 +21,41 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { AdmissionsNav } from "@/components/admissions/AdmissionsNav";
 import { Enquiry, EnquiryStatus, EnquirySource } from "@/types/admissions";
-import { COUNSELLORS } from "@/data/admissions/mockData";
-import { getTenantEnquiriesList, saveTenantEnquiry } from "@/services/tenantDataStore";
-import { apiFetchEnquiries, apiCreateEnquiry } from "@/services/admissionsApiService";
+import {
+  apiFetchEnquiries,
+  apiCreateEnquiry,
+  apiFetchCounsellors,
+  StaffCounsellor,
+} from "@/services/admissionsApiService";
 
 export const EnquiriesManagementView: React.FC = () => {
   const router = useRouter();
   const toast = useToast();
 
-  const [enquiries, setEnquiries] = useState<Enquiry[]>(() => {
-    return typeof window !== "undefined" ? getTenantEnquiriesList() : [];
-  });
+  const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
+  const [counsellors, setCounsellors] = useState<StaffCounsellor[]>([]);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   React.useEffect(() => {
     let isMounted = true;
     const load = async () => {
-      const res = await apiFetchEnquiries();
+      const [res, staffRes] = await Promise.all([
+        apiFetchEnquiries(),
+        apiFetchCounsellors(),
+      ]);
       if (isMounted) {
+        if (!res.success) {
+          setApiError(res.error || "Unable to fetch enquiries from backend.");
+        } else {
+          setApiError(null);
+        }
         setEnquiries(res.data);
+        if (staffRes.success) {
+          setCounsellors(staffRes.data);
+        }
       }
     };
-    load();
+    void load();
     window.addEventListener("schooliq_enquiries_updated", load);
     window.addEventListener("schooliq_session_updated", load);
     return () => {
@@ -83,8 +97,8 @@ export const EnquiriesManagementView: React.FC = () => {
     previousSchool: "",
     source: "Website" as EnquirySource,
     address: "",
-    city: "New Delhi",
-    assignedCounsellor: COUNSELLORS[0],
+    city: "",
+    assignedCounsellor: "",
     notes: "",
   });
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
@@ -289,9 +303,16 @@ export const EnquiriesManagementView: React.FC = () => {
     };
 
     const res = await apiCreateEnquiry(created);
-    const finalItem = res.data || created;
+    if (!res.success || !res.data) {
+      toast.error(
+        "Database Save Failed",
+        res.error || "Could not persist enquiry in PostgreSQL database."
+      );
+      return;
+    }
+    const finalItem = res.data;
     setEnquiries((prev) => [finalItem, ...prev.filter((item) => item.id !== finalItem.id)]);
-    toast.success("Enquiry Logged", `Record ${finalItem.enquiryNumber} for ${finalItem.studentName} created.`);
+    toast.success("Enquiry Logged", `Record ${finalItem.enquiryNumber} for ${finalItem.studentName} saved in DB.`);
     setShowNewModal(false);
     // Reset form
     setNewEnquiryForm({
@@ -306,8 +327,8 @@ export const EnquiriesManagementView: React.FC = () => {
       previousSchool: "",
       source: "Campus Walk-in",
       address: "",
-      city: "New Delhi",
-      assignedCounsellor: COUNSELLORS[0],
+      city: "",
+      assignedCounsellor: counsellors[0]?.name || "",
       notes: "",
     });
   };
@@ -448,6 +469,12 @@ export const EnquiriesManagementView: React.FC = () => {
       {/* Module Navigation Subbar */}
       <AdmissionsNav />
 
+      {apiError && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+          {apiError}
+        </div>
+      )}
+
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs">
         {/* Search input */}
@@ -490,9 +517,9 @@ export const EnquiriesManagementView: React.FC = () => {
             className="w-40"
           >
             <option value="all">All Counsellors</option>
-            {COUNSELLORS.map((c) => (
-              <option key={c} value={c}>
-                {c}
+            {counsellors.map((c) => (
+              <option key={c.id} value={c.name}>
+                {c.name}
               </option>
             ))}
           </Select>
@@ -558,7 +585,7 @@ export const EnquiriesManagementView: React.FC = () => {
               variant="teal"
               size="xs"
               onClick={() => {
-                setSelectedCounsellorForBulk(COUNSELLORS[0]);
+                setSelectedCounsellorForBulk(counsellors[0]?.name || "");
                 setShowBulkAssignModal(true);
               }}
             >
@@ -794,9 +821,10 @@ export const EnquiriesManagementView: React.FC = () => {
                 })
               }
             >
-              {COUNSELLORS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              <option value="">Unassigned</option>
+              {counsellors.map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name}
                 </option>
               ))}
             </Select>
@@ -868,9 +896,10 @@ export const EnquiriesManagementView: React.FC = () => {
             value={selectedCounsellorForBulk}
             onChange={(e) => setSelectedCounsellorForBulk(e.target.value)}
           >
-            {COUNSELLORS.map((c) => (
-              <option key={c} value={c}>
-                {c}
+            <option value="">Unassigned</option>
+            {counsellors.map((c) => (
+              <option key={c.id} value={c.name}>
+                {c.name}
               </option>
             ))}
           </Select>

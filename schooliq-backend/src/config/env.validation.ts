@@ -47,6 +47,15 @@ export function getMasterAdminConfig(
 }
 
 /**
+ * Resolve destination email address for school-submitted support tickets.
+ */
+export function getSupportAlertEmail(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return (env.SUPPORT_ALERT_EMAIL || 'anvayrobo@gmail.com').trim();
+}
+
+/**
  * Validate all required backend environment variables at application startup.
  * Fails fast before listening so misconfigured deployments cannot start insecurely.
  */

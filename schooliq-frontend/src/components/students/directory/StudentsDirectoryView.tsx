@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  BulkImportTriggerButton,
+  BulkStudentImportModal,
+} from "./BulkStudentImportModal";
+
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,8 +21,8 @@ import {
   Sparkles,
   Phone,
 } from "lucide-react";
-import { Student } from "@/types/students";
-import { getTenantStudentsList } from "@/services/tenantDataStore";
+import { BloodGroup, Student } from "@/types/students";
+import { apiFetchSchoolStudents, SchoolStudentDto } from "@/services/admissionsApiService";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -31,20 +36,99 @@ import { StudentsNav } from "../StudentsNav";
 export const StudentsDirectoryView: React.FC = () => {
   const router = useRouter();
 
-  const [students, setStudents] = useState<Student[]>(() => {
-    return typeof window !== "undefined" ? getTenantStudentsList() : [];
-  });
+  const [students, setStudents] = useState<Student[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   React.useEffect(() => {
-    const loadStudents = () => {
-      setStudents(getTenantStudentsList());
+    let active = true;
+    const loadStudents = async () => {
+      setLoading(true);
+      const res = await apiFetchSchoolStudents();
+      if (!active) return;
+      if (!res.success) {
+        setApiError(res.error || "Unable to load students from backend.");
+        setLoading(false);
+        return;
+      }
+      setApiError(null);
+      const mapped: Student[] = res.data.map((s: SchoolStudentDto) => ({
+        id: s.id,
+        admissionNumber: s.admissionNo || "",
+        admissionDate: s.createdAt ? String(s.createdAt).split("T")[0] : "",
+        applicationRef: s.applicationNumber || undefined,
+        firstName: s.firstName || "",
+        lastName: s.lastName === "-" ? "" : s.lastName || "",
+        fullName: s.name || `${s.firstName || ""} ${s.lastName || ""}`.trim(),
+        avatarUrl: s.photoUrl || undefined,
+        dateOfBirth: s.dateOfBirth || "",
+        gender:
+          s.gender === "FEMALE" || s.gender === "Female"
+            ? "Female"
+            : s.gender === "OTHER" || s.gender === "Other"
+              ? "Other"
+              : "Male",
+        bloodGroup: (s.bloodGroup as BloodGroup) || "O+",
+        socialCategory: "General",
+        nationality: "Indian",
+        motherTongue: "",
+        emergencyContactName: s.guardianName || "",
+        emergencyContactNumber: s.guardianPhone || "",
+        emergencyContactRelation: "Father",
+        currentClass: s.className || "",
+        currentSection: s.sectionName || "A",
+        currentRollNumber: s.rollNo || "—",
+        currentSession: "2026-2027",
+        classTeacher: "",
+        house: "",
+        status: s.status === "ACTIVE" ? "Active" : "Inactive",
+        address: {
+          residentialAddress: s.residentialAddress || "",
+          permanentAddress: s.residentialAddress || "",
+          city: s.city || "",
+          state: "",
+          pincode: "",
+          country: "India",
+        },
+        guardians: (s.guardians || []).map((g) => ({
+          id: g.id,
+          name: g.fullName || "",
+          relationship: g.relation === "MOTHER" ? "Mother" : "Father",
+          mobile: g.phone || "",
+          email: g.email || "",
+          occupation: "",
+          isPrimaryContact: Boolean(g.isPrimary),
+          isEmergencyContact: Boolean(g.isPrimary),
+        })),
+        academicHistory: [],
+        subjectAllocations: [],
+        attendance: {
+          overallPercentage: 0,
+          totalWorkingDays: 0,
+          attendedDays: 0,
+          monthlyBreakdown: [],
+          recentDailyRecords: [],
+        },
+        fees: {
+          totalAnnualFee: 0,
+          totalPaid: 0,
+          totalPending: 0,
+          feeRecords: [],
+        },
+        documents: [],
+        activityTimeline: [],
+      }));
+      setStudents(mapped);
+      setLoading(false);
     };
-    loadStudents();
-    window.addEventListener("schooliq_students_updated", loadStudents);
-    window.addEventListener("schooliq_session_updated", loadStudents);
+    void loadStudents();
+    const handler = () => void loadStudents();
+    window.addEventListener("schooliq_students_updated", handler);
+    window.addEventListener("schooliq_session_updated", handler);
     return () => {
-      window.removeEventListener("schooliq_students_updated", loadStudents);
-      window.removeEventListener("schooliq_session_updated", loadStudents);
+      active = false;
+      window.removeEventListener("schooliq_students_updated", handler);
+      window.removeEventListener("schooliq_session_updated", handler);
     };
   }, []);
 
@@ -89,7 +173,7 @@ export const StudentsDirectoryView: React.FC = () => {
         matchesGender
       );
     });
-  }, [searchQuery, classFilter, sectionFilter, statusFilter, genderFilter]);
+  }, [students, searchQuery, classFilter, sectionFilter, statusFilter, genderFilter]);
 
   // Paginated items
   const paginatedStudents = useMemo(() => {
@@ -97,7 +181,8 @@ export const StudentsDirectoryView: React.FC = () => {
     return filteredStudents.slice(start, start + pageSize);
   }, [filteredStudents, currentPage, pageSize]);
 
-  // Bulk CSV Export
+  // Bulk CSV Import & Export
+  const [showBulkImport, setShowBulkImport] = useState(false);
   const handleExportCSV = () => {
     const studentsToExport =
       selectedIds.length > 0
@@ -171,11 +256,20 @@ export const StudentsDirectoryView: React.FC = () => {
       header: "Student Identity",
       render: (student) => (
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-full bg-gradient-to-tr from-blue-600 via-indigo-500 to-teal-400 p-[2px] shrink-0">
-            <div className="h-full w-full rounded-full bg-white flex items-center justify-center font-bold text-xs text-blue-800">
-              {student.firstName[0]}
-              {student.lastName[0]}
-            </div>
+          <div className="h-10 w-10 rounded-full bg-gradient-to-tr from-blue-600 via-indigo-500 to-teal-400 p-[2px] shrink-0 overflow-hidden">
+            {student.avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={student.avatarUrl}
+                alt={student.fullName}
+                className="h-full w-full rounded-full object-cover bg-white"
+              />
+            ) : (
+              <div className="h-full w-full rounded-full bg-white flex items-center justify-center font-bold text-xs text-blue-800">
+                {student.firstName[0] || "S"}
+                {student.lastName[0] || ""}
+              </div>
+            )}
           </div>
           <div>
             <Link
@@ -365,6 +459,7 @@ export const StudentsDirectoryView: React.FC = () => {
         ]}
         actions={
           <div className="flex items-center gap-2">
+            <BulkImportTriggerButton onClick={() => setShowBulkImport(true)} />
             <Button
               variant="outline"
               size="sm"
@@ -388,7 +483,18 @@ export const StudentsDirectoryView: React.FC = () => {
       {/* Subnav */}
       <StudentsNav />
 
-      {/* Admissions CRM Onboarding Notification Banner */}
+      {apiError && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 flex items-center justify-between text-xs text-rose-800">
+          <span>
+            <strong>Unable to fetch students:</strong> {apiError}
+          </span>
+          <Button variant="outline" size="xs" onClick={() => window.dispatchEvent(new CustomEvent("schooliq_students_updated"))}>
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {/* Admissions CRM Handoff Banner */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#081B4B] via-[#0E357E] to-[#00BFA6] p-4 text-white shadow-md">
         <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -398,14 +504,14 @@ export const StudentsDirectoryView: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-sm text-white">
-                  Admissions CRM Handoff Active
+                  Admissions CRM Single-Source Handoff
                 </h3>
                 <span className="rounded-full bg-teal-400/20 px-2 py-0.5 text-[10.5px] font-semibold text-teal-200 border border-teal-400/30">
-                  4 Confirmed Enrollments Ready
+                  {loading ? "Syncing..." : `${students.length} Live Enrolled`}
                 </span>
               </div>
               <p className="text-xs text-slate-200 mt-0.5">
-                New students confirmed through the Admissions CRM are assigned permanent admission numbers and seamlessly imported into SIS.
+                Students confirmed through Admissions CRM automatically inherit their admission number, R2 photo, guardians, and QR token without re-entry.
               </p>
             </div>
           </div>
@@ -725,6 +831,11 @@ export const StudentsDirectoryView: React.FC = () => {
           </div>
         </>
       )}
+
+      <BulkStudentImportModal
+        isOpen={showBulkImport}
+        onClose={() => setShowBulkImport(false)}
+      />
     </div>
   );
 };

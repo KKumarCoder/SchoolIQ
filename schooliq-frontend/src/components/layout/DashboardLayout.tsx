@@ -3,11 +3,15 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert, Building2, ExternalLink } from "lucide-react";
 import { DashboardSidebar } from "./DashboardSidebar";
 import { DashboardTopbar } from "./DashboardTopbar";
 import { cn } from "@/lib/utils";
-import { syncAuthSessionFromServer } from "@/services/masterAdminStore";
+import {
+  getMasterSchools,
+  syncAuthSessionFromServer,
+} from "@/services/masterAdminStore";
+import { AuthSession, SchoolTenant } from "@/types/masterAdmin";
 import { getRoleLabel, isPathAllowedForRole } from "@/lib/rbac";
 
 interface DashboardLayoutProps {
@@ -26,6 +30,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
   // Verified role access state
   const [isAuthorized, setIsAuthorized] = useState(true);
   const [verifiedRole, setVerifiedRole] = useState<string | null>(null);
+  const [activeSession, setActiveSession] = useState<AuthSession | null>(null);
+  const [targetSchool, setTargetSchool] = useState<SchoolTenant | null>(null);
 
   // Authoritatively verify session cookie with backend /api/auth/me on mount
   useEffect(() => {
@@ -38,9 +44,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
         router.replace(isMaster ? "/master-admin/login" : "/");
         return;
       }
+      setActiveSession(session);
+      const schools = getMasterSchools();
+      setTargetSchool(session.tenant || schools[0] || null);
       const role = session.user?.role || null;
+      const enabledModules = session.tenant?.enabledModules || null;
       setVerifiedRole(role);
-      setIsAuthorized(isPathAllowedForRole(role, session.userType, pathname));
+      setIsAuthorized(
+        isPathAllowedForRole(role, session.userType, pathname, enabledModules)
+      );
     };
     void verify();
     return () => {
@@ -91,6 +103,35 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
 
         {/* Dashboard Main View */}
         <main className="light-scrollbar flex-1 p-4 sm:p-5 lg:p-6 max-w-[1600px] w-full mx-auto">
+          {!pathname.startsWith("/master-admin") &&
+            activeSession?.userType === "MASTER_ADMIN" &&
+            isAuthorized && (
+              <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-amber-950 shadow-2xs">
+                <div className="flex items-start sm:items-center gap-2.5">
+                  <Building2 className="h-4 w-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" />
+                  <p className="leading-relaxed">
+                    <strong>Platform Super Admin Preview:</strong> School data is strictly tenant-isolated. Sign in through a School Portal to create or manage live records for a specific school.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Link
+                    href="/master-admin/credentials"
+                    className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-900 hover:bg-amber-100/70 transition-colors"
+                  >
+                    School Logins
+                  </Link>
+                  {targetSchool?.schoolCode && (
+                    <Link
+                      href={`/portal/${encodeURIComponent(targetSchool.schoolCode)}`}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#081B4B] px-3 py-1.5 font-semibold text-white hover:bg-[#0f2766] transition-colors"
+                    >
+                      <span>Open {targetSchool.schoolCode} Portal</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </Link>
+                  )}
+                </div>
+              </div>
+            )}
           {isAuthorized ? (
             children
           ) : (

@@ -30,10 +30,18 @@ export const TeacherTimetableView: React.FC = () => {
   const selectedTeacher =
     teachers.find((t) => t.id === selectedTeacherId) || teachers[0];
 
-  const slots =
-    MOCK_TIMETABLE_SLOTS[selectedTeacher.id] ||
-    MOCK_TIMETABLE_SLOTS["EMP-0101"] ||
-    [];
+  if (!selectedTeacher) {
+    return (
+      <div className="space-y-6">
+        <StaffNav />
+        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500">
+          No teaching staff or timetable records found in the backend database yet.
+        </div>
+      </div>
+    );
+  }
+
+  const slots = MOCK_TIMETABLE_SLOTS[selectedTeacher.id] || [];
 
   const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
   const PERIODS = [1, 2, 3, 4, 5, 6, 7, 8];

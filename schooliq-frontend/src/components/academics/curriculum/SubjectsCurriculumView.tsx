@@ -29,7 +29,7 @@ export const SubjectsCurriculumView: React.FC = () => {
   });
 
   const selectedSubject =
-    subjects.find((s) => s.id === selectedSubjectId) || subjects[0];
+    subjects.find((s) => s.id === selectedSubjectId) ?? subjects[0] ?? null;
 
   const filteredSubjects = subjects.filter((s) => {
     const matchesSearch =
@@ -41,7 +41,7 @@ export const SubjectsCurriculumView: React.FC = () => {
   });
 
   const handleAddChapter = () => {
-    if (!chapterForm.title) return;
+    if (!chapterForm.title || !selectedSubject) return;
 
     const newCh: CurriculumChapter = {
       id: `ch-${Date.now()}`,
@@ -87,6 +87,7 @@ export const SubjectsCurriculumView: React.FC = () => {
           <Button
             variant="primary"
             size="sm"
+            disabled={!selectedSubject}
             onClick={() => setIsChapterModalOpen(true)}
             leftIcon={<Plus className="h-4 w-4" />}
           >
@@ -126,7 +127,7 @@ export const SubjectsCurriculumView: React.FC = () => {
 
           <div className="space-y-2.5 max-h-[640px] overflow-y-auto pr-1">
             {filteredSubjects.map((sub) => {
-              const isSelected = sub.id === selectedSubject.id;
+              const isSelected = sub.id === selectedSubject?.id;
 
               return (
                 <div
@@ -172,7 +173,19 @@ export const SubjectsCurriculumView: React.FC = () => {
 
         {/* Right Column: Detailed Syllabus & Chapter Tracker (2 cols) */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Subject Header Card */}
+          {!selectedSubject ? (
+            <Card className="shadow-2xs border-slate-200">
+              <CardContent className="p-10 text-center space-y-2">
+                <BookOpen className="h-8 w-8 text-slate-300 mx-auto" />
+                <h3 className="text-sm font-bold text-deep-navy">
+                  No Curriculum Subjects Configured Yet
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Add subjects in Academics or Examinations to configure chapter milestones and faculty allocations.
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
           <Card className="shadow-2xs border-slate-200">
             <CardHeader className="pb-3 border-b bg-slate-50/50">
               <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
@@ -289,11 +302,12 @@ export const SubjectsCurriculumView: React.FC = () => {
               </div>
             </CardContent>
           </Card>
+          )}
         </div>
       </div>
 
       {/* Add Chapter Modal */}
-      {isChapterModalOpen && (
+      {isChapterModalOpen && selectedSubject && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b pb-3">

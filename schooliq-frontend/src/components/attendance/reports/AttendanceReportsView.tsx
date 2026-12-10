@@ -262,29 +262,8 @@ export const AttendanceReportsView: React.FC = () => {
                 </thead>
                 <tbody>
                   <tr>
-                    <td className="p-2 border font-mono">01</td>
-                    <td className="p-2 border font-semibold">Vihaan Patel</td>
-                    <td className="p-2 border font-mono">180</td>
-                    <td className="p-2 border font-mono">174</td>
-                    <td className="p-2 border font-mono font-bold text-emerald-700">96.7%</td>
-                    <td className="p-2 border text-emerald-700 font-semibold">Eligible (Clear)</td>
-                  </tr>
-                  <tr>
-                    <td className="p-2 border font-mono">02</td>
-                    <td className="p-2 border font-semibold">Ananya Sharma</td>
-                    <td className="p-2 border font-mono">180</td>
-                    <td className="p-2 border font-mono">177</td>
-                    <td className="p-2 border font-mono font-bold text-emerald-700">98.3%</td>
-                    <td className="p-2 border text-emerald-700 font-semibold">Eligible (Clear)</td>
-                  </tr>
-                  <tr className="bg-rose-50/60">
-                    <td className="p-2 border font-mono">03</td>
-                    <td className="p-2 border font-semibold text-rose-900">Kabir Mehta</td>
-                    <td className="p-2 border font-mono">180</td>
-                    <td className="p-2 border font-mono">122</td>
-                    <td className="p-2 border font-mono font-bold text-rose-700">67.8%</td>
-                    <td className="p-2 border text-rose-700 font-semibold">
-                      Debarred (Medical Condonation Pending)
+                    <td colSpan={6} className="p-6 border text-center text-xs text-slate-500">
+                      No attendance register records stored in the backend database for this class and session yet.
                     </td>
                   </tr>
                 </tbody>

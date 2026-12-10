@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -11,6 +12,7 @@ import bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { getMasterAdminConfig } from '../config/env.validation.js';
 import { type JwtPayload, signToken } from './jwt.util.js';
+import { EmailNotificationService } from '../notifications/email-notification.service.js';
 
 function constantTimeMatch(a: string, b: string): boolean {
   const hashA = createHash('sha256').update(a).digest();
@@ -20,7 +22,10 @@ function constantTimeMatch(a: string, b: string): boolean {
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notifications?: EmailNotificationService
+  ) {}
 
   async login(body: {
     username?: string;
@@ -46,6 +51,22 @@ export class AuthService {
       const passOk = constantTimeMatch(cleanPass, masterAdminPassword);
 
       if (!emailOk || !passOk) {
+        void this.notifications?.emit({
+          eventKey: 'SECURITY_LOGIN_ALERT',
+          tenantId: null,
+          idempotencyKey: `MASTER_LOGIN_FAIL:${trimmedUser}:${Math.floor(Date.now() / 60000)}`,
+          title: 'Failed Master Admin Sign-In Attempt Detected',
+          summary: `An unsuccessful sign-in attempt was detected on the Master Admin Portal for "${trimmedUser}".`,
+          actorEmail: trimmedUser,
+          audiences: ['PLATFORM_ADMIN'],
+          details: [
+            { label: 'Target Portal', value: 'Master Admin Portal' },
+            { label: 'Attempted Email', value: trimmedUser },
+            { label: 'Outcome', value: 'Rejected (Invalid Credentials)' },
+          ],
+          ctaLabel: 'Review Audit Logs',
+          ctaPath: '/master-admin/audit',
+        });
         throw new UnauthorizedException(
           'Incorrect Master Admin credentials. Access denied.'
         );
@@ -60,6 +81,23 @@ export class AuthService {
         tenantId: null,
         schoolCode: null,
       });
+
+      try {
+        await this.prisma.auditLog?.create({
+          data: {
+            tenantId: null,
+            userId: null,
+            action: 'MASTER_ADMIN_LOGIN',
+            resource: 'Session',
+            details: {
+              email: masterAdminEmail,
+              role: 'PLATFORM_SUPER_ADMIN',
+            },
+          },
+        });
+      } catch {
+        // Never block Super Admin auth if audit insert fails
+      }
 
       return {
         success: true,
@@ -138,7 +176,27 @@ export class AuthService {
       cleanPass,
       credentialAccount.password
     );
-    if (!passwordMatches) {
+      if (!passwordMatches) {
+      if (['PRINCIPAL', 'VICE_PRINCIPAL'].includes(dbUser.memberships?.[0]?.role || '')) {
+        void this.notifications?.emit({
+          eventKey: 'SECURITY_LOGIN_ALERT',
+          tenantId: dbUser.memberships?.[0]?.tenantId || null,
+          idempotencyKey: `ADMIN_LOGIN_FAIL:${dbUser.id}:${Math.floor(Date.now() / 120000)}`,
+          title: 'Failed Administrator Sign-In Attempt',
+          summary: `An invalid password attempt was recorded for administrator account ${dbUser.email}.`,
+          actorUserId: dbUser.id,
+          actorEmail: dbUser.email,
+          actorName: dbUser.name,
+          audiences: ['PLATFORM_ADMIN', 'SCHOOL_ADMIN'],
+          details: [
+            { label: 'Account', value: dbUser.email },
+            { label: 'Role', value: dbUser.memberships?.[0]?.role || 'SCHOOL_ADMIN' },
+            { label: 'Outcome', value: 'Rejected (Wrong Password)' },
+          ],
+          ctaLabel: 'Check Notification & Security Logs',
+          ctaPath: '/settings/notifications',
+        });
+      }
       throw new UnauthorizedException('Invalid email or password.');
     }
 
@@ -204,6 +262,24 @@ export class AuthService {
       tenantId: tenant.id,
       schoolCode: tenant.schoolCode,
     });
+
+    try {
+      await this.prisma.auditLog?.create({
+        data: {
+          tenantId: tenant.id,
+          userId: dbUser.id,
+          action: 'USER_LOGIN',
+          resource: 'Session',
+          details: {
+            email: dbUser.email,
+            role: membership.role,
+            schoolCode: tenant.schoolCode,
+          },
+        },
+      });
+    } catch {
+      // Never block user login if audit logging transiently fails
+    }
 
     return {
       success: true,
@@ -390,6 +466,34 @@ export class AuthService {
         state: tenant.state,
         academicSession: tenant.academicSessions?.[0]?.name || '2026 – 2027',
       },
+    };
+  }
+
+  async logout(currentUser: JwtPayload) {
+    try {
+      await this.prisma.auditLog?.create({
+        data: {
+          tenantId: currentUser.tenantId || null,
+          userId:
+            currentUser.userType === 'SCHOOL_USER' ? currentUser.sub : null,
+          action:
+            currentUser.userType === 'MASTER_ADMIN'
+              ? 'MASTER_ADMIN_LOGOUT'
+              : 'USER_LOGOUT',
+          resource: 'Session',
+          details: {
+            email: currentUser.email,
+            role: currentUser.role,
+          },
+        },
+      });
+    } catch {
+      // Never fail logout if DB logging is temporarily unavailable
+    }
+
+    return {
+      success: true,
+      message: 'Session signed out cleanly.',
     };
   }
 }

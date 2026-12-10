@@ -29,12 +29,10 @@ function getR2Client(): S3Client | null {
   return s3ClientInstance;
 }
 
-export async function GET(req: NextRequest) {
-  const session = await verifySessionWithBackend(req);
-  if (!session) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
-  }
+const PUBLIC_BRANDING_KEY_REGEX =
+  /^schooliq\/[A-Za-z0-9_-]+\/(?:logos|crests|exam-branding)\/[A-Za-z0-9._-]+$/;
 
+export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const key = searchParams.get("key");
@@ -44,15 +42,28 @@ export async function GET(req: NextRequest) {
     }
 
     const cleanKey = decodeURIComponent(key).replace(/^\/+/, "");
-    if (cleanKey.includes("..") || !cleanKey.startsWith("schooliq/")) {
+    if (
+      cleanKey.includes("..") ||
+      cleanKey.includes("\\") ||
+      !cleanKey.startsWith("schooliq/")
+    ) {
       return NextResponse.json({ error: "Invalid media key" }, { status: 400 });
     }
 
-    // Enforce tenant prefix isolation for School-level users
-    if (session.userType === "SCHOOL_USER") {
-      const schoolCode = session.tenant?.schoolCode?.toUpperCase();
-      if (!schoolCode || !cleanKey.toUpperCase().startsWith(`SCHOOLIQ/${schoolCode}/`)) {
-        return NextResponse.json({ error: "Cross-tenant media access denied" }, { status: 403 });
+    const isPublicBrandingAsset = PUBLIC_BRANDING_KEY_REGEX.test(cleanKey);
+
+    if (!isPublicBrandingAsset) {
+      const session = await verifySessionWithBackend(req);
+      if (!session) {
+        return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+      }
+
+      // Enforce tenant prefix isolation for School-level users
+      if (session.userType === "SCHOOL_USER") {
+        const schoolCode = session.tenant?.schoolCode?.toUpperCase();
+        if (!schoolCode || !cleanKey.toUpperCase().startsWith(`SCHOOLIQ/${schoolCode}/`)) {
+          return NextResponse.json({ error: "Cross-tenant media access denied" }, { status: 403 });
+        }
       }
     }
 
@@ -82,7 +93,9 @@ export async function GET(req: NextRequest) {
       headers: {
         "Content-Type": contentType,
         "Content-Length": byteArray.length.toString(),
-        "Cache-Control": "private, max-age=3600",
+        "Cache-Control": isPublicBrandingAsset
+          ? "public, max-age=3600"
+          : "private, max-age=3600",
       },
     });
   } catch (err: unknown) {

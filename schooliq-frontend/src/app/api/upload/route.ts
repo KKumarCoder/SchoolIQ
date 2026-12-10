@@ -39,9 +39,15 @@ export async function POST(req: NextRequest) {
       scopedSchoolCode = requestedSchoolCode.trim().toUpperCase();
     }
 
+    const isAdmissionMedia =
+      folder.startsWith("admissions") ||
+      folder.startsWith("students") ||
+      session.userType === "SCHOOL_USER";
+
     const result = await uploadImageToR2(file, {
       folder,
       schoolCode: scopedSchoolCode,
+      privateTenantMedia: isAdmissionMedia,
     });
 
     return NextResponse.json(result);

@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { RoleScope } from '@prisma/client';
 import bcrypt from 'bcryptjs';
@@ -13,10 +14,14 @@ import {
   ASSIGNABLE_SCHOOL_ROLES,
   type AssignableSchoolRole,
 } from '../auth/tenant-context.util.js';
+import { EmailNotificationService } from '../notifications/email-notification.service.js';
 
 @Injectable()
 export class SchoolUsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notifications?: EmailNotificationService
+  ) {}
 
   private validateAssignableRole(
     rawRole: string,
@@ -134,6 +139,22 @@ export class SchoolUsersService {
         },
       });
 
+      try {
+        await this.prisma.auditLog?.create({
+          data: {
+            tenantId,
+            userId: actor.sub,
+            action: 'SCHOOL_USER_CREATED',
+            resource: 'TenantMembership',
+            details: {
+              targetUserId: existingUser.id,
+              targetEmail: existingUser.email,
+              role,
+            },
+          },
+        });
+      } catch {}
+
       return {
         success: true,
         user: {
@@ -197,6 +218,34 @@ export class SchoolUsersService {
       });
 
       return { user, membership };
+    });
+
+    void this.notifications?.emit({
+      eventKey: 'SCHOOL_USER_CREATED',
+      tenantId,
+      idempotencyKey: `SCHOOL_USER_CREATED:${created.membership.id}`,
+      title: `New School User Added (${created.user.name} — ${created.membership.role})`,
+      summary: `${created.user.name} (${created.user.email}) has been added to your school workspace with role ${created.membership.role}.`,
+      actorUserId: actor.sub,
+      actorEmail: actor.email,
+      actorName: actor.name,
+      audiences: ['PLATFORM_ADMIN', 'SCHOOL_ADMIN', 'ACTOR_USER'],
+      extraRecipients: [
+        {
+          audience: 'ACTOR_USER',
+          email: created.user.email,
+          name: created.user.name,
+          roleLabel: created.membership.role,
+        },
+      ],
+      details: [
+        { label: 'User Name', value: created.user.name },
+        { label: 'Email', value: created.user.email },
+        { label: 'Role', value: created.membership.role },
+        { label: 'Designation', value: created.membership.designation || created.membership.role },
+      ],
+      ctaLabel: 'Manage School Users',
+      ctaPath: '/settings/user-management',
     });
 
     return {
@@ -274,6 +323,58 @@ export class SchoolUsersService {
           },
         },
       },
+    });
+
+    try {
+      await this.prisma.auditLog?.create({
+        data: {
+          tenantId,
+          userId: actor.sub,
+          action: 'SCHOOL_USER_ROLE_UPDATED',
+          resource: 'TenantMembership',
+          details: {
+            membershipId: updated.id,
+            targetUserId: updated.user.id,
+            targetEmail: updated.user.email,
+            role: updated.role,
+            isActive: updated.isActive,
+          },
+        },
+      });
+    } catch {}
+
+    const deactivated = body?.isActive === false && existing.isActive === true;
+    void this.notifications?.emit({
+      eventKey: deactivated ? 'SCHOOL_USER_DEACTIVATED' : 'SCHOOL_USER_ROLE_UPDATED',
+      tenantId,
+      idempotencyKey: `SCHOOL_USER_UPDATE:${updated.id}:${updated.role}:${updated.isActive}:${Date.now()}`,
+      title: deactivated
+        ? `User Access Deactivated (${updated.user.name})`
+        : `User Role & Access Updated (${updated.user.name})`,
+      summary: deactivated
+        ? `Portal access for ${updated.user.name} (${updated.user.email}) has been deactivated by ${actor.email}.`
+        : `${updated.user.name} (${updated.user.email}) now holds role ${updated.role} (${updated.designation || updated.role}).`,
+      actorUserId: actor.sub,
+      actorEmail: actor.email,
+      actorName: actor.name,
+      audiences: deactivated
+        ? ['PLATFORM_ADMIN', 'SCHOOL_ADMIN', 'ACTOR_USER']
+        : ['SCHOOL_ADMIN', 'ACTOR_USER'],
+      extraRecipients: [
+        {
+          audience: 'ACTOR_USER',
+          email: updated.user.email,
+          name: updated.user.name,
+          roleLabel: updated.role,
+        },
+      ],
+      details: [
+        { label: 'User Email', value: updated.user.email },
+        { label: 'Role', value: updated.role },
+        { label: 'Account Status', value: updated.isActive ? 'ACTIVE' : 'INACTIVE' },
+      ],
+      ctaLabel: 'Open User Management',
+      ctaPath: '/settings/user-management',
     });
 
     return {

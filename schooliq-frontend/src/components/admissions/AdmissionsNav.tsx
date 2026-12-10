@@ -36,21 +36,16 @@ const navItems: AdmissionsNavItem[] = [
     label: "Enquiries",
     href: "/admissions/enquiries",
     icon: HelpCircle,
-    badge: 42,
-    badgeVariant: "teal",
   },
   {
     label: "Follow-ups",
     href: "/admissions/follow-ups",
     icon: Clock,
-    badge: 19,
-    badgeVariant: "warning",
   },
   {
     label: "Applications",
     href: "/admissions/applications",
     icon: FileSpreadsheet,
-    badge: 186,
   },
   {
     label: "Pipeline (Kanban)",
@@ -59,21 +54,17 @@ const navItems: AdmissionsNavItem[] = [
   },
   {
     label: "Document Verification",
-    href: "/admissions/documents",
+    href: "/admissions/document-verification",
     icon: FileCheck2,
-    badge: 8,
-    badgeVariant: "warning",
   },
   {
     label: "Enrollment & Seat Allotment",
-    href: "/admissions/enrollment",
+    href: "/admissions/admissions",
     icon: UserCheck,
-    badge: 64,
-    badgeVariant: "teal",
   },
   {
     label: "Conversion Analytics",
-    href: "/admissions/analytics",
+    href: "/admissions/reports",
     icon: TrendingUp,
   },
 ];

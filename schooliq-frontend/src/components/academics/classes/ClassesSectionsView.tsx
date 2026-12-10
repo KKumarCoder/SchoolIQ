@@ -52,15 +52,16 @@ export const ClassesSectionsView: React.FC = () => {
   const handleCreateSection = () => {
     const teacher = MOCK_EMPLOYEES.find((e) => e.id === sectionForm.classTeacherId) || MOCK_EMPLOYEES[0];
     const targetClass = classes.find((c) => c.id === sectionForm.classId) || classes[0];
+    if (!targetClass) return;
 
     const newSec: AcademicSection = {
       id: `sec-${sectionForm.classId}-${sectionForm.name.toLowerCase()}-${Date.now()}`,
       classId: sectionForm.classId,
       name: sectionForm.name,
       fullName: `${targetClass.name} - Section ${sectionForm.name}`,
-      classTeacherId: teacher.id,
-      classTeacherName: teacher.fullName,
-      classTeacherAvatar: teacher.avatarUrl,
+      classTeacherId: teacher?.id || "UNASSIGNED",
+      classTeacherName: teacher?.fullName || "Unassigned",
+      classTeacherAvatar: teacher?.avatarUrl,
       roomNumber: sectionForm.roomNumber,
       capacity: Number(sectionForm.capacity) || 40,
       enrolledStudentsCount: 0,

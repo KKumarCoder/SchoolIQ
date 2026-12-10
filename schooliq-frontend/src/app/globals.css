@@ -29,29 +29,15 @@ body {
   overflow-x: hidden;
 }
 
-/* Subtle Dark Scrollbar for Sidebar */
+/* Hidden Scrollbar for Seamless Sidebar Cutout Tabs (still wheel/touch scrollable) */
 .navy-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 .navy-scrollbar::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-.navy-scrollbar::-webkit-scrollbar-button {
   display: none;
   width: 0;
   height: 0;
-}
-.navy-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-.navy-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 9999px;
-}
-.navy-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 191, 166, 0.4);
 }
 
 /* Subtle Light Scrollbar for Dashboard Main View */
@@ -177,6 +163,42 @@ body {
 .animate-robotics-spin {
   animation: roboticsSpinSlow 24s linear infinite;
   will-change: transform;
+}
+
+/* Curved-Cutout Active Sidebar Pill Tab (connects seamlessly to #F4F7FC content canvas) */
+.sidebar-active-cutout {
+  position: relative;
+  background-color: #F4F7FC;
+  color: #083B7E;
+  font-weight: 700;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  z-index: 20;
+}
+
+.sidebar-active-cutout::before,
+.sidebar-active-cutout::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  pointer-events: none;
+}
+
+.sidebar-active-cutout::before {
+  top: -20px;
+  border-bottom-right-radius: 20px;
+  box-shadow: 8px 8px 0 8px #F4F7FC;
+}
+
+.sidebar-active-cutout::after {
+  bottom: -20px;
+  border-top-right-radius: 20px;
+  box-shadow: 8px -8px 0 8px #F4F7FC;
 }
 
 /* Accessibility: prefers-reduced-motion */

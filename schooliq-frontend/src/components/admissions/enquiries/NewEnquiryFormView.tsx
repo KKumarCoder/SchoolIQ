@@ -1,22 +1,28 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
-import { COUNSELLORS } from "@/data/admissions/mockData";
-import { Enquiry, EnquirySource } from "@/types/admissions";
-import { saveTenantEnquiry } from "@/services/tenantDataStore";
+import { EnquirySource } from "@/types/admissions";
+import {
+  apiCreateEnquiry,
+  apiFetchCounsellors,
+  StaffCounsellor,
+} from "@/services/admissionsApiService";
 
 export const NewEnquiryFormView: React.FC = () => {
   const router = useRouter();
   const toast = useToast();
+
+  const [counsellors, setCounsellors] = useState<StaffCounsellor[]>([]);
+  const [submitting, setSubmitting] = useState(false);
 
   const [form, setForm] = useState({
     studentName: "",
@@ -30,12 +36,31 @@ export const NewEnquiryFormView: React.FC = () => {
     previousSchool: "",
     source: "Campus Walk-in" as EnquirySource,
     address: "",
-    city: "New Delhi",
-    assignedCounsellor: COUNSELLORS[0],
+    city: "",
+    assignedCounsellor: "",
     notes: "",
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    void apiFetchCounsellors().then((res) => {
+      if (active && res.success) {
+        setCounsellors(res.data);
+        if (res.data.length > 0) {
+          setForm((prev) =>
+            prev.assignedCounsellor
+              ? prev
+              : { ...prev, assignedCounsellor: res.data[0].name }
+          );
+        }
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const validate = () => {
     const errs: Record<string, string> = {};
@@ -43,7 +68,7 @@ export const NewEnquiryFormView: React.FC = () => {
     if (!form.parentName.trim()) errs.parentName = "Parent or guardian name is required";
     if (!form.mobileNumber.trim()) {
       errs.mobileNumber = "Primary mobile number is required";
-    } else if (!/^[0-9+ -]{10,14}$/.test(form.mobileNumber.trim())) {
+    } else if (!/^[0-9+ -]{10,16}$/.test(form.mobileNumber.trim())) {
       errs.mobileNumber = "Please enter a valid 10-digit mobile number";
     }
     if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim())) {
@@ -53,41 +78,53 @@ export const NewEnquiryFormView: React.FC = () => {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) {
-      toast.error("Form Validation Error", "Please fill in all mandatory fields before submitting.");
+      toast.error(
+        "Form Validation Error",
+        "Please fill in all mandatory fields before submitting."
+      );
       return;
     }
 
-    const newEnquiry: Enquiry = {
-      id: `enq-${Date.now()}`,
-      enquiryNumber: `ENQ-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+    setSubmitting(true);
+    const matchedStaff = counsellors.find(
+      (c) => c.name === form.assignedCounsellor
+    );
+
+    const res = await apiCreateEnquiry({
       studentName: form.studentName.trim(),
-      dateOfBirth: form.dateOfBirth || "2018-05-10",
+      dateOfBirth: form.dateOfBirth || undefined,
       gender: form.gender,
       parentName: form.parentName.trim(),
       relationship: form.relationship,
       mobileNumber: form.mobileNumber.trim(),
-      email: form.email.trim(),
+      email: form.email.trim() || undefined,
       interestedClass: form.interestedClass,
-      previousSchool: form.previousSchool,
+      previousSchool: form.previousSchool.trim() || undefined,
       source: form.source,
-      status: "new",
-      priority: "High",
-      assignedCounsellor: form.assignedCounsellor || "Pooja Malhotra",
-      notes: form.notes,
-      nextFollowUpDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-      createdAt: new Date().toISOString(),
-      city: form.city,
-      address: form.address,
-    };
+      address: form.address.trim() || undefined,
+      city: form.city.trim() || undefined,
+      assignedCounsellorId: matchedStaff?.id,
+      assignedCounsellorName:
+        matchedStaff?.name || form.assignedCounsellor || undefined,
+      notes: form.notes.trim() || undefined,
+    });
+    setSubmitting(false);
 
-    saveTenantEnquiry(undefined, newEnquiry);
+    if (!res.success) {
+      toast.error(
+        "Failed to Save Enquiry",
+        res.error || "Could not persist enquiry to database."
+      );
+      return;
+    }
 
+    window.dispatchEvent(new CustomEvent("schooliq_enquiries_updated"));
     toast.success(
-      "Enquiry Successfully Created",
-      `Prospective student ${form.studentName} has been enrolled into the admissions funnel.`
+      "Enquiry Saved to Database",
+      `${res.data?.enquiryNumber || "Enquiry"} for ${form.studentName} is live in the Admissions funnel.`
     );
     router.push("/admissions/enquiries");
   };
@@ -96,7 +133,7 @@ export const NewEnquiryFormView: React.FC = () => {
     <div className="max-w-4xl mx-auto space-y-6">
       <PageHeader
         title="Register New Enquiry"
-        subtitle="Capture prospective student information, parent contact, and assign a dedicated counsellor"
+        subtitle="Capture prospective student information, parent contact, and assign a school counsellor"
         breadcrumbs={[
           { label: "Admissions CRM", href: "/admissions/overview" },
           { label: "Enquiries", href: "/admissions/enquiries" },
@@ -116,7 +153,6 @@ export const NewEnquiryFormView: React.FC = () => {
       />
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Student Information */}
         <Card>
           <CardHeader>
             <CardTitle className="text-sm font-bold text-slate-900">
@@ -126,7 +162,7 @@ export const NewEnquiryFormView: React.FC = () => {
           <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <Input
               label="Student Full Name *"
-              placeholder="e.g. Reyansh Gupta"
+              placeholder="e.g. Aarav Sharma"
               value={form.studentName}
               onChange={(e) => setForm({ ...form, studentName: e.target.value })}
               error={errors.studentName}
@@ -143,7 +179,10 @@ export const NewEnquiryFormView: React.FC = () => {
               label="Gender"
               value={form.gender}
               onChange={(e) =>
-                setForm({ ...form, gender: e.target.value as "Male" | "Female" | "Other" })
+                setForm({
+                  ...form,
+                  gender: e.target.value as "Male" | "Female" | "Other",
+                })
               }
             >
               <option value="Male">Male</option>
@@ -157,7 +196,8 @@ export const NewEnquiryFormView: React.FC = () => {
               onChange={(e) => setForm({ ...form, interestedClass: e.target.value })}
             >
               <option value="Nursery">Nursery</option>
-              <option value="KG">KG</option>
+              <option value="LKG">LKG</option>
+              <option value="UKG">UKG</option>
               <option value="Class 1">Class 1</option>
               <option value="Class 2">Class 2</option>
               <option value="Class 3">Class 3</option>
@@ -169,30 +209,32 @@ export const NewEnquiryFormView: React.FC = () => {
               <option value="Class 9">Class 9</option>
               <option value="Class 10">Class 10</option>
               <option value="Class 11">Class 11</option>
+              <option value="Class 12">Class 12</option>
             </Select>
 
             <div className="sm:col-span-2">
               <Input
                 label="Previous School Attended"
-                placeholder="e.g. First Steps Montessori School"
+                placeholder="Previous institution name"
                 value={form.previousSchool}
-                onChange={(e) => setForm({ ...form, previousSchool: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, previousSchool: e.target.value })
+                }
               />
             </div>
           </CardContent>
         </Card>
 
-        {/* Parent / Guardian Information */}
         <Card>
           <CardHeader>
             <CardTitle className="text-sm font-bold text-slate-900">
-              2. Parent & Contact Details
+              2. Parent &amp; Contact Details
             </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <Input
               label="Parent / Guardian Name *"
-              placeholder="e.g. Pooja Gupta"
+              placeholder="Full name"
               value={form.parentName}
               onChange={(e) => setForm({ ...form, parentName: e.target.value })}
               error={errors.parentName}
@@ -215,16 +257,18 @@ export const NewEnquiryFormView: React.FC = () => {
 
             <Input
               label="Primary Contact Number *"
-              placeholder="e.g. +91 97110 88221"
+              placeholder="+91 98XXXXXXXX"
               value={form.mobileNumber}
-              onChange={(e) => setForm({ ...form, mobileNumber: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, mobileNumber: e.target.value })
+              }
               error={errors.mobileNumber}
             />
 
             <Input
               label="Email Address"
               type="email"
-              placeholder="e.g. pooja.g@innovate.com"
+              placeholder="parent@email.com"
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
               error={errors.email}
@@ -232,6 +276,7 @@ export const NewEnquiryFormView: React.FC = () => {
 
             <Input
               label="City"
+              placeholder="e.g. Noida / Lucknow / Jaipur"
               value={form.city}
               onChange={(e) => setForm({ ...form, city: e.target.value })}
             />
@@ -239,7 +284,7 @@ export const NewEnquiryFormView: React.FC = () => {
             <div className="sm:col-span-3">
               <Input
                 label="Residential Address"
-                placeholder="e.g. C-12, Green Park Extension, New Delhi"
+                placeholder="House no., street, locality"
                 value={form.address}
                 onChange={(e) => setForm({ ...form, address: e.target.value })}
               />
@@ -247,11 +292,10 @@ export const NewEnquiryFormView: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* Lead Source & Assignment */}
         <Card>
           <CardHeader>
             <CardTitle className="text-sm font-bold text-slate-900">
-              3. CRM Intake & Counsellor Assignment
+              3. CRM Intake &amp; Counsellor Assignment
             </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -265,20 +309,27 @@ export const NewEnquiryFormView: React.FC = () => {
               <option value="Website">Website Form</option>
               <option value="Campus Walk-in">Campus Walk-in</option>
               <option value="Parent Referral">Parent Referral</option>
-              <option value="Social Media">Social Media (Instagram/LinkedIn)</option>
+              <option value="Social Media">Social Media</option>
               <option value="Google Ads">Google Ads</option>
               <option value="Education Fair">Education Fair</option>
               <option value="Phone Enquiry">Inbound Phone Enquiry</option>
             </Select>
 
             <Select
-              label="Assign to Admissions Counsellor *"
+              label="Assign to School Counsellor"
               value={form.assignedCounsellor}
-              onChange={(e) => setForm({ ...form, assignedCounsellor: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, assignedCounsellor: e.target.value })
+              }
             >
-              {COUNSELLORS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              <option value="">
+                {counsellors.length === 0
+                  ? "Unassigned (No active staff counsellors yet)"
+                  : "Select Counsellor"}
+              </option>
+              {counsellors.map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name} ({c.role})
                 </option>
               ))}
             </Select>
@@ -289,7 +340,7 @@ export const NewEnquiryFormView: React.FC = () => {
               </label>
               <textarea
                 rows={3}
-                placeholder="Key queries, sibling concessions, bus route availability, special sports/academic requirements..."
+                placeholder="Key queries, sibling details, transport or academic requirements..."
                 value={form.notes}
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
                 className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#00BFA6] focus:outline-hidden"
@@ -298,15 +349,21 @@ export const NewEnquiryFormView: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* Form Actions */}
         <div className="flex items-center justify-end gap-3 pt-2">
           <Link href="/admissions/enquiries">
             <Button variant="outline" type="button">
               Discard
             </Button>
           </Link>
-          <Button variant="teal" type="submit" size="md">
-            Save & Intake Enquiry
+          <Button variant="teal" type="submit" size="md" disabled={submitting}>
+            {submitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                Saving...
+              </>
+            ) : (
+              "Save & Intake Enquiry"
+            )}
           </Button>
         </div>
       </form>

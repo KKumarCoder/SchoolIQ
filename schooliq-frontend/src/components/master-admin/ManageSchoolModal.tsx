@@ -17,9 +17,8 @@ import {
   SchoolStatus,
 } from "@/types/masterAdmin";
 import {
-  updateSchoolModules,
-  updateSchoolStatus,
-  resetSchoolAdminPassword,
+  updateSchoolModulesRemote,
+  updateSchoolProfileRemote,
 } from "@/services/masterAdminStore";
 import { getAppBaseUrl } from "@/lib/utils";
 
@@ -55,12 +54,24 @@ const ManageSchoolModalContent: React.FC<{
   onClose: () => void;
   onUpdated: () => void;
 }> = ({ school, isOpen, onClose, onUpdated }) => {
-  const [activeTab, setActiveTab] = useState<"modules" | "credentials" | "status">("modules");
+  const [activeTab, setActiveTab] = useState<
+    "modules" | "branding" | "credentials" | "status"
+  >("modules");
   const [selectedModules, setSelectedModules] = useState<ModuleKey[]>(school.enabledModules);
   const [status, setStatus] = useState<SchoolStatus>(school.status);
-  const [passwordPreview, setPasswordPreview] = useState(school.adminPasswordPreview);
+  const [brandName, setBrandName] = useState(school.name);
+  const [brandCity, setBrandCity] = useState(school.city);
+  const [brandState, setBrandState] = useState(school.state);
+  const [brandTagline, setBrandTagline] = useState(school.branding?.tagline || "");
+  const [brandPrimary, setBrandPrimary] = useState(school.branding?.primaryColor || "#051336");
+  const [brandSecondary, setBrandSecondary] = useState(school.branding?.secondaryColor || "#00BFA6");
+  const [brandLogoUrl, setBrandLogoUrl] = useState(school.branding?.logoUrl || "");
+  const [savingRemote, setSavingRemote] = useState(false);
+  const [newResetPassword, setNewResetPassword] = useState("");
+  const [resetDoneNotice, setResetDoneNotice] = useState("");
   const [isCopied, setIsCopied] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   const toggleModule = (modKey: ModuleKey) => {
     setSelectedModules((prev) =>
@@ -68,35 +79,98 @@ const ManageSchoolModalContent: React.FC<{
     );
   };
 
-  const handleSaveModules = () => {
-    updateSchoolModules(school.id, selectedModules);
-    setFeedbackMsg("Module access permissions updated successfully!");
-    onUpdated();
-    setTimeout(() => setFeedbackMsg(""), 2500);
-  };
-
-  const handleSaveStatus = () => {
-    updateSchoolStatus(school.id, status);
-    setFeedbackMsg(`Tenant status updated to ${status}!`);
-    onUpdated();
-    setTimeout(() => setFeedbackMsg(""), 2500);
-  };
-
-  const handleResetPassword = () => {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789#@";
-    let pwd = "SIQ-";
-    for (let i = 0; i < 6; i++) {
-      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+  const handleSaveModules = async () => {
+    setErrorMsg("");
+    setSavingRemote(true);
+    const res = await updateSchoolModulesRemote(school.id, selectedModules);
+    setSavingRemote(false);
+    if (!res.success) {
+      setErrorMsg(res.error || "Failed to update modules in database.");
+      return;
     }
-    setPasswordPreview(pwd);
-    resetSchoolAdminPassword(school.id, pwd);
-    setFeedbackMsg("New password generated and saved for tenant admin!");
+    setFeedbackMsg("Module access permissions persisted in Neon DB!");
     onUpdated();
     setTimeout(() => setFeedbackMsg(""), 2500);
+  };
+
+  const handleSaveBranding = async () => {
+    setErrorMsg("");
+    setSavingRemote(true);
+    const res = await updateSchoolProfileRemote(school.id, {
+      name: brandName.trim() || school.name,
+      city: brandCity.trim() || school.city,
+      state: brandState.trim() || school.state,
+      tagline: brandTagline.trim(),
+      primaryColor: brandPrimary,
+      secondaryColor: brandSecondary,
+      logoUrl: brandLogoUrl.trim(),
+    });
+    setSavingRemote(false);
+    if (!res.success) {
+      setErrorMsg(res.error || "Failed to save customization in database.");
+      return;
+    }
+    setFeedbackMsg("School branding & customization saved to Neon DB!");
+    onUpdated();
+    setTimeout(() => setFeedbackMsg(""), 2500);
+  };
+
+  const handleSaveStatus = async () => {
+    setErrorMsg("");
+    setSavingRemote(true);
+    const res = await updateSchoolProfileRemote(school.id, { status });
+    setSavingRemote(false);
+    if (!res.success) {
+      setErrorMsg(res.error || "Failed to update school status.");
+      return;
+    }
+    setFeedbackMsg(`Tenant status updated to ${status} in Neon DB!`);
+    onUpdated();
+    setTimeout(() => setFeedbackMsg(""), 2500);
+  };
+
+  const handleResetPassword = async () => {
+    setErrorMsg("");
+    setResetDoneNotice("");
+    const pwd = newResetPassword.trim();
+    if (pwd.length < 8) {
+      setErrorMsg("Enter a new password of at least 8 characters to update in PostgreSQL.");
+      return;
+    }
+    if (!school.adminUserId) {
+      setErrorMsg("Principal user ID is not linked on this school record.");
+      return;
+    }
+
+    setSavingRemote(true);
+    try {
+      const res = await fetch(
+        `/api/master/users/${encodeURIComponent(school.adminUserId)}/reset-password`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ newPassword: pwd }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setErrorMsg(data?.message || data?.error || "Failed to update password in database.");
+        return;
+      }
+      setNewResetPassword("");
+      setResetDoneNotice(`Updated password hashed cleanly in DB for ${school.adminUsername}.`);
+      setFeedbackMsg("Tenant admin password reset and persisted in PostgreSQL!");
+      onUpdated();
+      setTimeout(() => setFeedbackMsg(""), 3000);
+    } catch {
+      setErrorMsg("Network error while resetting password.");
+    } finally {
+      setSavingRemote(false);
+    }
   };
 
   const copyCredentials = () => {
-    const text = `SchoolIQ School Login:\nPortal: ${getAppBaseUrl()}/portal/${encodeURIComponent(school.schoolCode)}\nSchool Code: ${school.schoolCode}\nUsername: ${school.adminUsername}\nPassword: ${passwordPreview}`;
+    const text = `SchoolIQ School Portal:\nPortal: ${getAppBaseUrl()}/portal/${encodeURIComponent(school.schoolCode)}\nSchool Code: ${school.schoolCode}\nUsername: ${school.adminUsername}`;
     navigator.clipboard.writeText(text);
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2000);
@@ -159,6 +233,17 @@ const ManageSchoolModalContent: React.FC<{
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab("branding")}
+            className={`pb-2 transition-colors border-b-2 ${
+              activeTab === "branding"
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-slate-500 hover:text-slate-900"
+            }`}
+          >
+            Branding &amp; Customization
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab("credentials")}
             className={`pb-2 transition-colors border-b-2 ${
               activeTab === "credentials"
@@ -182,6 +267,12 @@ const ManageSchoolModalContent: React.FC<{
         </div>
 
         {/* Feedback message */}
+        {errorMsg && (
+          <div className="bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium px-3 py-2 rounded-lg">
+            {errorMsg}
+          </div>
+        )}
+
         {feedbackMsg && (
           <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium px-3 py-2 rounded-lg flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -246,6 +337,126 @@ const ManageSchoolModalContent: React.FC<{
           </div>
         )}
 
+        {/* TAB 1.5: BRANDING & CUSTOMIZATION */}
+        {activeTab === "branding" && (
+          <div className="space-y-4">
+            <div>
+              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                School Portal Customization
+              </h4>
+              <p className="text-[11px] text-slate-500">
+                Customize school display name, tagline, logo URL, and portal theme colors stored in Neon DB.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="sm:col-span-2">
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  School Display Name
+                </label>
+                <input
+                  type="text"
+                  value={brandName}
+                  onChange={(e) => setBrandName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  City
+                </label>
+                <input
+                  type="text"
+                  value={brandCity}
+                  onChange={(e) => setBrandCity(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  State
+                </label>
+                <input
+                  type="text"
+                  value={brandState}
+                  onChange={(e) => setBrandState(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  Portal Tagline / Motto
+                </label>
+                <input
+                  type="text"
+                  value={brandTagline}
+                  onChange={(e) => setBrandTagline(e.target.value)}
+                  placeholder="e.g. Inspiring Excellence & Innovation"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  Logo URL
+                </label>
+                <input
+                  type="text"
+                  value={brandLogoUrl}
+                  onChange={(e) => setBrandLogoUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  Primary Color
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={brandPrimary}
+                    onChange={(e) => setBrandPrimary(e.target.value)}
+                    className="h-9 w-12 rounded border border-slate-200 cursor-pointer"
+                  />
+                  <span className="font-mono text-xs text-slate-600">{brandPrimary}</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                  Secondary Accent Color
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={brandSecondary}
+                    onChange={(e) => setBrandSecondary(e.target.value)}
+                    className="h-9 w-12 rounded border border-slate-200 cursor-pointer"
+                  />
+                  <span className="font-mono text-xs text-slate-600">{brandSecondary}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <Button
+                size="sm"
+                onClick={handleSaveBranding}
+                disabled={savingRemote}
+                className="text-xs"
+              >
+                <Save className="w-3.5 h-3.5 mr-1.5" />
+                {savingRemote ? "Saving..." : "Save Customization"}
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* TAB 2: CREDENTIALS */}
         {activeTab === "credentials" && (
           <div className="space-y-4">
@@ -283,15 +494,22 @@ const ManageSchoolModalContent: React.FC<{
 
               <div>
                 <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                  Current / Temporary Password
+                  Set New Password (stored bcrypt-hashed in PostgreSQL)
                 </label>
                 <div className="flex items-center gap-2">
-                  <div className="font-mono text-sm font-bold text-amber-600 bg-white border border-slate-200 px-3 py-2 rounded-lg flex-1">
-                    {passwordPreview}
-                  </div>
+                  <input
+                    type="password"
+                    minLength={8}
+                    placeholder="Enter new password (min 8 chars)"
+                    value={newResetPassword}
+                    onChange={(e) => setNewResetPassword(e.target.value)}
+                    className="font-mono text-xs text-slate-900 bg-white border border-slate-200 px-3 py-2 rounded-lg flex-1"
+                  />
                   <Button
+                    type="button"
                     variant="outline"
                     size="sm"
+                    disabled={savingRemote || newResetPassword.trim().length < 8}
                     onClick={handleResetPassword}
                     className="shrink-0 text-xs"
                   >
@@ -299,12 +517,17 @@ const ManageSchoolModalContent: React.FC<{
                     Reset Password
                   </Button>
                 </div>
+                {resetDoneNotice && (
+                  <p className="text-[11px] text-emerald-700 font-semibold mt-1.5">
+                    {resetDoneNotice}
+                  </p>
+                )}
               </div>
 
               <div className="pt-2 flex justify-end">
                 <Button variant="outline" size="sm" onClick={copyCredentials} className="text-xs">
                   <Copy className="w-3.5 h-3.5 mr-1.5" />
-                  {isCopied ? "Copied to Clipboard!" : "Copy Full Login Credentials"}
+                  {isCopied ? "Copied to Clipboard!" : "Copy Portal Login Details"}
                 </Button>
               </div>
             </div>

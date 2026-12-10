@@ -2,8 +2,6 @@
 
 import { Student } from "@/types/students";
 import { HardwarePunchLog, PunchSource, StudentAttendanceEntry } from "@/types/attendance";
-import { MOCK_STUDENTS } from "@/data/students/mockData";
-import { MOCK_STUDENT_ATTENDANCE_LIST } from "@/data/attendance/mockData";
 import { recordAttendanceToTenant } from "./tenantDataStore";
 import { getActiveAuthSession } from "./masterAdminStore";
 
@@ -94,16 +92,15 @@ export const playKioskSound = (type: "success" | "duplicate" | "error") => {
   }
 };
 
-// 1. Get all students (seeded + newly admitted)
 export const getActiveStudents = (): Student[] => {
-  if (typeof window === "undefined") return MOCK_STUDENTS;
+  if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.STUDENTS);
-    if (!raw) return MOCK_STUDENTS;
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : MOCK_STUDENTS;
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return MOCK_STUDENTS;
+    return [];
   }
 };
 
@@ -136,16 +133,15 @@ export const getHardwarePunchLogs = (): HardwarePunchLog[] => {
   }
 };
 
-// 4. Get student daily attendance entries
 export const getActiveAttendanceEntries = (): StudentAttendanceEntry[] => {
-  if (typeof window === "undefined") return MOCK_STUDENT_ATTENDANCE_LIST;
+  if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.ATTENDANCE_ENTRIES);
-    if (!raw) return MOCK_STUDENT_ATTENDANCE_LIST;
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : MOCK_STUDENT_ATTENDANCE_LIST;
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return MOCK_STUDENT_ATTENDANCE_LIST;
+    return [];
   }
 };
 

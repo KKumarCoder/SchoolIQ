@@ -11,7 +11,7 @@ import {
   SubscriptionPlan,
   SchoolTenant,
 } from "@/types/masterAdmin";
-import { registerNewSchoolTenant } from "@/services/masterAdminStore";
+import { syncSchoolsFromDb } from "@/services/masterAdminStore";
 import { getAppBaseUrl } from "@/lib/utils";
 
 interface SchoolRegistrationModalProps {
@@ -35,7 +35,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
   const [udiseNumber, setUdiseNumber] = useState("");
 
   const [city, setCity] = useState("");
-  const [state, setState] = useState("Uttar Pradesh");
+  const [state, setState] = useState("");
   const [address, setAddress] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [contactEmail, setContactEmail] = useState("");
@@ -43,7 +43,14 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
   const [principalName, setPrincipalName] = useState("");
 
   const [adminUsername, setAdminUsername] = useState("");
-  const [adminPasswordPreview, setAdminPasswordPreview] = useState("SchoolIQ@2026");
+  const [adminPasswordPreview, setAdminPasswordPreview] = useState(() => {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789#@";
+    let pwd = "SIQ-";
+    for (let i = 0; i < 8; i++) {
+      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return pwd;
+  });
   const [plan, setPlan] = useState<SubscriptionPlan>("Enterprise");
   const [studentCapacity, setStudentCapacity] = useState(2500);
   const [staffCapacity, setStaffCapacity] = useState(150);
@@ -136,10 +143,10 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       currentStaffCount: 0,
 
       principalName: principalName.trim() || "Principal",
-      principalEmail: adminUsername.trim(),
-      principalPhone: contactPhone.trim() || "+91 98765 43210",
-      contactEmail: contactEmail.trim() || adminUsername.trim(),
-      contactPhone: contactPhone.trim() || "+91 98765 43210",
+      principalEmail: adminUsername.trim().toLowerCase(),
+      principalPhone: contactPhone.trim() || "",
+      contactEmail: (contactEmail.trim() || adminUsername.trim()).toLowerCase(),
+      contactPhone: contactPhone.trim() || "",
 
       status: "Active" as const,
       plan,
@@ -154,24 +161,68 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
         rfidGateBoomBarrier: rfidGate,
         gpsTrackingEnabled: true,
       },
-      adminUsername: adminUsername.trim(),
+      adminUsername: adminUsername.trim().toLowerCase(),
       adminPasswordPreview: adminPasswordPreview.trim(),
     };
 
     try {
-      await fetch("/api/master/schools", {
+      const dbRes = await fetch("/api/master/schools", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, sendOnboardingEmail: false }),
       });
-    } catch (e) {
-      console.warn("Neon DB persistence warning:", e);
-    }
 
-    const newTenant = registerNewSchoolTenant(payload);
-    setIsSubmitting(false);
-    setRegisteredSchool(newTenant);
-    onSchoolRegistered(newTenant);
+      const dbData = await dbRes.json().catch(() => ({}));
+      if (!dbRes.ok || !dbData.success) {
+        throw new Error(
+          dbData.message || dbData.error || "Failed to save school in database."
+        );
+      }
+
+      await syncSchoolsFromDb();
+
+      const newTenant: SchoolTenant = {
+        ...payload,
+        id: dbData.tenant?.id || `db-${Date.now()}`,
+        enabledModules: (dbData.tenant?.enabledModules ||
+          payload.enabledModules) as ModuleKey[],
+        createdAt: new Date().toISOString().split("T")[0],
+      };
+
+      // Dispatch single onboarding email via Resend
+      try {
+        await fetch("/api/master/send-onboarding-email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            schoolName: newTenant.name,
+            schoolCode: newTenant.schoolCode,
+            principalName: newTenant.principalName,
+            adminUsername: newTenant.adminUsername,
+            adminPasswordPreview: newTenant.adminPasswordPreview,
+            plan: newTenant.plan,
+            enabledModules: newTenant.enabledModules,
+            contactEmail: newTenant.contactEmail || newTenant.adminUsername,
+            loginUrl: `${getAppBaseUrl()}/portal/${encodeURIComponent(
+              newTenant.schoolCode
+            )}`,
+          }),
+        });
+      } catch (emailErr) {
+        console.warn("Resend onboarding email warning:", emailErr);
+      }
+
+      setIsSubmitting(false);
+      setRegisteredSchool(newTenant);
+      onSchoolRegistered(newTenant);
+    } catch (err: unknown) {
+      setIsSubmitting(false);
+      alert(
+        err instanceof Error
+          ? err.message
+          : "Database error while onboarding school."
+      );
+    }
   };
 
   const resetForm = () => {

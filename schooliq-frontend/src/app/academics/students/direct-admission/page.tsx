@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
-import { DirectAdmissionFormView } from "@/components/students/direct-admission/DirectAdmissionFormView";
+import { StudentRegistrationFormView } from "@/components/students/registration/StudentRegistrationFormView";
 
 export const metadata = {
   title: "Direct Admission & Immediate Enrollment — SchoolIQ",
-  description: "One-step instant student enrollment with APAAR, PEN, UDISE+, Sibling intelligence, and house allotment.",
+  description: "One-step student admission with custom school class/house/transport inputs and live Student Master sync.",
 };
 
 export default function DirectAdmissionPage() {
@@ -17,9 +17,8 @@ export default function DirectAdmissionPage() {
           </div>
         }
       >
-        <DirectAdmissionFormView />
+        <StudentRegistrationFormView mode="direct" />
       </Suspense>
     </DashboardLayout>
   );
 }
-

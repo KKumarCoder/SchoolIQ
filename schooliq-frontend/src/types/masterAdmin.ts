@@ -198,9 +198,11 @@ export interface SchoolTenant {
   plan: SubscriptionPlan;
   academicSession: string; // e.g. "2026-2027"
   sessionStartMonth: "April" | "June";
+  regType?: string;
   subscriptionStartDate: string;
   subscriptionEndDate: string;
   contractValueInr?: number;
+  dedicatedTableName?: string;
 
   // Modules & Hardware
   enabledModules: ModuleKey[];
@@ -217,8 +219,9 @@ export interface SchoolTenant {
   branding?: SchoolBranding;
 
   // Super Admin Credentials
+  adminUserId?: string;
   adminUsername: string;
-  adminPasswordPreview: string; // Initial/reset password displayed for provisioning
+  adminPasswordPreview: string; // Temporary display only at initial creation time
   createdAt: string;
 }
 

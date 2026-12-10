@@ -13,6 +13,7 @@ import {
   Circle,
   Cpu,
   Crown,
+  Headphones,
   LayoutDashboard,
   School,
   Search,
@@ -24,7 +25,10 @@ import { NavigationGroup } from "@/types/dashboard";
 import { cn } from "@/lib/utils";
 import { getActiveAuthSession } from "@/services/masterAdminStore";
 import { ModuleKey } from "@/types/masterAdmin";
-import { isGroupAllowedForRole } from "@/lib/rbac";
+import {
+  GROUP_MODULE_REQUIREMENTS,
+  isGroupAllowedForRole,
+} from "@/lib/rbac";
 
 const GROUP_MODULE_MAP: Record<string, ModuleKey[]> = {
   overview: [],
@@ -85,19 +89,53 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
     users: false,
   });
 
-  const [activeSession, setActiveSession] = useState(() => getActiveAuthSession());
+  const [activeSession, setActiveSession] = useState<ReturnType<typeof getActiveAuthSession> | null>(null);
+  const [openTicketsBadge, setOpenTicketsBadge] = useState<number>(0);
+  const [currentSearch, setCurrentSearch] = useState("");
+
+  const isMasterAdminRoute = pathname.startsWith("/master-admin");
 
   React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raf = requestAnimationFrame(() => {
+      setCurrentSearch(window.location.search || "");
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [pathname]);
+
+  React.useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      setActiveSession(getActiveAuthSession());
+    });
     const handleUpdate = () => {
       setActiveSession(getActiveAuthSession());
     };
     window.addEventListener("schooliq_session_updated", handleUpdate);
     window.addEventListener("schooliq_tenants_updated", handleUpdate);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener("schooliq_session_updated", handleUpdate);
       window.removeEventListener("schooliq_tenants_updated", handleUpdate);
     };
   }, []);
+
+  React.useEffect(() => {
+    if (!isMasterAdminRoute) return;
+    let active = true;
+    fetch("/api/master/tickets?status=OPEN", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.success) {
+          setOpenTicketsBadge(Number(data.openCount || 0));
+        }
+      })
+      .catch(() => {
+        // leave badge empty on error
+      });
+    return () => {
+      active = false;
+    };
+  }, [isMasterAdminRoute]);
 
   const schoolEnabledModules = useMemo(
     () => activeSession?.tenant?.enabledModules || [],
@@ -110,15 +148,15 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
       if (!isGroupAllowedForRole(activeRole, groupId)) {
         return false;
       }
-      if (schoolEnabledModules.length === 0) return true;
-      const required = GROUP_MODULE_MAP[groupId];
+      if (activeSession?.userType === "MASTER_ADMIN" && schoolEnabledModules.length === 0) {
+        return true;
+      }
+      const required = GROUP_MODULE_REQUIREMENTS[groupId] || GROUP_MODULE_MAP[groupId];
       if (!required || required.length === 0) return true;
-      return required.some((mod) => schoolEnabledModules.includes(mod));
+      return required.some((mod) => schoolEnabledModules.includes(mod as ModuleKey));
     },
-    [activeRole, schoolEnabledModules]
+    [activeRole, activeSession?.userType, schoolEnabledModules]
   );
-
-  const isMasterAdminRoute = pathname.startsWith("/master-admin");
 
   const toggleMasterSubItem = (id: string) => {
     setOpenMasterSubItems((prev) => ({
@@ -128,21 +166,21 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
   };
 
   // Toggle group open/close
-  const toggleGroup = (groupId: string) => {
+  const toggleGroup = (groupId: string, currentlyOpen?: boolean) => {
     setOpenGroups((prev) => ({
       ...prev,
-      [groupId]: !prev[groupId],
+      [groupId]: currentlyOpen !== undefined ? !currentlyOpen : !prev[groupId],
     }));
   };
 
   // Safe icon component resolver
-  const renderIcon = (iconName: string, isActive: boolean) => {
+  const renderIcon = (iconName: string, isCutoutActive: boolean) => {
     const IconComponent = resolveLucideIcon(iconName, Circle);
     return (
       <IconComponent
         className={cn(
           "h-4 w-4 shrink-0 transition-colors",
-          isActive ? "text-white" : "text-[#7B91B0] group-hover:text-white"
+          isCutoutActive ? "text-[#083B7E]" : "text-[#7B91B0] group-hover:text-white"
         )}
       />
     );
@@ -195,8 +233,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
         suppressHydrationWarning
         className={cn(
           "fixed top-0 bottom-0 left-0 z-40 flex flex-col",
-          "w-64 bg-[#051336] text-white shadow-2xl",
-          "transition-all duration-300 ease-in-out select-none border-r border-white/5",
+          "w-64 bg-[#051336] text-white shadow-2xl lg:shadow-none",
+          "transition-all duration-300 ease-in-out select-none",
           // Desktop toggle: isOpen ? visible : hidden offscreen
           isOpen ? "lg:translate-x-0" : "lg:-translate-x-full",
           // Mobile toggle: isMobileOpen ? visible : hidden offscreen
@@ -254,14 +292,14 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
         </div>
 
         {/* Scrollable Navigation Groups (Accordion Dropdowns) */}
-        <div className="navy-scrollbar flex-1 overflow-y-auto min-h-0 px-3.5 pt-2 pb-8 space-y-3">
+        <div className="navy-scrollbar flex-1 overflow-y-auto overflow-x-hidden min-h-0 pl-3.5 pr-0 pt-3 pb-8 space-y-3">
           {isMasterAdminRoute ? (
             /* =========================================================================
                MASTER ADMIN CONSOLE SIDEBAR (EXACT 10 APPROVED PRIMARY NAVIGATION ITEMS)
                ========================================================================= */
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               {/* Master Admin Header Pill */}
-              <div className="mb-2">
+              <div className="mb-2.5 pr-3.5">
                 <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-900/60 to-indigo-950/80 border border-blue-400/30 text-xs font-bold text-amber-300 shadow-xs">
                   <span className="flex items-center gap-1.5">
                     <Crown className="h-3.5 w-3.5 text-amber-400" />
@@ -289,6 +327,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                     item.href === "/master-admin"
                       ? pathname === "/master-admin"
                       : pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const isCutoutActive = isActive && !hasSubItems;
 
                   return (
                     <div key={item.id} className="space-y-0.5">
@@ -299,12 +338,12 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                           }
                         }}
                         className={cn(
-                          "group flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all duration-150 select-none cursor-pointer",
-                          isActive && !hasSubItems
-                            ? "bg-gradient-to-r from-[#00D4B2] to-[#0084FF] text-white font-bold shadow-md shadow-cyan-500/25"
+                          "group flex items-center justify-between pl-3.5 py-2.5 text-xs transition-all duration-150 select-none cursor-pointer",
+                          isCutoutActive
+                            ? "sidebar-active-cutout pr-4 my-1.5"
                             : isActive
-                              ? "bg-white/[0.08] text-white font-bold"
-                              : "text-[#94A3B8] hover:bg-white/[0.08] hover:text-white"
+                              ? "mr-3.5 pr-3 rounded-xl bg-white/[0.10] text-white font-bold"
+                              : "mr-3.5 pr-3 rounded-xl text-[#94A3B8] font-medium hover:bg-white/[0.08] hover:text-white"
                         )}
                       >
                         <Link
@@ -319,14 +358,14 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                           }}
                           className="flex items-center gap-2.5 truncate flex-1"
                         >
-                          {renderIcon(item.iconName, isActive)}
+                          {renderIcon(item.iconName, isCutoutActive)}
                           <span className="truncate">{item.label}</span>
                         </Link>
 
                         <div className="flex items-center gap-1.5 shrink-0 ml-1">
-                          {item.badge && (
+                          {item.id === "support" && openTicketsBadge > 0 && (
                             <span className="px-1.5 py-0.2 rounded-full bg-red-500/90 text-[10px] font-bold text-white shadow-2xs">
-                              {item.badge}
+                              {openTicketsBadge}
                             </span>
                           )}
                           {hasSubItems && (
@@ -350,29 +389,42 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
 
                       {/* Dropdown Sub-Items (All Modules from Screenshot) */}
                       {hasSubItems && isSubOpen && (
-                        <div className="pl-4 pr-1 py-1 space-y-0.5 border-l border-white/10 ml-4 animate-in slide-in-from-top-1 duration-150">
+                        <div className="pl-3.5 pr-0 py-1 space-y-0.5 border-l border-white/10 ml-4 animate-in slide-in-from-top-1 duration-150">
                           {item.subItems!.map((sub) => {
-                            const isSubActive =
-                              pathname === sub.href ||
-                              (sub.href === "/master-admin/schools/register" &&
-                                pathname === "/master-admin/register") ||
-                              (sub.href.includes("?module=") &&
-                                typeof window !== "undefined" &&
-                                window.location.search.includes(sub.href.split("?")[1]));
+                            const hasModuleQuery = currentSearch.includes("module=");
+                            const isSubActive = sub.href.includes("?module=")
+                              ? currentSearch.includes(sub.href.split("?")[1])
+                              : sub.href === "/master-admin/modules"
+                                ? pathname === "/master-admin/modules" && !hasModuleQuery
+                                : pathname === sub.href ||
+                                  (sub.href === "/master-admin/schools/register" &&
+                                    pathname === "/master-admin/register");
 
                             return (
                               <Link
                                 key={sub.label}
                                 href={sub.href}
-                                onClick={handleLinkClick}
+                                onClick={() => {
+                                  if (sub.href.includes("?module=")) {
+                                    setCurrentSearch(`?${sub.href.split("?")[1]}`);
+                                  } else {
+                                    setCurrentSearch("");
+                                  }
+                                  handleLinkClick();
+                                }}
                                 className={cn(
-                                  "flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors select-none",
+                                  "flex items-center gap-2 pl-3 py-1.5 text-[11.5px] transition-all select-none",
                                   isSubActive
-                                    ? "text-teal-300 font-bold bg-white/[0.08]"
-                                    : "text-slate-400 hover:text-white hover:bg-white/[0.04]"
+                                    ? "sidebar-active-cutout pr-4 my-1.5"
+                                    : "mr-3.5 pr-2.5 rounded-lg font-medium text-slate-300/85 hover:text-white hover:bg-white/[0.06]"
                                 )}
                               >
-                                <span className="w-1.5 h-1.5 rounded-full bg-current shrink-0 opacity-70" />
+                                <span
+                                  className={cn(
+                                    "w-1.5 h-1.5 rounded-full shrink-0",
+                                    isSubActive ? "bg-[#083B7E]" : "bg-current opacity-70"
+                                  )}
+                                />
                                 <span className="truncate">{sub.label}</span>
                               </Link>
                             );
@@ -385,7 +437,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               </div>
 
               {/* Bottom Multi-School ERP Card (Approved Design from Screenshot) */}
-              <div className="pt-3">
+              <div className="pt-3 pr-3.5">
                 <div className="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-950/70 via-blue-950/60 to-slate-900/90 border border-indigo-500/20 shadow-lg relative overflow-hidden">
                   <div className="flex items-center gap-2.5 mb-2">
                     <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-cyan-400 via-indigo-500 to-purple-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/30 shrink-0">
@@ -414,7 +466,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               </div>
 
               {/* Switch to School ERP View */}
-              <div className="pt-1">
+              <div className="pt-1 pr-3.5">
                 <Link
                   href="/"
                   onClick={handleLinkClick}
@@ -435,8 +487,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
             <>
               {/* Active School Dashboard Link */}
               <div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between px-2.5 py-1 rounded-md bg-teal-500/10 border border-teal-400/20 text-[9.5px] font-bold text-teal-300 uppercase tracking-wider">
+                <div className="space-y-2">
+                  <div className="mr-3.5 flex items-center justify-between px-2.5 py-1 rounded-md bg-teal-500/10 border border-teal-400/20 text-[9.5px] font-bold text-teal-300 uppercase tracking-wider">
                     <span className="flex items-center gap-1.5">
                       <School className="h-3 w-3 text-teal-400" />
                       School Tenant Workspace
@@ -447,13 +499,18 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                     href="/"
                     onClick={handleLinkClick}
                     className={cn(
-                      "flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-bold text-xs transition-all shadow-md",
+                      "group flex items-center gap-3 pl-3.5 py-2.5 text-xs transition-all duration-150",
                       pathname === "/"
-                        ? "bg-gradient-to-r from-[#00D4B2] to-[#0084FF] text-white shadow-cyan-500/25"
-                        : "text-slate-300 hover:bg-white/10 hover:text-white"
+                        ? "sidebar-active-cutout pr-4 my-1.5"
+                        : "mr-3.5 pr-3.5 rounded-xl font-bold text-slate-300 hover:bg-white/10 hover:text-white"
                     )}
                   >
-                    <LayoutDashboard className="h-4.5 w-4.5" />
+                    <LayoutDashboard
+                      className={cn(
+                        "h-4.5 w-4.5 shrink-0",
+                        pathname === "/" ? "text-[#083B7E]" : "text-[#7B91B0] group-hover:text-white"
+                      )}
+                    />
                     <span>School Dashboard</span>
                   </Link>
                 </div>
@@ -468,39 +525,44 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                     isGroupAllowedForTenant(group.id)
                 )
                 .map((group: NavigationGroup) => {
+                  const hasActiveChild = group.items.some(
+                    (item) =>
+                      pathname === item.href ||
+                      (item.href === "/admissions/overview" && pathname === "/admissions")
+                  );
                   const isGroupOpen = searchQuery
                     ? true
-                    : (openGroups[group.id] ?? false);
-
-                  const hasActiveChild = group.items.some(
-                    (item) => pathname === item.href
-                  );
+                    : openGroups[group.id] ?? hasActiveChild;
 
                   return (
                     <div key={group.id} className="space-y-1">
-                      <button
-                        suppressHydrationWarning
-                        onClick={() => toggleGroup(group.id)}
-                        className={cn(
-                          "flex w-full items-center justify-between px-3 py-1.5 rounded-lg text-[11px] font-bold tracking-wider uppercase transition-colors cursor-pointer select-none",
-                          hasActiveChild
-                            ? "text-teal-300 bg-white/[0.04]"
-                            : "text-[#6882A9] hover:text-white hover:bg-white/[0.04]"
-                        )}
-                      >
-                        <span className="truncate">{group.title}</span>
-                        <ChevronDown
+                      <div className="pr-3.5">
+                        <button
+                          suppressHydrationWarning
+                          onClick={() => toggleGroup(group.id, isGroupOpen)}
                           className={cn(
-                            "h-3.5 w-3.5 text-slate-400 transition-transform duration-200 shrink-0 ml-1",
-                            isGroupOpen ? "rotate-180 text-teal-400" : "rotate-0"
+                            "flex w-full items-center justify-between px-3 py-1.5 rounded-lg text-[11px] font-bold tracking-wider uppercase transition-colors cursor-pointer select-none",
+                            hasActiveChild
+                              ? "text-teal-300 bg-white/[0.06]"
+                              : "text-[#6882A9] hover:text-white hover:bg-white/[0.04]"
                           )}
-                        />
-                      </button>
+                        >
+                          <span className="truncate">{group.title}</span>
+                          <ChevronDown
+                            className={cn(
+                              "h-3.5 w-3.5 text-slate-400 transition-transform duration-200 shrink-0 ml-1",
+                              isGroupOpen ? "rotate-180 text-teal-400" : "rotate-0"
+                            )}
+                          />
+                        </button>
+                      </div>
 
                       {isGroupOpen && (
                         <div className="space-y-0.5 pt-0.5 pl-1 animate-in fade-in duration-150">
                           {group.items.map((item) => {
-                            const isActive = pathname === item.href;
+                            const isActive =
+                              pathname === item.href ||
+                              (item.href === "/admissions/overview" && pathname === "/admissions");
 
                             return (
                               <Link
@@ -508,10 +570,10 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                                 href={item.href}
                                 onClick={handleLinkClick}
                                 className={cn(
-                                  "group flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-all duration-150",
+                                  "group flex items-center gap-3 pl-3.5 py-2 text-xs transition-all duration-150",
                                   isActive
-                                    ? "bg-gradient-to-r from-[#00D4B2] to-[#0084FF] text-white font-bold shadow-md"
-                                    : "text-[#94A3B8] hover:bg-white/[0.08] hover:text-white"
+                                    ? "sidebar-active-cutout pr-4 my-1.5"
+                                    : "mr-3.5 pr-3 rounded-xl font-medium text-[#94A3B8] hover:bg-white/[0.08] hover:text-white"
                                 )}
                               >
                                 {renderIcon(item.iconName, isActive)}
@@ -524,6 +586,30 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                     </div>
                   );
                 })}
+
+              {/* School Help & Support Desk Link (Always available to every school member) */}
+              <div className="pt-3 mt-2 border-t border-white/10">
+                <Link
+                  href="/support"
+                  onClick={handleLinkClick}
+                  className={cn(
+                    "group flex items-center gap-3 pl-3.5 py-2.5 text-xs transition-all duration-150",
+                    pathname === "/support"
+                      ? "sidebar-active-cutout pr-4 my-1.5"
+                      : "mr-3.5 pr-3 rounded-xl font-semibold text-slate-300 hover:bg-white/[0.08] hover:text-white"
+                  )}
+                >
+                  <Headphones
+                    className={cn(
+                      "h-4 w-4 shrink-0 transition-colors",
+                      pathname === "/support"
+                        ? "text-[#083B7E]"
+                        : "text-cyan-400 group-hover:text-white"
+                    )}
+                  />
+                  <span className="truncate">Help &amp; Support Chat</span>
+                </Link>
+              </div>
             </>
           )}
         </div>

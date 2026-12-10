@@ -28,8 +28,9 @@ model User {
 
   sessions      Session[]
   accounts      Account[]
-  memberships   TenantMembership[]
-  auditLogs     AuditLog[]
+  memberships    TenantMembership[]
+  auditLogs      AuditLog[]
+  supportTickets SupportTicket[]
 
   @@map("users")
 }
@@ -111,27 +112,56 @@ model Tenant {
   affiliationBoard BoardAffiliation @default(CBSE)
   affiliationNo    String?
   udiseNumber      String?
+  schoolCategory   String           @default("Co-Educational")
+  schoolType       String           @default("Day School")
+  mediumOfInstruction String        @default("English")
   status           OnboardingStatus @default(PENDING)
   
-  // Contacts
+  // Contacts & Stakeholders
+  principalName    String?
+  principalEmail   String?
+  principalPhone   String?
+  chairmanName     String?
+  chairmanContact  String?
+  chiefAccountantName    String?
+  chiefAccountantContact String?
   contactEmail     String
   contactPhone     String
   schoolWebsite    String?
   
-  // Campus Address
+  // Campus Address & Capacity
   campusAddress    String
+  landmark         String?
+  villageOrSector  String?
   city             String
+  district         String?
   state            String
   postalCode       String
   country          String           @default("India")
+  latitude         String?
+  longitude        String?
+  totalClassrooms  Int              @default(30)
+  studentCapacity  Int              @default(1000)
+  staffCapacity    Int              @default(100)
+  totalBusFleet    Int              @default(0)
+  sessionStartMonth String          @default("April")
+  regType          String           @default("Enterprise Annual Contract")
   
-  // Branding
-  logoUrl          String?
-  crestUrl         String?
-  primaryColor     String           @default("#051336")
-  secondaryColor   String           @default("#00BFA6")
-  subdomain        String?          @unique
-  isDemo           Boolean          @default(false)
+  // Branding & Physical Isolation Table Metadata
+  logoUrl                     String?
+  crestUrl                    String?
+  olympiadLogoUrl             String?
+  coordinatorSignatureUrl     String?
+  coordinatorName             String?
+  coordinatorDesignation      String?
+  resultCardTemplate          String         @default("OLYMPIAD_CLASSIC")
+  resultCardBrandingUpdatedAt DateTime?
+  primaryColor                String         @default("#051336")
+  secondaryColor     String         @default("#00BFA6")
+  tagline            String?
+  subdomain          String?        @unique
+  dedicatedTableName String?        @unique
+  isDemo             Boolean        @default(false)
   
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
@@ -147,14 +177,58 @@ model Tenant {
   attendanceEvents AttendanceEvent[]
   dailyAttendances DailyAttendance[]
   hardwareConfig   HardwareConfig?
+  bankAccount      TenantBankAccount?
   auditLogs        AuditLog[]
   enquiries        Enquiry[]
   enquiryFollowUps EnquiryFollowUp[]
   admissionApplications AdmissionApplication[]
+  supportTickets   SupportTicket[]
+  subjects         Subject[]
+  exams            Exam[]
+  examSections     ExamSection[]
+  questions        Question[]
+  questionOptions  QuestionOption[]
+  examQuestions    ExamQuestion[]
+  paperSets        PaperSet[]
+  answerKeys       AnswerKey[]
+  studentExams     StudentExam[]
+  omrTemplates     OmrTemplate[]
+  omrGenerationJobs OmrGenerationJob[]
+  omrSheets        OmrSheet[]
+  omrScanJobs      OmrScanJob[]
+  omrScanPages     OmrScanPage[]
+  omrScanResponses OmrScanResponse[]
+  examEvaluations  ExamEvaluation[]
+  studentResults   StudentExamResult[]
+  questionEvaluations QuestionEvaluation[]
+  resultPublications ResultPublication[]
+  resultRevisions  ResultRevision[]
+  notificationEvents      NotificationEvent[]
+  emailDeliveryLogs       EmailDeliveryLog[]
+  notificationPreferences NotificationPreference[]
 
   @@index([schoolCode])
   @@index([status])
   @@map("tenants")
+}
+
+model TenantBankAccount {
+  id                     String   @id @default(uuid())
+  tenantId               String   @unique
+  accountName            String
+  bankName               String
+  accountNumberEncrypted String
+  accountNumberLast4     String
+  ifscCode               String
+  branch                 String?
+  upiVpaEncrypted        String?
+  upiVpaMasked           String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  tenant                 Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_bank_accounts")
 }
 
 model Branch {
@@ -188,6 +262,7 @@ model AcademicSession {
 
   tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   classes    Class[]
+  exams      Exam[]
 
   @@unique([tenantId, name])
   @@map("academic_sessions")
@@ -211,12 +286,13 @@ enum RoleScope {
 }
 
 model TenantMembership {
-  id          String    @id @default(uuid())
-  userId      String
-  tenantId    String?   // null for Platform Super Admins
-  role        RoleScope
-  designation String?
-  isActive    Boolean   @default(true)
+  id            String    @id @default(uuid())
+  userId        String
+  tenantId      String?   // null for Platform Super Admins
+  role          RoleScope
+  designation   String?
+  assignedScope Json?     // Optional { classIds?: string[]; subjectIds?: string[] } scope for TEACHER
+  isActive      Boolean   @default(true)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -387,6 +463,8 @@ model Class {
   branch            Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
   academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Cascade)
   sections          Section[]
+  exams             Exam[]
+  questions         Question[]
 
   @@unique([tenantId, branchId, academicSessionId, name])
   @@map("classes")
@@ -403,16 +481,25 @@ model Section {
 
   class      Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
   students   Student[]
+  exams      Exam[]
 
   @@unique([classId, name])
   @@map("sections")
 }
 
+enum StudentRecordType {
+  REGULAR
+  EXAM_CANDIDATE
+}
+
 model Student {
-  id              String            @id @default(uuid())
-  tenantId        String
-  sectionId       String
-  admissionNo     String            // Unique per school
+  id                 String            @id @default(uuid())
+  tenantId           String
+  sectionId          String
+  recordType         StudentRecordType @default(REGULAR)
+  expoCampaign       String?
+  externalSchoolName String?
+  admissionNo        String            // Unique per school
   rollNo          String?
   firstName       String
   lastName        String
@@ -420,13 +507,33 @@ model Student {
   dateOfBirth     DateTime          @db.Date
   bloodGroup      String?
   photoUrl        String?
-  
+  admissionDate   DateTime?         @db.Date
+  category        String?
+  religion        String?
+  caste           String?
+  nationality     String?           @default("Indian")
+  aadhaarNo       String?
+  apaarId         String?
+  penNo           String?
+  srnNo           String?
+  familyId        String?
+  houseName       String?
+  houseRole       String?
+  board           String?
+  stream          String?
+  optionalSubject String?
+  secondLanguage  String?
+  thirdLanguage   String?
+  transportOpted  Boolean           @default(false)
+  extendedProfile Json?             // Transport details, addresses, previous school, medical, siblingIds, referredBy, docs
+
   // Cryptographic Revocable QR Token Security
   qrTokenHash     String            @unique // SHA-256 of revocable random token
   qrTokenIssuedAt DateTime          @default(now())
   qrTokenRevoked  Boolean           @default(false)
   
   status          String            @default("ACTIVE") // ACTIVE, ALUMNI, TRANSFERRED
+  userId          String?           @unique
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
@@ -435,8 +542,14 @@ model Student {
   guardians       Guardian[]
   attendanceEvents AttendanceEvent[]
   dailyAttendances DailyAttendance[]
+  application     AdmissionApplication?
+  studentExams    StudentExam[]
+  omrSheets       OmrSheet[]
+  omrScanPages    OmrScanPage[]
+  results         StudentExamResult[]
 
   @@unique([tenantId, admissionNo])
+  @@index([tenantId, recordType, status])
   @@index([tenantId, sectionId])
   @@index([qrTokenHash])
   @@map("students")
@@ -558,6 +671,8 @@ model HardwareConfig {
   posiflowScannerEnabled Boolean  @default(true)
   realtimeFaceEnabled    Boolean  @default(true)
   realtimeTerminalSerial String?
+  rfidGateBoomBarrier    Boolean  @default(false)
+  gpsTrackingEnabled     Boolean  @default(true)
   kioskAudioChime        Boolean  @default(true)
   schoolTimezone         String   @default("Asia/Kolkata")
   lateCutoffTime         String   @default("08:15") // HH:MM
@@ -601,6 +716,8 @@ model AuditLog {
   user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, createdAt])
+  @@index([createdAt])
+  @@index([action])
   @@map("audit_logs")
 }
 
@@ -688,15 +805,16 @@ model Enquiry {
   mobileNumber          String
   email                 String?
   interestedClass       String            // e.g. "Class 1", "Grade 10"
+  previousSchool        String?
   academicSessionId     String?
   source                EnquirySource     @default(WEBSITE)
   status                EnquiryStatus     @default(NEW)
   pipelineStage         PipelineStage     @default(NEW_ENQUIRY)
   priority              EnquiryPriority   @default(MEDIUM)
   address               String?
-  city                  String?           @default("New Delhi")
-  state                 String?           @default("Delhi")
-  postalCode            String?           @default("110001")
+  city                  String?
+  state                 String?
+  postalCode            String?
   assignedCounsellorId  String?
   assignedCounsellorName String?
   notes                 String?
@@ -750,7 +868,10 @@ model AdmissionApplication {
   nationality           String            @default("Indian")
   applyingForClass      String
   previousSchool        String?
+  previousClass         String?
   previousGradePercentage Float?
+  category              String?           @default("General")
+  studentPhotoUrl       String?
   fatherName            String
   fatherMobile          String
   fatherEmail           String?
@@ -763,20 +884,1081 @@ model AdmissionApplication {
   city                  String
   state                 String
   postalCode            String
-  documents             Json?             // Array of { name, fileUrl, verified, verifiedAt }
+  documents             Json?             // Array of { id, type, label, fileName, fileUrl, status, verifiedBy, verifiedAt, rejectionReason }
   status                ApplicationStatus @default(SUBMITTED)
   submissionDate        DateTime          @default(now())
   reviewedBy            String?
   reviewNotes           String?
+  assignedSectionName   String?
+  enrolledStudentId     String?           @unique
+  enrolledAt            DateTime?
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
 
   tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   enquiry               Enquiry?          @relation(fields: [enquiryId], references: [id], onDelete: SetNull)
+  enrolledStudent       Student?          @relation(fields: [enrolledStudentId], references: [id], onDelete: SetNull)
 
   @@unique([tenantId, applicationNumber])
   @@index([tenantId, status])
   @@map("admission_applications")
 }
 
+// =========================================================================
+// 9. SCHOOL-TO-ADMIN SUPPORT TICKETS & LIVE CHAT
+// =========================================================================
 
+enum TicketPriority {
+  URGENT
+  HIGH
+  NORMAL
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketSenderType {
+  SCHOOL_USER
+  MASTER_ADMIN
+}
+
+model SupportTicket {
+  id              String         @id @default(uuid())
+  ticketNumber    String         @unique // e.g. "TK-1001"
+  tenantId        String
+  createdByUserId String
+  createdByName   String
+  createdByEmail  String
+  createdByRole   String
+  subject         String
+  moduleKey       String         @default("general")
+  priority        TicketPriority @default(NORMAL)
+  status          TicketStatus   @default(OPEN)
+  resolvedAt      DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  tenant          Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdByUser   User                   @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+  messages        SupportTicketMessage[]
+
+  @@index([tenantId, status])
+  @@index([status, updatedAt])
+  @@map("support_tickets")
+}
+
+model SupportTicketMessage {
+  id           String           @id @default(uuid())
+  ticketId     String
+  senderType   TicketSenderType
+  senderUserId String?
+  senderName   String
+  senderEmail  String
+  message      String
+  createdAt    DateTime         @default(now())
+
+  ticket       SupportTicket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("support_ticket_messages")
+}
+
+// =========================================================================
+// 10. EXAMINATION MANAGEMENT & ASSESSMENT FOUNDATION (PHASE 1)
+// =========================================================================
+
+enum ExamType {
+  UNIT_TEST
+  MID_TERM
+  FINAL
+  PRACTICE
+  MOCK
+  ENTRANCE
+}
+
+enum ExamStatus {
+  DRAFT
+  FINALIZED
+  PUBLISHED
+  COMPLETED
+  ARCHIVED
+}
+
+enum QuestionType {
+  MCQ
+  MULTI_SELECT
+  SHORT_ANSWER
+  LONG_ANSWER
+  NUMERICAL
+  TRUE_FALSE
+  FILL_BLANK
+}
+
+enum QuestionDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum StudentExamStatus {
+  ASSIGNED
+  APPEARED
+  ABSENT
+  EVALUATED
+  PUBLISHED
+  CANCELLED
+}
+
+model Subject {
+  id          String     @id @default(uuid())
+  tenantId    String
+  name        String     // e.g. "Mathematics"
+  code        String     // e.g. "MATH-09"
+  description String?
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exams       Exam[]
+  questions   Question[]
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, name])
+  @@index([tenantId, isActive])
+  @@map("subjects")
+}
+
+model Exam {
+  id                     String        @id @default(uuid())
+  tenantId               String
+  academicSessionId      String
+  classId                String
+  sectionId              String?
+  subjectId              String
+  title                  String
+  paperCode              String?
+  examType               ExamType      @default(MID_TERM)
+  examDate               DateTime?     @db.Date
+  startTime              String?       // e.g. "09:00"
+  endTime                String?       // e.g. "12:00"
+  durationMinutes        Int           @default(180)
+  maxMarks               Decimal       @db.Decimal(7, 2)
+  passingMarks           Decimal       @db.Decimal(7, 2)
+  negativeMarkingEnabled Boolean       @default(false)
+  defaultNegativeMarks   Decimal       @default(0) @db.Decimal(5, 2)
+  instructions           String?
+  gradeScale             Json?         // Optional [{ minPercent, grade, remark }]
+  evaluationConfig       Json?         // Optional { multiSelectPolicy, roundingMode, allowDirectTextResponses }
+  status                 ExamStatus    @default(DRAFT)
+  isAnswerKeyFrozen      Boolean       @default(false)
+  frozenAt               DateTime?
+  createdByUserId        String?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  tenant                 Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  academicSession        AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
+  class                  Class         @relation(fields: [classId], references: [id], onDelete: Restrict)
+  section                Section?      @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  subject                Subject       @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+
+  sections               ExamSection[]
+  examQuestions          ExamQuestion[]
+  paperSets              PaperSet[]
+  answerKeys             AnswerKey[]
+  studentExams           StudentExam[]
+  omrGenerationJobs      OmrGenerationJob[]
+  omrSheets              OmrSheet[]
+  omrScanJobs            OmrScanJob[]
+  omrScanPages           OmrScanPage[]
+  omrScanResponses       OmrScanResponse[]
+  evaluations            ExamEvaluation[]
+  studentResults         StudentExamResult[]
+  questionEvaluations    QuestionEvaluation[]
+  resultPublications     ResultPublication[]
+  resultRevisions        ResultRevision[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, classId, subjectId])
+  @@index([tenantId, academicSessionId])
+  @@map("exams")
+}
+
+model ExamSection {
+  id           String         @id @default(uuid())
+  tenantId     String
+  examId       String
+  code         String         // e.g. "A", "B", "C"
+  title        String         // e.g. "Section A - Multiple Choice Questions"
+  description  String?
+  instructions String?
+  orderIndex            Int            @default(1)
+  totalMarks            Decimal        @default(0) @db.Decimal(7, 2)
+  requiredQuestionCount Int?           // Optional cap e.g. "Attempt any N of M"
+  createdAt             DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam         Exam           @relation(fields: [examId], references: [id], onDelete: Cascade)
+  questions    ExamQuestion[]
+
+  @@unique([examId, code])
+  @@index([tenantId, examId, orderIndex])
+  @@map("exam_sections")
+}
+
+model Question {
+  id               String             @id @default(uuid())
+  tenantId         String
+  subjectId        String
+  classId          String?
+  questionType     QuestionType       @default(MCQ)
+  prompt           String
+  latexSource      String?
+  diagramUrl       String?
+  difficulty       QuestionDifficulty @default(MEDIUM)
+  marks            Decimal            @default(1) @db.Decimal(5, 2)
+  negativeMarks    Decimal            @default(0) @db.Decimal(5, 2)
+  explanation         String?
+  markingRubric       String?
+  numericTolerance    Decimal?           @db.Decimal(10, 6)
+  acceptedTextAnswers String[]           @default([])
+  tags                String[]           @default([])
+  version          Int                @default(1)
+  parentQuestionId String?
+  isActive         Boolean            @default(true)
+  createdByUserId  String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subject          Subject            @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  class            Class?             @relation(fields: [classId], references: [id], onDelete: SetNull)
+  parentQuestion   Question?          @relation("QuestionRevisions", fields: [parentQuestionId], references: [id], onDelete: SetNull)
+  revisions        Question[]         @relation("QuestionRevisions")
+
+  options          QuestionOption[]
+  examQuestions    ExamQuestion[]
+  answerKeyEntries AnswerKeyEntry[]
+  questionEvaluations QuestionEvaluation[]
+
+  @@index([tenantId, subjectId, questionType])
+  @@index([tenantId, isActive])
+  @@index([parentQuestionId])
+  @@map("questions")
+}
+
+model QuestionOption {
+  id          String   @id @default(uuid())
+  tenantId    String
+  questionId  String
+  label       String   // "A", "B", "C", "D", "E"
+  optionText  String
+  latexSource String?
+  imageUrl    String?
+  orderIndex  Int      @default(1)
+  isCorrect   Boolean  @default(false)
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  question    Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, label])
+  @@index([tenantId, questionId])
+  @@map("question_options")
+}
+
+model ExamQuestion {
+  id               String           @id @default(uuid())
+  tenantId         String
+  examId           String
+  sectionId        String
+  questionId       String
+  questionNumber   Int
+  orderIndex       Int
+  marks            Decimal          @db.Decimal(5, 2)
+  negativeMarks    Decimal          @default(0) @db.Decimal(5, 2)
+  isOptional       Boolean          @default(false)
+  questionVersion  Int              @default(1)
+  snapshotPrompt   String?
+  markingRubric    String?
+  createdAt        DateTime         @default(now())
+
+  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam             Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
+  section          ExamSection      @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  question         Question         @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  answerKeyEntries AnswerKeyEntry[]
+  questionEvaluations QuestionEvaluation[]
+
+  @@unique([examId, questionNumber])
+  @@unique([examId, questionId])
+  @@index([tenantId, examId, sectionId, orderIndex])
+  @@map("exam_questions")
+}
+
+model PaperSet {
+  id              String        @id @default(uuid())
+  tenantId        String
+  examId          String
+  setCode         String        // "A", "B", "C", "D"
+  title           String
+  questionMapping Json          // Ordered mapping & option permutations per ExamQuestion
+  isLocked        Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam            Exam          @relation(fields: [examId], references: [id], onDelete: Cascade)
+  answerKeys      AnswerKey[]
+  studentExams    StudentExam[]
+  omrSheets       OmrSheet[]
+  studentResults  StudentExamResult[]
+
+  @@unique([examId, setCode])
+  @@index([tenantId, examId])
+  @@map("paper_sets")
+}
+
+model AnswerKey {
+  id             String           @id @default(uuid())
+  tenantId       String
+  examId         String
+  paperSetId     String?
+  version        Int              @default(1)
+  isActive       Boolean          @default(true)
+  isFrozen       Boolean          @default(false)
+  frozenByUserId String?
+  frozenAt       DateTime?
+  notes          String?
+  createdByUserId String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam           Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
+  paperSet       PaperSet?        @relation(fields: [paperSetId], references: [id], onDelete: Cascade)
+  entries        AnswerKeyEntry[]
+  examEvaluations ExamEvaluation[]
+  studentResults StudentExamResult[]
+
+  @@unique([examId, paperSetId, version])
+  @@index([tenantId, examId, isActive])
+  @@map("answer_keys")
+}
+
+model AnswerKeyEntry {
+  id                   String       @id @default(uuid())
+  answerKeyId          String
+  examQuestionId       String
+  questionId           String
+  questionNumber       Int
+  correctOptionLabels  String[]     @default([])
+  correctTextAnswer    String?
+  acceptedTextAnswers  String[]     @default([])
+  numericAnswer        Decimal?     @db.Decimal(14, 6)
+  numericTolerance     Decimal?     @db.Decimal(10, 6)
+  multiSelectPolicy    String?      // "EXACT_MATCH" | "PARTIAL_CREDIT"
+  markingRubric        String?
+  correctMarks         Decimal      @default(1) @db.Decimal(5, 2)
+  negativeMarks        Decimal      @default(0) @db.Decimal(5, 2)
+  isBonus              Boolean      @default(false)
+  explanation          String?
+
+  answerKey            AnswerKey    @relation(fields: [answerKeyId], references: [id], onDelete: Cascade)
+  examQuestion         ExamQuestion @relation(fields: [examQuestionId], references: [id], onDelete: Cascade)
+  question             Question     @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([answerKeyId, examQuestionId])
+  @@index([answerKeyId, questionNumber])
+  @@map("answer_key_entries")
+}
+
+model StudentExam {
+  id         String            @id @default(uuid())
+  tenantId   String
+  examId     String
+  studentId  String
+  paperSetId String?
+  seatNumber String?
+  status     StudentExamStatus @default(ASSIGNED)
+  assignedAt DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam       Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
+  student    Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  paperSet   PaperSet?         @relation(fields: [paperSetId], references: [id], onDelete: SetNull)
+  omrSheets  OmrSheet[]
+  scanPages  OmrScanPage[]
+  results    StudentExamResult[]
+
+  @@unique([examId, studentId])
+  @@index([tenantId, examId, status])
+  @@index([tenantId, studentId])
+  @@map("student_exams")
+}
+
+// =========================================================================
+// 11. PERSONALIZED OMR SHEET GENERATOR (PHASE 3)
+// =========================================================================
+
+enum OmrGenerationJobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  PARTIAL_FAILED
+  FAILED
+}
+
+enum OmrSheetStatus {
+  ACTIVE
+  REVOKED
+  SUPERSEDED
+}
+
+model OmrTemplate {
+  id                  String   @id @default(uuid())
+  tenantId            String?
+  code                String   @unique
+  name                String
+  version             String
+  pageSize            String   @default("A4")
+  orientation         String   @default("PORTRAIT")
+  optionsPerQuestion  Int      @default(4)
+  maxQuestionsPerPage Int      @default(60)
+  layoutSpec          Json
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  tenant              Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, isActive])
+  @@map("omr_templates")
+}
+
+model OmrGenerationJob {
+  id              String                 @id @default(uuid())
+  tenantId        String
+  examId          String
+  templateCode    String
+  templateVersion String
+  status          OmrGenerationJobStatus @default(QUEUED)
+  totalRequested  Int                    @default(0)
+  processedCount  Int                    @default(0)
+  failedCount     Int                    @default(0)
+  optionsSnapshot Json?
+  errorSummary    String?
+  createdByUserId String?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  tenant          Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam            Exam                   @relation(fields: [examId], references: [id], onDelete: Cascade)
+  sheets          OmrSheet[]
+
+  @@index([tenantId, examId, createdAt])
+  @@index([tenantId, status])
+  @@map("omr_generation_jobs")
+}
+
+model OmrSheet {
+  id                 String            @id @default(uuid())
+  tenantId           String
+  examId             String
+  studentExamId      String
+  studentId          String
+  paperSetId         String?
+  jobId              String?
+  paperSetCode       String            @default("MASTER")
+  templateCode       String
+  templateVersion    String
+  generationNumber   Int               @default(1)
+  questionCount      Int
+  pageCount          Int               @default(1)
+  optionsPerQuestion Int               @default(4)
+  qrTokenHash        String            @unique
+  qrTokenEncrypted   String
+  tokenHint          String            // Last 4 masked hint e.g. "...X9K2"
+  status             OmrSheetStatus    @default(ACTIVE)
+  layoutSnapshot     Json              // Deterministic coordinates + PaperSet question mapping
+  isRevoked          Boolean           @default(false)
+  revokedAt          DateTime?
+  revokedByUserId    String?
+  revokedReason      String?
+  createdByUserId    String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  tenant             Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam               Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentExam        StudentExam       @relation(fields: [studentExamId], references: [id], onDelete: Cascade)
+  student            Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  paperSet           PaperSet?         @relation(fields: [paperSetId], references: [id], onDelete: SetNull)
+  job                OmrGenerationJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  scanPages          OmrScanPage[]
+
+  @@unique([studentExamId, generationNumber])
+  @@index([tenantId, examId, status])
+  @@index([tenantId, studentExamId, status])
+  @@index([tenantId, jobId])
+  @@map("omr_sheets")
+}
+
+// =========================================================================
+// 12. OMR SCANNER & COMPUTER VISION RESPONSE DETECTION (PHASE 4)
+// =========================================================================
+
+enum OmrScanJobStatus {
+  QUEUED
+  PROCESSING
+  NEEDS_REVIEW
+  COMPLETED
+  PARTIAL_FAILED
+  FAILED
+}
+
+enum OmrScanPageStatus {
+  PENDING
+  ALIGNED
+  QR_INVALID
+  MARKER_FAILED
+  PROCESSED
+  REJECTED
+}
+
+enum OmrResponseStatus {
+  DETECTED
+  BLANK
+  MULTIPLE_MARKS
+  AMBIGUOUS
+  LOW_CONFIDENCE
+  INVALID_SHEET
+}
+
+model OmrScanJob {
+  id                  String           @id @default(uuid())
+  tenantId            String
+  examId              String
+  uploadedByUserId    String?
+  originalFileName    String
+  mimeType            String
+  fileSizeBytes       Int
+  fileSha256          String
+  originalStoragePath String
+  status              OmrScanJobStatus @default(QUEUED)
+  totalPages          Int              @default(0)
+  processedPages      Int              @default(0)
+  flaggedPages        Int              @default(0)
+  failedPages         Int              @default(0)
+  workerVersion       String           @default("omr-cv-v1.0.0")
+  calibrationConfig   Json
+  errorSummary        String?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  tenant              Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam                Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
+  pages               OmrScanPage[]
+  responses           OmrScanResponse[]
+  studentResults      StudentExamResult[]
+
+  @@index([tenantId, examId, fileSha256])
+  @@index([tenantId, status, createdAt])
+  @@map("omr_scan_jobs")
+}
+
+model OmrScanPage {
+  id                   String            @id @default(uuid())
+  tenantId             String
+  scanJobId            String
+  examId               String
+  omrSheetId           String?
+  studentExamId        String?
+  studentId            String?
+  pageIndex            Int
+  detectedOmrPage      Int?
+  paperSetCode         String?
+  status               OmrScanPageStatus @default(PENDING)
+  rawPageImagePath     String?
+  alignedPageImagePath String?
+  qrDetected           Boolean           @default(false)
+  qrConfidence         Float?
+  qrStatus             String?
+  alignmentConfidence  Float?
+  markerDetails        Json?
+  diagnostics          Json?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  tenant               Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  scanJob              OmrScanJob        @relation(fields: [scanJobId], references: [id], onDelete: Cascade)
+  exam                 Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
+  omrSheet             OmrSheet?         @relation(fields: [omrSheetId], references: [id], onDelete: SetNull)
+  studentExam          StudentExam?      @relation(fields: [studentExamId], references: [id], onDelete: SetNull)
+  student              Student?          @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  responses            OmrScanResponse[]
+  studentResults       StudentExamResult[]
+
+  @@unique([scanJobId, pageIndex])
+  @@index([tenantId, examId, status])
+  @@index([tenantId, omrSheetId])
+  @@map("omr_scan_pages")
+}
+
+model OmrScanResponse {
+  id                    String            @id @default(uuid())
+  tenantId              String
+  scanJobId             String
+  scanPageId            String
+  examId                String
+  omrSheetId            String?
+  studentExamId         String?
+  printedQuestionNumber Int
+  baseQuestionNumber    Int?
+  examQuestionId        String?
+  detectedOption        String?           // Immutable CV machine result
+  detectionStatus       OmrResponseStatus
+  confidenceScore       Float
+  fillRatios            Json
+  omrPageNumber         Int
+  coordinateRef         Json?
+  needsReview           Boolean           @default(false)
+  finalOption           String?           // Initialized from detectedOption; updated only on manual review
+  isManuallyCorrected   Boolean           @default(false)
+  correctedByUserId     String?
+  correctedAt           DateTime?
+  correctionReason      String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  scanJob               OmrScanJob        @relation(fields: [scanJobId], references: [id], onDelete: Cascade)
+  scanPage              OmrScanPage       @relation(fields: [scanPageId], references: [id], onDelete: Cascade)
+  exam                  Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
+  corrections           OmrScanCorrection[]
+
+  @@unique([scanPageId, printedQuestionNumber])
+  @@index([tenantId, examId, omrSheetId])
+  @@index([scanJobId, needsReview])
+  @@map("omr_scan_responses")
+}
+
+model OmrScanCorrection {
+  id                String            @id @default(uuid())
+  tenantId          String
+  responseId        String
+  previousOption    String?
+  correctedOption   String?
+  previousStatus    OmrResponseStatus
+  correctedByUserId String
+  correctedByName   String?
+  reason            String
+  createdAt         DateTime          @default(now())
+
+  response          OmrScanResponse   @relation(fields: [responseId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, responseId, createdAt])
+  @@map("omr_scan_corrections")
+}
+
+// =========================================================================
+// 13. AUTOMATIC EVALUATION, MARKS CALCULATION & RESULT MANAGEMENT (PHASE 5)
+// =========================================================================
+
+enum EvaluationLifecycleStatus {
+  SCAN_COMPLETED
+  NEEDS_REVIEW
+  READY_FOR_EVALUATION
+  EVALUATION_PROCESSING
+  EVALUATED
+  RESULT_REVIEW
+  APPROVED
+  PUBLISHED
+  FAILED
+}
+
+enum QuestionEvaluationOutcome {
+  CORRECT
+  INCORRECT
+  UNANSWERED
+  PARTIAL
+  PENDING_SUBJECTIVE
+  BONUS
+  EXCLUDED_OPTIONAL
+}
+
+model ExamEvaluation {
+  id                     String                    @id @default(uuid())
+  tenantId               String
+  examId                 String
+  version                Int                       @default(1)
+  status                 EvaluationLifecycleStatus @default(SCAN_COMPLETED)
+  answerKeyId            String?
+  answerKeyVersion       Int
+  answerKeySnapshot      Json
+  isLockedForProcessing  Boolean                   @default(false)
+  totalStudents          Int                       @default(0)
+  readyCount             Int                       @default(0)
+  evaluatedCount         Int                       @default(0)
+  failedCount            Int                       @default(0)
+  pendingReviewCount     Int                       @default(0)
+  pendingSubjectiveCount Int                       @default(0)
+  sectionSummary         Json?
+  analyticsSnapshot      Json?
+  approvedByUserId       String?
+  approvedByName         String?
+  approvedAt             DateTime?
+  publishedAt            DateTime?
+  createdByUserId        String?
+  startedAt              DateTime?
+  completedAt            DateTime?
+  errorSummary           String?
+  createdAt              DateTime                  @default(now())
+  updatedAt              DateTime                  @updatedAt
+
+  tenant                 Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam                   Exam                      @relation(fields: [examId], references: [id], onDelete: Cascade)
+  answerKey              AnswerKey?                @relation(fields: [answerKeyId], references: [id], onDelete: SetNull)
+  studentResults         StudentExamResult[]
+  questionEvaluations    QuestionEvaluation[]
+  publications           ResultPublication[]
+
+  @@unique([examId, version])
+  @@index([tenantId, examId, status])
+  @@map("exam_evaluations")
+}
+
+model StudentExamResult {
+  id                     String                    @id @default(uuid())
+  tenantId               String
+  examId                 String
+  examEvaluationId       String
+  studentExamId          String
+  studentId              String
+  paperSetId             String?
+  paperSetCode           String?
+  answerKeyId            String?
+  answerKeyVersion       Int
+  scanJobId              String?
+  scanPageId             String?
+  evaluationVersion      Int                       @default(1)
+  status                 EvaluationLifecycleStatus @default(EVALUATED)
+  totalMarks             Decimal                   @db.Decimal(8, 2)
+  maxMarks               Decimal                   @db.Decimal(8, 2)
+  obtainedMarks          Decimal                   @db.Decimal(8, 2)
+  percentage             Decimal                   @db.Decimal(6, 2)
+  grade                  String?
+  isPassed               Boolean                   @default(false)
+  passingMarks           Decimal                   @db.Decimal(8, 2)
+  correctCount           Int                       @default(0)
+  incorrectCount         Int                       @default(0)
+  unansweredCount        Int                       @default(0)
+  partialCount           Int                       @default(0)
+  bonusCount             Int                       @default(0)
+  excludedOptionalCount  Int                       @default(0)
+  pendingSubjectiveCount Int                       @default(0)
+  sectionScores          Json
+  evaluatedAt            DateTime                  @default(now())
+  evaluatorUserId        String?
+  evaluatorName          String?
+  isApproved             Boolean                   @default(false)
+  approvedByUserId       String?
+  approvedAt             DateTime?
+  isPublished            Boolean                   @default(false)
+  isLatestPublished      Boolean                   @default(false)
+  publishedAt            DateTime?
+  errorReason            String?
+  createdAt              DateTime                  @default(now())
+  updatedAt              DateTime                  @updatedAt
+
+  tenant                 Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam                   Exam                      @relation(fields: [examId], references: [id], onDelete: Cascade)
+  examEvaluation         ExamEvaluation            @relation(fields: [examEvaluationId], references: [id], onDelete: Cascade)
+  studentExam            StudentExam               @relation(fields: [studentExamId], references: [id], onDelete: Cascade)
+  student                Student                   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  paperSet               PaperSet?                 @relation(fields: [paperSetId], references: [id], onDelete: SetNull)
+  answerKey              AnswerKey?                @relation(fields: [answerKeyId], references: [id], onDelete: SetNull)
+  scanJob                OmrScanJob?               @relation(fields: [scanJobId], references: [id], onDelete: SetNull)
+  scanPage               OmrScanPage?              @relation(fields: [scanPageId], references: [id], onDelete: SetNull)
+  questionEvaluations    QuestionEvaluation[]
+
+  @@unique([examEvaluationId, studentExamId])
+  @@index([tenantId, examId, isLatestPublished])
+  @@index([tenantId, studentId, isLatestPublished])
+  @@index([tenantId, examId, evaluationVersion])
+  @@map("student_exam_results")
+}
+
+model QuestionEvaluation {
+  id                    String                    @id @default(uuid())
+  tenantId              String
+  examId                String
+  examEvaluationId      String
+  studentExamResultId   String
+  studentExamId         String
+  examQuestionId        String
+  questionId            String
+  questionType          QuestionType
+  printedQuestionNumber Int
+  baseQuestionNumber    Int
+  paperSetCode          String?
+  scanResponseId        String?
+  studentResponseRaw    String?
+  normalizedResponse    String?
+  correctAnswerSnapshot Json?                     // Teacher/admin internal reference; never exposed in student APIs
+  outcome               QuestionEvaluationOutcome
+  maxMarks              Decimal                   @db.Decimal(6, 2)
+  marksAwarded          Decimal                   @db.Decimal(6, 2)
+  negativeApplied       Decimal                   @default(0) @db.Decimal(6, 2)
+  isBonus               Boolean                   @default(false)
+  isOptional            Boolean                   @default(false)
+  needsManualGrading    Boolean                   @default(false)
+  isManuallyGraded      Boolean                   @default(false)
+  graderUserId          String?
+  graderName            String?
+  gradedAt              DateTime?
+  feedback              String?
+  rubricUsed            String?
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+
+  tenant                Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam                  Exam                      @relation(fields: [examId], references: [id], onDelete: Cascade)
+  examEvaluation        ExamEvaluation            @relation(fields: [examEvaluationId], references: [id], onDelete: Cascade)
+  studentExamResult     StudentExamResult         @relation(fields: [studentExamResultId], references: [id], onDelete: Cascade)
+  examQuestion          ExamQuestion              @relation(fields: [examQuestionId], references: [id], onDelete: Cascade)
+  question              Question                  @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([studentExamResultId, examQuestionId])
+  @@index([tenantId, examEvaluationId, needsManualGrading])
+  @@index([tenantId, examId, examQuestionId])
+  @@map("question_evaluations")
+}
+
+model ResultPublication {
+  id                String         @id @default(uuid())
+  tenantId          String
+  examId            String
+  examEvaluationId  String
+  version           Int
+  publishedByUserId String
+  publishedByName   String?
+  approvedByUserId  String?
+  approvedByName    String?
+  publishedAt       DateTime       @default(now())
+  approvedAt        DateTime?
+  notes             String?
+  studentCount      Int            @default(0)
+  passedCount       Int            @default(0)
+  averageMarks      Decimal        @default(0) @db.Decimal(8, 2)
+  highestMarks      Decimal        @default(0) @db.Decimal(8, 2)
+  lowestMarks       Decimal        @default(0) @db.Decimal(8, 2)
+  summarySnapshot   Json
+  isActive          Boolean        @default(true)
+  createdAt         DateTime       @default(now())
+
+  tenant            Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam              Exam           @relation(fields: [examId], references: [id], onDelete: Cascade)
+  examEvaluation    ExamEvaluation @relation(fields: [examEvaluationId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, version])
+  @@index([tenantId, examId, isActive])
+  @@map("result_publications")
+}
+
+model ResultRevision {
+  id                    String   @id @default(uuid())
+  tenantId              String
+  examId                String
+  previousPublicationId String?
+  newPublicationId      String?
+  previousEvaluationId  String?
+  newEvaluationId       String?
+  previousVersion       Int
+  newVersion            Int
+  studentExamId         String?
+  reason                String
+  requestedByUserId     String
+  requestedByName       String?
+  approvedByUserId      String?
+  approvedByName        String?
+  changedDetails        Json
+  createdAt             DateTime @default(now())
+
+  tenant                Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam                  Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, examId, createdAt])
+  @@map("result_revisions")
+}
+
+// =========================================================================
+// 14. CENTRALIZED A-Z EMAIL NOTIFICATION & DELIVERY LOGGING SYSTEM
+// =========================================================================
+
+enum NotificationAudience {
+  PLATFORM_ADMIN
+  SCHOOL_ADMIN
+  ACTOR_USER
+  STUDENT_PARENT
+}
+
+enum NotificationCategory {
+  MODULE_ALLOCATION
+  ONBOARDING
+  USER_SECURITY
+  ADMISSIONS
+  STUDENTS
+  EXAMINATIONS
+  SUPPORT
+  SUBSCRIPTION_BILLING
+  SCHOOL_PROFILE
+  GENERAL_ADMIN
+}
+
+enum NotificationEventStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  PARTIAL
+  FAILED
+  SKIPPED
+}
+
+enum EmailDeliveryStatus {
+  QUEUED
+  SENT
+  RETRYING
+  FAILED
+  SKIPPED
+}
+
+model NotificationEvent {
+  id              String                  @id @default(uuid())
+  eventKey        String
+  category        NotificationCategory
+  tenantId        String?
+  idempotencyKey  String                  @unique
+  actorUserId     String?
+  actorEmail      String?
+  actorName       String?
+  title           String
+  summary         String
+  payloadJson     Json?
+  status          NotificationEventStatus @default(PENDING)
+  totalRecipients Int                     @default(0)
+  sentCount       Int                     @default(0)
+  failedCount     Int                     @default(0)
+  createdAt       DateTime                @default(now())
+  processedAt     DateTime?
+
+  tenant       Tenant?                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  recipients   NotificationRecipient[]
+  deliveryLogs EmailDeliveryLog[]
+
+  @@index([tenantId, category, createdAt])
+  @@index([eventKey, createdAt])
+  @@index([status, createdAt])
+  @@map("notification_events")
+}
+
+model NotificationRecipient {
+  id        String               @id @default(uuid())
+  eventId   String
+  audience  NotificationAudience
+  email     String
+  name      String?
+  roleLabel String?
+  status    EmailDeliveryStatus  @default(QUEUED)
+  createdAt DateTime             @default(now())
+
+  event     NotificationEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, audience, email])
+  @@index([email, createdAt])
+  @@map("notification_recipients")
+}
+
+model EmailDeliveryLog {
+  id                String              @id @default(uuid())
+  eventId           String
+  tenantId          String?
+  recipientEmail    String
+  recipientName     String?
+  recipientAudience NotificationAudience
+  subject           String
+  templateKey       String
+  htmlSnapshot      String?
+  status            EmailDeliveryStatus @default(QUEUED)
+  retryCount        Int                 @default(0)
+  maxRetries        Int                 @default(3)
+  nextRetryAt       DateTime?
+  provider          String              @default("RESEND")
+  providerMessageId String?
+  errorDetails      String?
+  sentAt            DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  event             NotificationEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tenant            Tenant?             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, createdAt])
+  @@index([status, nextRetryAt])
+  @@index([eventId])
+  @@map("email_delivery_logs")
+}
+
+model NotificationPreference {
+  id               String               @id @default(uuid())
+  scopeKey         String               // "PLATFORM" or "<tenantId>"
+  tenantId         String?
+  category         NotificationCategory
+  eventKey         String               @default("*")
+  isEnabled        Boolean              @default(true)
+  isMandatory      Boolean              @default(false)
+  customRecipients String[]             @default([])
+  updatedByUserId  String?
+  updatedAt        DateTime             @updatedAt
+  createdAt        DateTime             @default(now())
+
+  tenant           Tenant?              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([scopeKey, category, eventKey])
+  @@index([tenantId, category])
+  @@map("notification_preferences")
+}
+
+
+
+
+model OmrTeacherDuty {
+  id          String   @id @default(uuid())
+  tenantId    String
+  examId      String
+  classId     String
+  className   String
+  teacherId   String
+  teacherName String
+  teacherEmail String
+  scanJobId   String?
+  uploadedCount Int    @default(0)
+  status      String   @default("PENDING") // PENDING | UPLOADED | EVALUATED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, examId, classId, teacherId])
+  @@index([tenantId, examId])
+  @@index([tenantId, teacherId])
+  @@map("omr_teacher_duties")
+}

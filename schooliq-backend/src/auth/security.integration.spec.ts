@@ -14,6 +14,13 @@ import { ApplicationsService } from '../admissions/applications.service.js';
 import { FollowUpsService } from '../admissions/follow-ups.service.js';
 import { SchoolUsersController } from '../school-users/school-users.controller.js';
 import { SchoolUsersService } from '../school-users/school-users.service.js';
+import { SupportController } from '../support/support.controller.js';
+import { MasterTicketsController } from '../support/master-tickets.controller.js';
+import { SupportService } from '../support/support.service.js';
+import { MasterAdminController } from '../master-admin/master-admin.controller.js';
+import { MasterAdminService } from '../master-admin/master-admin.service.js';
+import { SchoolDashboardController } from '../school-dashboard/school-dashboard.controller.js';
+import { SchoolDashboardService } from '../school-dashboard/school-dashboard.service.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { signToken } from './jwt.util.js';
@@ -92,6 +99,19 @@ describe('Security & Multi-Tenant Authorization Guards (Integration)', () => {
   const schoolsServiceMock = {
     findAll: vi.fn().mockResolvedValue({ success: true, count: 0, tenants: [] }),
     create: vi.fn().mockResolvedValue({ success: true }),
+    updateModules: vi.fn().mockResolvedValue({ success: true, tenantId: 'tenant-a', enabledModules: ['admissions'] }),
+    updateSchool: vi.fn().mockResolvedValue({ success: true, tenant: {} }),
+  };
+
+  const supportServiceMock = {
+    listForTenant: vi.fn().mockResolvedValue({ success: true, count: 0, openCount: 0, tickets: [] }),
+    createForTenant: vi.fn().mockResolvedValue({ success: true, ticket: { id: 't-1' } }),
+    getTicketForTenant: vi.fn().mockResolvedValue({ success: true, ticket: { id: 't-1' } }),
+    addMessageForTenant: vi.fn().mockResolvedValue({ success: true, ticket: { id: 't-1' } }),
+    listAllForMaster: vi.fn().mockResolvedValue({ success: true, count: 0, openCount: 0, tickets: [] }),
+    getTicketForMaster: vi.fn().mockResolvedValue({ success: true, ticket: { id: 't-1' } }),
+    addMessageForMaster: vi.fn().mockResolvedValue({ success: true, ticket: { id: 't-1' } }),
+    updateStatusForMaster: vi.fn().mockResolvedValue({ success: true, ticket: { id: 't-1' } }),
   };
 
   const enquiriesServiceMock = {
@@ -118,8 +138,29 @@ describe('Security & Multi-Tenant Authorization Guards (Integration)', () => {
 
   const authServiceMock = {
     login: vi.fn(),
+    logout: vi.fn().mockResolvedValue({ success: true }),
     getMe: vi.fn().mockResolvedValue({ success: true }),
     getTenantBranding: vi.fn().mockResolvedValue({ success: true }),
+  };
+
+  const masterAdminServiceMock = {
+    getOverview: vi.fn().mockResolvedValue({ success: true, kpis: { totalSchools: 0 } }),
+    getAnalytics: vi.fn().mockResolvedValue({ success: true, totalSchools: 0 }),
+    listPlans: vi.fn().mockResolvedValue({ success: true, plans: [] }),
+    listAuditLogs: vi.fn().mockResolvedValue({ success: true, total: 0, items: [] }),
+    listUsers: vi.fn().mockResolvedValue({ success: true, total: 0, items: [] }),
+    createUser: vi.fn().mockResolvedValue({ success: true }),
+    resetUserPassword: vi.fn().mockResolvedValue({ success: true }),
+    listModulesWithTestRuns: vi.fn().mockResolvedValue({ success: true, modules: [] }),
+    runModuleCheck: vi.fn().mockResolvedValue({ success: true }),
+  };
+
+  const schoolDashboardServiceMock = {
+    getOverview: vi.fn().mockResolvedValue({
+      success: true,
+      tenantId: 'tenant-a',
+      kpis: { totalStudents: 0 },
+    }),
   };
 
   beforeAll(async () => {
@@ -134,6 +175,10 @@ describe('Security & Multi-Tenant Authorization Guards (Integration)', () => {
         FollowUpsController,
         PipelineController,
         SchoolUsersController,
+        SupportController,
+        MasterTicketsController,
+        MasterAdminController,
+        SchoolDashboardController,
       ],
       providers: [
         { provide: AuthService, useValue: authServiceMock },
@@ -142,6 +187,9 @@ describe('Security & Multi-Tenant Authorization Guards (Integration)', () => {
         { provide: ApplicationsService, useValue: applicationsServiceMock },
         { provide: FollowUpsService, useValue: followUpsServiceMock },
         { provide: SchoolUsersService, useValue: schoolUsersServiceMock },
+        { provide: SupportService, useValue: supportServiceMock },
+        { provide: MasterAdminService, useValue: masterAdminServiceMock },
+        { provide: SchoolDashboardService, useValue: schoolDashboardServiceMock },
       ],
     }).compile();
 
@@ -359,5 +407,145 @@ describe('Security & Multi-Tenant Authorization Guards (Integration)', () => {
         })
       ).status
     ).toBe(403);
+  });
+
+  it('isolates /api/support/tickets to authenticated school users and /api/master/tickets to PLATFORM_SUPER_ADMIN', async () => {
+    const schoolToken = makeSchoolToken('TEACHER', 'tenant-a', 'SCH-A');
+    const masterToken = makeMasterAdminToken();
+
+    // Unauthenticated rejected
+    expect((await dispatch(app, 'GET', '/api/support/tickets')).status).toBe(401);
+    expect((await dispatch(app, 'GET', '/api/master/tickets')).status).toBe(401);
+
+    // Master Admin cannot invoke school-scoped /api/support/tickets without tenant context (403)
+    expect(
+      (
+        await dispatch(app, 'GET', '/api/support/tickets', {
+          headers: { Authorization: `Bearer ${masterToken}` },
+        })
+      ).status
+    ).toBe(403);
+
+    // School user cannot hit Master Admin tickets or module allocation (403)
+    expect(
+      (
+        await dispatch(app, 'GET', '/api/master/tickets', {
+          headers: { Authorization: `Bearer ${schoolToken}` },
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await dispatch(app, 'PATCH', '/api/master/schools/tenant-a/modules', {
+          headers: { Authorization: `Bearer ${schoolToken}` },
+          body: { enabledModules: ['finance'] },
+        })
+      ).status
+    ).toBe(403);
+
+    // Cross-tenant query tampering blocked
+    expect(
+      (
+        await dispatch(app, 'POST', '/api/support/tickets', {
+          headers: { Authorization: `Bearer ${schoolToken}` },
+          body: { tenantId: 'tenant-b', subject: 'Spoof', message: 'Hijack' },
+        })
+      ).status
+    ).toBe(403);
+
+    // Valid school ticket create resolves tenantId from JWT
+    const createRes = await dispatch(app, 'POST', '/api/support/tickets', {
+      headers: { Authorization: `Bearer ${schoolToken}` },
+      body: { subject: 'Attendance issue', message: 'Biometric sync delay' },
+    });
+    expect(createRes.status).toBe(201);
+    expect(supportServiceMock.createForTenant).toHaveBeenCalledWith(
+      'tenant-a',
+      expect.objectContaining({ tenantId: 'tenant-a', role: 'TEACHER' }),
+      expect.objectContaining({ subject: 'Attendance issue' })
+    );
+
+    // Master Admin allowed on /api/master/tickets and module update
+    expect(
+      (
+        await dispatch(app, 'GET', '/api/master/tickets', {
+          headers: { Authorization: `Bearer ${masterToken}` },
+        })
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await dispatch(app, 'PATCH', '/api/master/schools/tenant-a/modules', {
+          headers: { Authorization: `Bearer ${masterToken}` },
+          body: { enabledModules: ['admissions'] },
+        })
+      ).status
+    ).toBe(200);
+  });
+
+  it('restricts /api/master/overview, users, audit-logs, plans, and analytics strictly to PLATFORM_SUPER_ADMIN and authenticates logout', async () => {
+    const schoolToken = makeSchoolToken('PRINCIPAL', 'tenant-a', 'SCH-A');
+    const masterToken = makeMasterAdminToken();
+
+    const masterRoutes = [
+      '/api/master/overview',
+      '/api/master/analytics',
+      '/api/master/plans',
+      '/api/master/audit-logs',
+      '/api/master/users',
+      '/api/master/modules',
+    ];
+
+    for (const route of masterRoutes) {
+      expect((await dispatch(app, 'GET', route)).status).toBe(401);
+      expect(
+        (
+          await dispatch(app, 'GET', route, {
+            headers: { Authorization: `Bearer ${schoolToken}` },
+          })
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await dispatch(app, 'GET', route, {
+            headers: { Authorization: `Bearer ${masterToken}` },
+          })
+        ).status
+      ).toBe(200);
+    }
+
+    expect((await dispatch(app, 'POST', '/api/auth/logout')).status).toBe(401);
+    expect(
+      (
+        await dispatch(app, 'POST', '/api/auth/logout', {
+          headers: { Authorization: `Bearer ${schoolToken}` },
+        })
+      ).status
+    ).toBe(200);
+
+    // School Dashboard Overview strict tenant isolation
+    expect((await dispatch(app, 'GET', '/api/school/dashboard/overview')).status).toBe(401);
+    expect(
+      (
+        await dispatch(app, 'GET', '/api/school/dashboard/overview', {
+          headers: { Authorization: `Bearer ${masterToken}` },
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await dispatch(app, 'GET', '/api/school/dashboard/overview?tenantId=tenant-b', {
+          headers: { Authorization: `Bearer ${schoolToken}` },
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await dispatch(app, 'GET', '/api/school/dashboard/overview', {
+          headers: { Authorization: `Bearer ${schoolToken}` },
+        })
+      ).status
+    ).toBe(200);
+    expect(schoolDashboardServiceMock.getOverview).toHaveBeenCalledWith('tenant-a');
   });
 });

@@ -26,21 +26,20 @@ const PAYMENT_MODES: { mode: PaymentMode; desc: string }[] = [
 ];
 
 export const FeeCollectionView: React.FC = () => {
-  const [searchQuery, setSearchQuery] = useState("ADM-2026-0114"); // Pre-select Kabir Mehta (Overdue)
-  const [selectedStudent, setSelectedStudent] = useState<StudentFeeAssignment>(
-    MOCK_STUDENT_FEE_ASSIGNMENTS[2] // Kabir Mehta
-  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedStudent, setSelectedStudent] =
+    useState<StudentFeeAssignment | null>(MOCK_STUDENT_FEE_ASSIGNMENTS[0] || null);
 
   // Selected installments to pay
-  const [selectedInstallments, setSelectedInstallments] = useState<number[]>([3]); // Q3
+  const [selectedInstallments, setSelectedInstallments] = useState<number[]>([]);
   const [customAmount, setCustomAmount] = useState<number | "">("");
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI");
-  const [paymentRef, setPaymentRef] = useState("UPI-HDFC-9928172");
+  const [paymentRef, setPaymentRef] = useState("");
   const [cashierNotes, setCashierNotes] = useState("");
 
   // Receipt Modal
   const [showReceiptModal, setShowReceiptModal] = useState(false);
-  const [generatedReceiptNo, setGeneratedReceiptNo] = useState("REC-2026-1121");
+  const [generatedReceiptNo, setGeneratedReceiptNo] = useState("");
 
   const formatINR = (val: number) => {
     return new Intl.NumberFormat("en-IN", {
@@ -415,6 +414,7 @@ export const FeeCollectionView: React.FC = () => {
       )}
 
       {/* Instant Printable Receipt Modal */}
+      {selectedStudent && (
       <Modal
         isOpen={showReceiptModal}
         onClose={() => setShowReceiptModal(false)}
@@ -427,10 +427,10 @@ export const FeeCollectionView: React.FC = () => {
             {/* Header */}
             <div className="text-center border-b border-slate-200 pb-3">
               <div className="font-extrabold text-sm uppercase tracking-wide text-slate-900">
-                DELHI PUBLIC ACADEMY
+                OFFICIAL FEE COLLECTION RECEIPT
               </div>
               <div className="text-[11px] text-slate-500">
-                ANVAYROBO Affiliated Campus • Fee Collection Receipt
+                SchoolIQ Institutional Billing
               </div>
               <div className="text-xs font-mono font-bold text-blue-700 mt-1">
                 Receipt No: {generatedReceiptNo}
@@ -457,7 +457,9 @@ export const FeeCollectionView: React.FC = () => {
               </div>
               <div className="text-right">
                 <span className="text-slate-500 block">Date & Time:</span>
-                <span className="font-mono text-slate-700">05 Nov 2026, 10:45 AM</span>
+                <span className="font-mono text-slate-700">
+                  {new Date().toLocaleDateString("en-IN")}
+                </span>
               </div>
             </div>
 
@@ -490,8 +492,8 @@ export const FeeCollectionView: React.FC = () => {
             </div>
 
             <div className="flex justify-between items-center text-[11px] text-slate-500 pt-1">
-              <span>Transaction Ref: {paymentRef}</span>
-              <span>Cashier: Counter 01 (S. K. Gupta)</span>
+              <span>Transaction Ref: {paymentRef || "N/A"}</span>
+              <span>Authorized School Counter</span>
             </div>
           </div>
 
@@ -516,6 +518,7 @@ export const FeeCollectionView: React.FC = () => {
           </div>
         </div>
       </Modal>
+      )}
     </div>
   );
 };

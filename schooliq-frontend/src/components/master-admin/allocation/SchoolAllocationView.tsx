@@ -23,10 +23,12 @@ import {
   PLATFORM_MODULES,
   ModuleKey,
   ModuleDefinition,
+  ModuleTestReport,
 } from "@/types/masterAdmin";
 import {
   getMasterSchools,
-  updateSchoolModules,
+  syncSchoolsFromDb,
+  updateSchoolModulesRemote,
 } from "@/services/masterAdminStore";
 import {
   getStoredTestReports,
@@ -35,23 +37,9 @@ import {
 import { CENTRAL_MODULES_CATALOG } from "@/data/subModulesCatalog";
 
 export const SchoolAllocationView: React.FC = () => {
-  const [schools, setSchools] = useState<SchoolTenant[]>(() => {
-    return typeof window !== "undefined" ? getMasterSchools() : [];
-  });
-  const [selectedSchoolId, setSelectedSchoolId] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      const list = getMasterSchools();
-      return list.length > 0 ? list[0].id : "";
-    }
-    return "";
-  });
-  const [activeModules, setActiveModules] = useState<ModuleKey[]>(() => {
-    if (typeof window !== "undefined") {
-      const list = getMasterSchools();
-      return list.length > 0 ? list[0].enabledModules : [];
-    }
-    return [];
-  });
+  const [schools, setSchools] = useState<SchoolTenant[]>([]);
+  const [selectedSchoolId, setSelectedSchoolId] = useState<string>("");
+  const [activeModules, setActiveModules] = useState<ModuleKey[]>([]);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
@@ -83,7 +71,9 @@ export const SchoolAllocationView: React.FC = () => {
     setExpandedSubModules(updated);
   };
 
-  const testReports = getStoredTestReports();
+  const [testReports, setTestReports] = useState<
+    Partial<Record<ModuleKey, ModuleTestReport>>
+  >({});
 
   const loadData = useCallback(() => {
     const list = getMasterSchools();
@@ -91,10 +81,31 @@ export const SchoolAllocationView: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setTestReports(getStoredTestReports());
+      const cached = getMasterSchools();
+      if (cached.length > 0) {
+        setSchools(cached);
+        setSelectedSchoolId((prev) => prev || cached[0].id);
+        setActiveModules((prev) => (prev.length > 0 ? prev : cached[0].enabledModules));
+      }
+    });
+    void syncSchoolsFromDb().then((synced) => {
+      if (!active) return;
+      setSchools(synced);
+      if (synced.length > 0) {
+        setSelectedSchoolId((prev) => prev || synced[0].id);
+        setActiveModules((prev) => (prev.length > 0 ? prev : synced[0].enabledModules));
+      }
+    });
     const handleUpdate = () => loadData();
     window.addEventListener("schooliq_tenants_updated", handleUpdate);
-    return () =>
+    return () => {
+      active = false;
       window.removeEventListener("schooliq_tenants_updated", handleUpdate);
+    };
   }, [loadData]);
 
   const selectedSchool =
@@ -169,12 +180,16 @@ export const SchoolAllocationView: React.FC = () => {
     setHasUnsavedChanges(true);
   };
 
-  const handleSaveChanges = () => {
+  const handleSaveChanges = async () => {
     if (!selectedSchool) return;
-    updateSchoolModules(selectedSchool.id, activeModules);
+    const res = await updateSchoolModulesRemote(selectedSchool.id, activeModules);
+    if (!res.success) {
+      alert(res.error || "Failed to save module permissions in database.");
+      return;
+    }
     setHasUnsavedChanges(false);
     setSaveSuccessMsg(
-      `Successfully saved ${activeModules.length} module permissions for ${selectedSchool.name}!`
+      `Saved ${activeModules.length} module permissions in Neon PostgreSQL for ${selectedSchool.name}!`
     );
     setTimeout(() => setSaveSuccessMsg(null), 3500);
   };
