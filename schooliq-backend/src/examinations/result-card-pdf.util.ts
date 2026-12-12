@@ -372,6 +372,7 @@ async function inlineImageAsDataUri(url?: string | null): Promise<string | null>
   const port = process.env.FRONTEND_PORT || '3000';
   const candidates = trimmed.startsWith('/')
     ? [
+        `http://frontend:${port}${trimmed}`,
         `http://localhost:${port}${trimmed}`,
         `http://127.0.0.1:${port}${trimmed}`,
         ...(process.env.FRONTEND_URL

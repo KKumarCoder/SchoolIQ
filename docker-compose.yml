@@ -11,6 +11,11 @@ services:
       PORT: "4000"
       NODE_ENV: production
       FRONTEND_URL: https://schooliqcrm.srpskanhra.com
+      OMR_PYTHON_PATH: /opt/venv/bin/python3
+      OMR_WORKER_DIR: /schooliq-omr-worker
+    volumes:
+      - ./schooliq-omr-worker:/schooliq-omr-worker
+      - ./schooliq-backend/storage:/app/storage
     ports:
       - "127.0.0.1:4000:4000"
 
