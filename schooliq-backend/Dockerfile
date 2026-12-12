@@ -33,7 +33,7 @@ WORKDIR /app
 # Install Node.js dependencies and generate Prisma client
 COPY package*.json ./
 COPY prisma ./prisma
-RUN npm ci
+RUN npm install
 
 # Copy source and build NestJS app
 COPY . .
