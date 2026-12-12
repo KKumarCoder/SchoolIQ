@@ -96,14 +96,13 @@ def _compute_darkness_map(
     return darkness
 
 
-def _measure_bubble_fill(
+def _sample_single_circle(
     darkness_map: np.ndarray,
     cx_px: float,
     cy_px: float,
-    r_px: float,
+    inner_r: float,
 ) -> float:
     h, w = darkness_map.shape[:2]
-    inner_r = max(4.0, r_px * 0.78)
     x0 = max(0, int(np.floor(cx_px - inner_r)))
     y0 = max(0, int(np.floor(cy_px - inner_r)))
     x1 = min(w, int(np.ceil(cx_px + inner_r)) + 1)
@@ -122,6 +121,30 @@ def _measure_bubble_fill(
     mean_darkness = float(np.mean(pixels))
     ratio = 0.25 * fraction_dark + 0.75 * mean_darkness
     return round(float(min(1.0, max(0.0, ratio))), 4)
+
+
+def _measure_bubble_fill(
+    darkness_map: np.ndarray,
+    cx_px: float,
+    cy_px: float,
+    r_px: float,
+) -> float:
+    inner_r = max(4.0, r_px * 0.78)
+    center_val = _sample_single_circle(darkness_map, cx_px, cy_px, inner_r)
+    if center_val >= 0.42:
+        return center_val
+
+    # Micro-centering: if center is not filled, check nearby offsets for a clearly filled shifted bubble
+    step = max(2.0, r_px * 0.40)
+    best = center_val
+    for dx in (-step, 0.0, step):
+        for dy in (-step, 0.0, step):
+            if dx == 0.0 and dy == 0.0:
+                continue
+            val = _sample_single_circle(darkness_map, cx_px + dx, cy_px + dy, inner_r)
+            if val >= 0.55 and val > best:
+                best = val
+    return best
 
 
 def detect_bubbles_on_aligned_page(

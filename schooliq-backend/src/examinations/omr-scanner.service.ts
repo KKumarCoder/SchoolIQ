@@ -632,9 +632,6 @@ export class OmrScannerService {
     if (!sheet) {
       return { valid: false, reason: 'NOT_FOUND_OR_CROSS_TENANT' };
     }
-    if (sheet.examId !== examId) {
-      return { valid: false, reason: 'EXAM_MISMATCH' };
-    }
     if (sheet.isRevoked || sheet.status !== 'ACTIVE') {
       return { valid: false, reason: `SHEET_${sheet.status}` };
     }
@@ -642,11 +639,27 @@ export class OmrScannerService {
     return {
       valid: true,
       omrSheetId: sheet.id,
+      examId: sheet.examId,
       studentExamId: sheet.studentExamId,
       studentId: sheet.studentId,
       paperSetCode: sheet.paperSetCode,
       layoutSnapshot: sheet.layoutSnapshot,
     };
+  }
+
+  async deleteScanJob(tenantId: string, scanJobId: string) {
+    await assertExaminationsModuleEnabled(this.prisma, tenantId);
+    const existing = await this.prisma.omrScanJob.findFirst({
+      where: { id: scanJobId, tenantId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new NotFoundException(`OMR scan job "${scanJobId}" not found.`);
+    }
+    await this.prisma.omrScanJob.delete({
+      where: { id: scanJobId },
+    });
+    return { success: true, deletedId: scanJobId };
   }
 
   async listScanJobs(
@@ -680,13 +693,44 @@ export class OmrScannerService {
       }),
     ]);
 
+    const userIds = Array.from(
+      new Set(scans.map((s: any) => s.createdByUserId).filter(Boolean))
+    ) as string[];
+
+    const [users, duties] = userIds.length
+      ? await Promise.all([
+          this.prisma.user.findMany({
+            where: { id: { in: userIds } },
+            select: { id: true, name: true, email: true },
+          }),
+          (this.prisma as any).omrTeacherDuty.findMany({
+            where: { tenantId, teacherId: { in: userIds } },
+            select: { teacherId: true, assignedClass: true, teacherName: true },
+          }),
+        ])
+      : [[], []];
+
+    const userMap = new Map<string, any>(users.map((u: any) => [u.id, u]));
+    const dutyMap = new Map<string, any>(duties.map((d: any) => [d.teacherId, d]));
+
+    const enrichedScans = scans.map((s: any) => {
+      const u = s.createdByUserId ? userMap.get(s.createdByUserId) : undefined;
+      const d = s.createdByUserId ? dutyMap.get(s.createdByUserId) : undefined;
+      return {
+        ...s,
+        uploadedByName: d?.teacherName || u?.name || 'Admin / Staff',
+        uploadedByEmail: u?.email || null,
+        assignedClass: d?.assignedClass || s.exam?.class?.name || null,
+      };
+    });
+
     return {
       success: true,
       page,
       limit,
       total,
       totalPages: Math.max(1, Math.ceil(total / limit)),
-      scans,
+      scans: enrichedScans,
     };
   }
 

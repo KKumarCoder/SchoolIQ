@@ -540,6 +540,17 @@ export class ExaminationsController {
     return this.omrScannerService.getScanDetail(tenantId, id);
   }
 
+  @Delete('omr/scans/:id')
+  @Roles(...EXAM_STAFF_ROLES)
+  async deleteOmrScan(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Query('tenantId') queryTenantId?: string
+  ) {
+    const tenantId = resolveSchoolTenantId(user, queryTenantId);
+    return this.omrScannerService.deleteScanJob(tenantId, id);
+  }
+
   @Get('omr/scans/:id/pages')
   @Roles(...EXAM_STAFF_ROLES)
   async getOmrScanPages(

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { AlertCircle, RefreshCw, Camera, Upload, ClipboardCheck, ArrowRight } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { MetricCard } from "@/components/dashboard/MetricCard";
@@ -23,7 +23,7 @@ import {
   QuickActionItem,
 } from "@/types/dashboard";
 import { getActiveAuthSession } from "@/services/masterAdminStore";
-import { getRolePolicy } from "@/lib/rbac";
+import { getRolePolicy, normalizeRole } from "@/lib/rbac";
 
 interface SchoolDashboardOverviewResponse {
   success: boolean;
@@ -326,6 +326,63 @@ export const PrincipalDashboardView: React.FC = () => {
               />
             ))}
           </div>
+        ) : normalizeRole(activeRole) === "TEACHER" ? (
+          <section
+            aria-label="Teacher OMR Workspace"
+            className="grid grid-cols-1 md:grid-cols-2 gap-4"
+          >
+            <Card className="p-6 border-slate-200/80 shadow-sm flex flex-col justify-between gap-4">
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 text-xs font-semibold">
+                  <ClipboardCheck className="h-3.5 w-3.5" />
+                  Assigned Class &amp; Exam
+                </div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  OMR Duty &amp; Class Upload
+                </h2>
+                <p className="text-sm text-slate-600">
+                  Apni assigned class ke students ki OMR sheets scan ya upload karein.
+                </p>
+              </div>
+              <div>
+                <Link href="/examination/omr-upload">
+                  <Button className="w-full sm:w-auto gap-2">
+                    Open Teacher Upload
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </Link>
+              </div>
+            </Card>
+
+            <Card className="p-6 border-slate-200/80 shadow-sm flex flex-col justify-between gap-4">
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold">
+                  <Camera className="h-3.5 w-3.5" />
+                  Quick Scan / Upload OMR
+                </div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Scan with Camera or Upload PDF
+                </h2>
+                <p className="text-sm text-slate-600">
+                  Mobile camera se OMR scan karein ya PDF / image file upload karein.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                <Link href="/examination/omr-scanner">
+                  <Button variant="primary" className="gap-2">
+                    <Camera className="h-4 w-4" />
+                    OMR Scanner
+                  </Button>
+                </Link>
+                <Link href="/examination/omr-upload">
+                  <Button variant="outline" className="gap-2">
+                    <Upload className="h-4 w-4" />
+                    Upload PDF / Photo
+                  </Button>
+                </Link>
+              </div>
+            </Card>
+          </section>
         ) : (
           <>
             {/* Live Database KPI Cards */}

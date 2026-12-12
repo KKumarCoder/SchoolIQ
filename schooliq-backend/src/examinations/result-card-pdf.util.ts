@@ -107,7 +107,7 @@ export function renderResultCardHtml(input: ResultCardPdfInput): string {
   <style>
     @page {
       size: A4 portrait;
-      margin: 15mm 14mm 16mm 14mm;
+      margin: 10mm;
     }
     * {
       box-sizing: border-box;
@@ -119,27 +119,14 @@ export function renderResultCardHtml(input: ResultCardPdfInput): string {
       padding: 0;
       font-family: Arial, Helvetica, sans-serif;
       color: #0f172a;
-      font-size: 10pt;
-    }
-    .page-border {
-      position: fixed;
-      inset: 7mm;
-      border: 1.4pt solid #12345A;
-      border-radius: 8pt;
-      pointer-events: none;
-    }
-    .gold-accent {
-      position: fixed;
-      top: 9.5mm;
-      left: 10mm;
-      width: 36mm;
-      height: 2.2pt;
-      background: #D6A52B;
-      pointer-events: none;
+      font-size: 9.5pt;
     }
     .content {
-      position: relative;
-      padding: 8mm 10mm;
+      width: 100%;
+      border: 1.5pt solid #12345A;
+      border-radius: 6pt;
+      padding: 14px 18px;
+      background: #ffffff;
     }
     .header {
       display: flex;
@@ -313,8 +300,6 @@ export function renderResultCardHtml(input: ResultCardPdfInput): string {
   </style>
 </head>
 <body>
-  <div class="page-border"></div>
-  <div class="gold-accent"></div>
   <div class="content">
     <div class="header">
       <div class="header-side">${schoolLogoHtml}</div>
@@ -384,19 +369,29 @@ async function inlineImageAsDataUri(url?: string | null): Promise<string | null>
   let trimmed = url.trim();
   if (!trimmed) return null;
   if (trimmed.startsWith('data:')) return trimmed;
-  if (trimmed.startsWith('/')) {
-    const base = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
-    trimmed = `${base}${trimmed}`;
+  const port = process.env.FRONTEND_PORT || '3000';
+  const candidates = trimmed.startsWith('/')
+    ? [
+        `http://localhost:${port}${trimmed}`,
+        `http://127.0.0.1:${port}${trimmed}`,
+        ...(process.env.FRONTEND_URL
+          ? [`${process.env.FRONTEND_URL.replace(/\/$/, '')}${trimmed}`]
+          : []),
+      ]
+    : [trimmed];
+
+  for (const fetchUrl of candidates) {
+    try {
+      const resp = await fetch(fetchUrl);
+      if (!resp.ok) continue;
+      const contentType = resp.headers.get('content-type') || 'image/png';
+      const buf = Buffer.from(await resp.arrayBuffer());
+      return `data:${contentType};base64,${buf.toString('base64')}`;
+    } catch {
+      continue;
+    }
   }
-  try {
-    const resp = await fetch(trimmed);
-    if (!resp.ok) return null;
-    const contentType = resp.headers.get('content-type') || 'image/png';
-    const buf = Buffer.from(await resp.arrayBuffer());
-    return `data:${contentType};base64,${buf.toString('base64')}`;
-  } catch {
-    return null;
-  }
+  return null;
 }
 
 export async function compileResultCardPdfBuffer(input: ResultCardPdfInput): Promise<Buffer> {

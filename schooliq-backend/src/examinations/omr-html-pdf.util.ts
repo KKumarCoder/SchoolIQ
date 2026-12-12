@@ -223,10 +223,10 @@ function renderColumnFramesAndHeadersSvg(
   const grid = pageNumber === 1 ? spec.page1Grid : spec.continuationGrid;
   const activeCols = new Set(pageQuestions.map((q) => q.column));
 
-  const boxTop = pageNumber === 1 ? 166.5 : grid.startYmm - 8.2;
+  const boxTop = pageNumber === 1 ? 165.0 : grid.startYmm - 8.2;
   const boxHeight =
     pageNumber === 1
-      ? 107.5
+      ? 108.5
       : Math.max(20, grid.rowsPerColumn * grid.rowPitchMm + 11);
 
   const frames: string[] = [];
@@ -334,7 +334,9 @@ function renderPageHeaderSvg(
     <g>
       <rect x="13" y="7.5" width="184" height="24" rx="1.0" fill="${PALE}" stroke="none" />
 
-      <text x="36" y="17.2" text-anchor="start" font-size="4.8" font-weight="800" fill="${NAVY}">${escapeXml(
+      <text x="36" y="17.2" text-anchor="start" font-size="${
+        exam.title.length > 26 ? '3.4' : exam.title.length > 20 ? '4.0' : '4.8'
+      }" font-weight="800" fill="${NAVY}">${escapeXml(
         exam.title.toUpperCase()
       )}</text>
       <text x="36" y="23.5" text-anchor="start" font-size="2.85" font-weight="600" fill="#252A35">By ${escapeXml(
@@ -698,10 +700,8 @@ export async function compileHtmlToA4PdfBuffer(html: string): Promise<Buffer> {
   await fsp.mkdir(tmpDir, { recursive: true });
   const htmlPath = path.join(tmpDir, 'omr.html');
   const pdfPath = path.join(tmpDir, 'omr.pdf');
-  const userDataDir = path.join(tmpDir, 'profile');
 
   try {
-    await fsp.mkdir(userDataDir, { recursive: true });
     await fsp.writeFile(htmlPath, html, 'utf8');
     const fileUrl = `file:///${htmlPath.replace(/\\/g, '/')}`;
     await execFileAsync(
@@ -710,7 +710,12 @@ export async function compileHtmlToA4PdfBuffer(html: string): Promise<Buffer> {
         '--headless=new',
         '--disable-gpu',
         '--no-sandbox',
-        `--user-data-dir=${userDataDir}`,
+        '--disable-extensions',
+        '--disable-background-networking',
+        '--disable-sync',
+        '--disable-default-apps',
+        '--no-first-run',
+        '--mute-audio',
         '--no-pdf-header-footer',
         '--print-to-pdf-no-header',
         `--print-to-pdf=${pdfPath}`,

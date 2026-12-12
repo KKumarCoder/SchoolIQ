@@ -228,6 +228,49 @@ def align_page_to_canonical_a4(
     candidates = _find_marker_candidates(norm_gray)
     picked = _pick_corner_markers(candidates, w, h)
     if not picked:
+        # Smart fallback when 1-2 corner markers are cropped out (e.g. top-cropped mobile scan):
+        # Estimate missing corners from the visible pair (BL+BR or TL+TR) using canonical 182/269 ratio.
+        mid_x, mid_y = w * 0.5, h * 0.5
+        bl_list = [c for c in candidates if c[0] < w * 0.25 and c[1] > h * 0.75 and c[3] >= 0.55]
+        br_list = [c for c in candidates if c[0] > w * 0.75 and c[1] > h * 0.75 and c[3] >= 0.55]
+        tl_list = [c for c in candidates if c[0] < w * 0.25 and c[1] < h * 0.25 and c[3] >= 0.55]
+        tr_list = [c for c in candidates if c[0] > w * 0.75 and c[1] < h * 0.25 and c[3] >= 0.55]
+
+        canonical_ratio = 182.0 / 269.0
+        if bl_list and br_list:
+            bl_c = max(bl_list, key=lambda c: c[3])
+            br_c = max(br_list, key=lambda c: c[3])
+            bw = float(np.hypot(br_c[0] - bl_c[0], br_c[1] - bl_c[1]))
+            if bw >= 0.30 * w:
+                est_h = bw / canonical_ratio
+                ux, uy = (br_c[0] - bl_c[0]) / bw, (br_c[1] - bl_c[1]) / bw
+                nx, ny = uy, -ux  # upward normal
+                tl_c = (bl_c[0] + nx * est_h, bl_c[1] + ny * est_h, bl_c[2], bl_c[3] * 0.8)
+                tr_c = (br_c[0] + nx * est_h, br_c[1] + ny * est_h, br_c[2], br_c[3] * 0.8)
+                picked = {
+                    "TL": DetectedMarker("TL", tl_c[0], tl_c[1], tl_c[3], tl_c[2]),
+                    "TR": DetectedMarker("TR", tr_c[0], tr_c[1], tr_c[3], tr_c[2]),
+                    "BL": DetectedMarker("BL", bl_c[0], bl_c[1], bl_c[3], bl_c[2]),
+                    "BR": DetectedMarker("BR", br_c[0], br_c[1], br_c[3], br_c[2]),
+                }
+        elif tl_list and tr_list:
+            tl_c = max(tl_list, key=lambda c: c[3])
+            tr_c = max(tr_list, key=lambda c: c[3])
+            tw = float(np.hypot(tr_c[0] - tl_c[0], tr_c[1] - tl_c[1]))
+            if tw >= 0.30 * w:
+                est_h = tw / canonical_ratio
+                ux, uy = (tr_c[0] - tl_c[0]) / tw, (tr_c[1] - tl_c[1]) / tw
+                nx, ny = -uy, ux  # downward normal
+                bl_c = (tl_c[0] + nx * est_h, tl_c[1] + ny * est_h, tl_c[2], tl_c[3] * 0.8)
+                br_c = (tr_c[0] + nx * est_h, tr_c[1] + ny * est_h, tr_c[2], tr_c[3] * 0.8)
+                picked = {
+                    "TL": DetectedMarker("TL", tl_c[0], tl_c[1], tl_c[3], tl_c[2]),
+                    "TR": DetectedMarker("TR", tr_c[0], tr_c[1], tr_c[3], tr_c[2]),
+                    "BL": DetectedMarker("BL", bl_c[0], bl_c[1], bl_c[3], bl_c[2]),
+                    "BR": DetectedMarker("BR", br_c[0], br_c[1], br_c[3], br_c[2]),
+                }
+
+    if not picked:
         return AlignmentResult(
             aligned=False,
             confidence=0.0,

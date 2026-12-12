@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FileCheck2, Database, Sparkles, QrCode, ScanLine, Award, Users, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getActiveAuthSession } from "@/services/masterAdminStore";
 
 const NAV_ITEMS = [
   {
@@ -51,10 +52,19 @@ const NAV_ITEMS = [
 
 export const ExaminationNav: React.FC = () => {
   const pathname = usePathname();
+  const session = typeof window !== "undefined" ? getActiveAuthSession() : null;
+  const isTeacher = String(session?.user?.role || "").toUpperCase() === "TEACHER";
+  const visibleItems = isTeacher
+    ? NAV_ITEMS.filter(
+        (item) =>
+          item.href === "/examination/omr-upload" ||
+          item.href === "/examination/omr-scanner"
+      )
+    : NAV_ITEMS;
 
   return (
     <div className="mb-5 border-b border-slate-200/80 pb-2.5 flex flex-wrap items-center gap-1.5">
-      {NAV_ITEMS.map((item) => {
+      {visibleItems.map((item) => {
         const Icon = item.icon;
         const isActive =
           pathname === item.href ||

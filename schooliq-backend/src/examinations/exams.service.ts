@@ -2337,9 +2337,15 @@ export class ExamsService {
     const email = String(body.email || '').trim().toLowerCase();
     const teacherName = String(body.teacherName || '').trim();
     const password = String(body.password || '');
+    const otp = String(body.otp || '').trim();
 
-    if (!teacherName || !email || !password || !body.examId || !body.classes?.length) {
-      throw new BadRequestException('Name, email, password, exam, and at least one class are required.');
+    if (!teacherName || !email || !password || !otp || !body.examId || !body.classes?.length) {
+      throw new BadRequestException('Name, email, password, OTP, exam, and at least one class are required.');
+    }
+
+    const record = this.dutyOtpStore.get(`${tenantId}:${email}`);
+    if (!record || record.expiresAt < Date.now() || record.otp !== otp) {
+      throw new BadRequestException('Invalid or expired OTP. Please verify OTP first.');
     }
 
     const [tenant, exam] = await Promise.all([
@@ -2453,6 +2459,7 @@ export class ExamsService {
       </div>`
     );
 
+      this.dutyOtpStore.delete(`${tenantId}:${email}`);
       return { success: true, message: `Teacher created, assigned to ${classListText}, and onboarding email sent!` };
     } catch (err: any) {
       if (err instanceof BadRequestException || err instanceof NotFoundException) throw err;

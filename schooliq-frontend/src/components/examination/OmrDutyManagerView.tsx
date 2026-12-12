@@ -231,24 +231,39 @@ export default function OmrDutyManagerView() {
           <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Step 1 · Teacher Details &amp; Email Verification
           </div>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-12">
             <input
               type="text"
               required
               placeholder="Teacher Name (e.g. Amit Kumar)"
               value={teacherName}
               onChange={(e) => setTeacherName(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none"
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none md:col-span-3"
             />
-            <input
-              type="email"
-              required
-              placeholder="Teacher Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none"
-            />
-            <div className="relative">
+            <div className="flex gap-2 md:col-span-6">
+              <input
+                type="email"
+                required
+                placeholder="Teacher Email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setOtpSent(false);
+                  setOtpVerified(false);
+                }}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={sendingOtp || !email}
+                onClick={handleSendOtp}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                {sendingOtp ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+                {otpSent ? "Resend" : "Send OTP"}
+              </button>
+            </div>
+            <div className="relative md:col-span-3">
               <input
                 type={showPassword ? "text" : "password"}
                 required
@@ -355,7 +370,7 @@ export default function OmrDutyManagerView() {
         <div className="flex justify-end border-t border-slate-100 pt-4">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || !otpVerified}
             className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

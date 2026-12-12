@@ -16,6 +16,7 @@ import {
   ZoomIn,
   ZoomOut,
   FileSearch,
+  Trash2,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
@@ -742,11 +743,15 @@ export const OmrScannerView: React.FC = () => {
               ) : (
                 <div className="max-h-[260px] space-y-1.5 overflow-y-auto pr-0.5">
                   {scans.map((job) => (
-                    <button
+                    <div
                       key={job.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => setSelectedScanId(job.id)}
-                      className={`w-full rounded-lg border p-2.5 text-left text-xs transition-colors ${
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") setSelectedScanId(job.id);
+                      }}
+                      className={`w-full cursor-pointer rounded-lg border p-2.5 text-left text-xs transition-colors ${
                         selectedScanId === job.id
                           ? "border-blue-500 bg-blue-50/70"
                           : "border-slate-200 bg-white hover:bg-slate-50"
@@ -756,13 +761,39 @@ export const OmrScannerView: React.FC = () => {
                         <span className="truncate font-bold text-slate-900">
                           {job.originalFileName}
                         </span>
-                        <span
-                          className={`shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-bold ${
-                            STATUS_BADGE[job.status] || "bg-slate-100 text-slate-700"
-                          }`}
-                        >
-                          {job.status}
-                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-[9px] font-bold ${
+                              STATUS_BADGE[job.status] || "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {job.status}
+                          </span>
+                          <button
+                            type="button"
+                            title="Delete scan job"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              try {
+                                const res = await fetch(
+                                  `/api/examinations/omr/scans/${encodeURIComponent(job.id)}`,
+                                  { method: "DELETE" }
+                                );
+                                if (!res.ok) throw new Error("Failed to delete scan job");
+                                setScans((prev) => prev.filter((s) => s.id !== job.id));
+                                if (selectedScanId === job.id) {
+                                  setSelectedScanId("");
+                                }
+                                toast.success("Scan job deleted");
+                              } catch {
+                                toast.error("Could not delete scan job");
+                              }
+                            }}
+                            className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                       <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500">
                         <span>
@@ -771,7 +802,7 @@ export const OmrScannerView: React.FC = () => {
                         </span>
                         <span>{new Date(job.createdAt).toLocaleTimeString()}</span>
                       </div>
-                    </button>
+                    </div>
                   ))}
                 </div>
               )}

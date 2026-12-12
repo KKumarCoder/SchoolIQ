@@ -28,6 +28,7 @@ import { ModuleKey } from "@/types/masterAdmin";
 import {
   GROUP_MODULE_REQUIREMENTS,
   isGroupAllowedForRole,
+  isPathAllowedForRole,
 } from "@/lib/rbac";
 
 const GROUP_MODULE_MAP: Record<string, ModuleKey[]> = {
@@ -186,21 +187,22 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
     );
   };
 
-  // Filter items if user types in search bar
+  // Filter items by role path permissions and search bar
   const filteredGroups = useMemo(() => {
-    if (!searchQuery.trim()) return SIDEBAR_NAVIGATION;
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
 
     return SIDEBAR_NAVIGATION.map((group) => {
-      const matchingItems = group.items.filter((item) =>
-        item.label.toLowerCase().includes(query)
-      );
+      const matchingItems = group.items.filter((item) => {
+        if (!isPathAllowedForRole(activeRole, undefined, item.href)) return false;
+        if (query && !item.label.toLowerCase().includes(query)) return false;
+        return true;
+      });
       return {
         ...group,
         items: matchingItems,
       };
     }).filter((group) => group.items.length > 0);
-  }, [searchQuery]);
+  }, [searchQuery, activeRole]);
 
   // Master Admin filtered navigation items
   const filteredMasterItems = useMemo(() => {

@@ -1,8 +1,8 @@
 node_modules
 dist
-.env
-.env.local
 .git
-.gitignore
-npm-debug.log
-
+.env
+.env.*
+*.log
+npm-debug.log*
+coverage
