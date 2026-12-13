@@ -33,6 +33,7 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
 }) => {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const [isMasterAdmin, setIsMasterAdmin] = useState(false);
   const [canManageUsers, setCanManageUsers] = useState(false);
@@ -115,8 +116,13 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
         className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer select-none"
       >
         <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#081B4B] text-white font-bold text-xs shadow-xs">
-          {avatarUrl ? (
-            <img src={avatarUrl} alt={name} className="h-full w-full object-cover" />
+          {avatarUrl && !imgError ? (
+            <img
+              src={avatarUrl}
+              alt={name}
+              onError={() => setImgError(true)}
+              className="h-full w-full object-cover"
+            />
           ) : (
             initials || "PS"
           )}

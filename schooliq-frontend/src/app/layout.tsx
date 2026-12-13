@@ -15,6 +15,11 @@ export const metadata: Metadata = {
   title: "SchoolIQ | ANVAYROBO – AI-Native School Operating System",
   description: "Next-generation School Operating System & Principal Intelligence Dashboard by ANVAYROBO",
   manifest: "/manifest.json",
+  icons: {
+    icon: "/icons-anv.png",
+    shortcut: "/icons-anv.png",
+    apple: "/icons-anv.png",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
