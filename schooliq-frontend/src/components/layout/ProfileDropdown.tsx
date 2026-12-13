@@ -121,14 +121,6 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
             initials || "PS"
           )}
         </div>
-        <div className="hidden sm:flex flex-col text-left">
-          <span className="text-xs font-bold text-slate-900 leading-tight">
-            {displayName}
-          </span>
-          <span className="text-[10px] text-slate-400 font-medium leading-tight">
-            {role}
-          </span>
-        </div>
         <ChevronDown
           className={cn(
             "h-3.5 w-3.5 text-slate-400 transition-transform duration-150",

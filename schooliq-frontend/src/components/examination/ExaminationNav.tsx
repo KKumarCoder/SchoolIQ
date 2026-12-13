@@ -63,7 +63,7 @@ export const ExaminationNav: React.FC = () => {
     : NAV_ITEMS;
 
   return (
-    <div className="mb-5 border-b border-slate-200/80 pb-2.5 flex flex-wrap items-center gap-1.5">
+    <div className="mb-4 w-full max-w-full border-b border-slate-200/80 pb-2.5 flex flex-nowrap md:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar">
       {visibleItems.map((item) => {
         const Icon = item.icon;
         const isActive =
@@ -76,13 +76,13 @@ export const ExaminationNav: React.FC = () => {
             key={item.href}
             href={item.href}
             className={cn(
-              "flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all",
+              "flex items-center gap-1.5 px-3.5 py-2 md:py-1.5 text-xs font-semibold rounded-full md:rounded-lg whitespace-nowrap shrink-0 transition-all active:scale-95",
               isActive
-                ? "bg-blue-600 text-white shadow-xs font-bold"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                ? "bg-[#081B4B] text-white shadow-xs font-bold"
+                : "bg-slate-100/80 md:bg-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100"
             )}
           >
-            <Icon className={cn("h-3.5 w-3.5", isActive ? "text-white" : "text-slate-500")} />
+            <Icon className={cn("h-3.5 w-3.5 shrink-0", isActive ? "text-white" : "text-slate-500")} />
             <span>{item.label}</span>
           </Link>
         );

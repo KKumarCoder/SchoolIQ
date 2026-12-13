@@ -235,7 +235,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
         suppressHydrationWarning
         className={cn(
           "fixed top-0 bottom-0 left-0 z-40 flex flex-col",
-          "w-64 bg-[#051336] text-white shadow-2xl lg:shadow-none",
+          "w-full sm:w-80 lg:w-64 bg-[#051336] text-white shadow-2xl lg:shadow-none pb-24 lg:pb-0",
           "transition-all duration-300 ease-in-out select-none",
           // Desktop toggle: isOpen ? visible : hidden offscreen
           isOpen ? "lg:translate-x-0" : "lg:-translate-x-full",
@@ -490,13 +490,6 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               {/* Active School Dashboard Link */}
               <div>
                 <div className="space-y-2">
-                  <div className="mr-3.5 flex items-center justify-between px-2.5 py-1 rounded-md bg-teal-500/10 border border-teal-400/20 text-[9.5px] font-bold text-teal-300 uppercase tracking-wider">
-                    <span className="flex items-center gap-1.5">
-                      <School className="h-3 w-3 text-teal-400" />
-                      School Tenant Workspace
-                    </span>
-                    <span className="text-slate-400 font-mono text-[9px]">ISOLATED</span>
-                  </div>
                   <Link
                     href="/"
                     onClick={handleLinkClick}

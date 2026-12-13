@@ -60,8 +60,8 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
         suppressHydrationWarning
         className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-slate-100 bg-white/95 px-4 sm:px-6 backdrop-blur-md"
       >
-        {/* Left: Sidebar Toggle, Title / School Switcher, Search Bar & Real-time Digital Meter */}
-        <div className="flex items-center gap-3 sm:gap-4 flex-1 max-w-4xl">
+        {/* Left: Sidebar Toggle & Title */}
+        <div className="flex items-center gap-3 shrink-0">
           {/* Hamburger Menu Toggle */}
           <button
             suppressHydrationWarning
@@ -72,8 +72,8 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
             <Menu className="h-5 w-5" />
           </button>
 
-          {/* Master Admin Title OR School Campus Badge */}
-          {isMasterAdminRoute ? (
+          {/* Master Admin Title */}
+          {isMasterAdminRoute && (
             <div className="hidden md:flex flex-col shrink-0 pr-2">
               <h1 className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight leading-tight flex items-center gap-1.5">
                 <span>ANVAYROBO – Master Admin Console</span>
@@ -82,14 +82,13 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
                 Platform Control Center
               </p>
             </div>
-          ) : (
-            <div className="hidden lg:block shrink-0">
-              <SchoolSwitcher />
-            </div>
           )}
+        </div>
 
+        {/* Center: Search Bar & Real-time Digital Meter */}
+        <div className="flex items-center justify-center gap-3 sm:gap-4 flex-1 px-2 sm:px-4">
           {/* Search Pill Input Bar */}
-          <div className="relative w-full max-w-xs sm:max-w-sm">
+          <div className="relative w-full max-w-md">
             <div
               onClick={() => setShowSearchModal(true)}
               className="flex items-center justify-between w-full rounded-xl bg-[#F0F4FA] px-3.5 py-2 text-xs text-slate-500 hover:bg-[#E8EEF8] hover:text-slate-700 transition-all cursor-pointer select-none"
@@ -106,8 +105,10 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
             </div>
           </div>
 
-          {/* Real-time 7-Segment Digital Clock Watch (Matching Reference Image) */}
-          <DigitalClockWatch />
+          {/* Real-time 7-Segment Digital Clock Watch */}
+          <div className="hidden md:block shrink-0">
+            <DigitalClockWatch />
+          </div>
         </div>
 
         {/* Right: Notifications, Help, Profile */}
@@ -142,16 +143,6 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white pointer-events-none" />
             )}
           </div>
-
-          {/* Help & Support Chat Button */}
-          <Link
-            href={isMasterAdminRoute ? "/master-admin/support" : "/support"}
-            aria-label="Help & Support Ticket Chat"
-            title="Support & Issue Chat"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-blue-50 hover:text-blue-700 transition-colors cursor-pointer"
-          >
-            <HelpCircle className="h-5 w-5" />
-          </Link>
 
           {/* Profile Dropdown */}
           <ProfileDropdown

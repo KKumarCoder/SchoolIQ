@@ -49,23 +49,11 @@ export const DashboardHeader: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-5">
-      {/* Title & Dynamic School Subtitle */}
+      {/* Title */}
       <div>
-        <div className="flex items-center gap-2">
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Welcome Back, {principalName}!
-          </h1>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200/80 text-[10.5px] font-bold text-teal-800 font-mono">
-            {schoolCode}
-          </span>
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200/80 text-[10.5px] font-bold text-blue-800">
-            {rolePolicy.label}
-          </span>
-        </div>
-        <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
-          <Building className="h-3 w-3 text-slate-400" />
-          <span>{schoolName} &bull; {rolePolicy.workspaceSubtitle}</span>
-        </p>
+        <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-slate-900">
+          Welcome Back, {principalName}!
+        </h1>
       </div>
 
       {/* Real-time Dynamic Date Pill */}

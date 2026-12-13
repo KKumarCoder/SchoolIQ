@@ -22,7 +22,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   className,
 }) => {
   return (
-    <div className={cn("mb-6 space-y-3", className)}>
+    <div className={cn("mb-4 sm:mb-6 space-y-2 sm:space-y-3", className)}>
       {breadcrumbs && breadcrumbs.length > 0 && (
         <Breadcrumbs items={breadcrumbs} className="mb-2" />
       )}
@@ -30,7 +30,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold tracking-tight text-slate-900">
               {title}
             </h1>
             {badge && <div>{badge}</div>}
