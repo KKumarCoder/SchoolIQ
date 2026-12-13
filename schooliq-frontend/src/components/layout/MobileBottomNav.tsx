@@ -79,10 +79,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) 
         <div className="absolute inset-0 flex items-end drop-shadow-[0_8px_24px_rgba(15,23,42,0.12)] pointer-events-none">
           {/* Left solid white bar */}
           <div
-            className="h-[64px] bg-white rounded-l-[24px] transition-all duration-300 ease-out"
+            className="h-[64px] bg-white rounded-l-[24px] transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
             style={{ width: `calc(${centerPercent}% - 44px)` }}
           />
-          {/* Fixed-width SVG curved cutout notch */}
+          {/* Fixed-width SVG curved cutout notch with flowing water-wave highlight */}
           <svg
             width="88"
             height="64"
@@ -91,9 +91,25 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) 
             xmlns="http://www.w3.org/2000/svg"
             className="shrink-0"
           >
+            <defs>
+              <linearGradient id="navWaterWave" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#4F46E5" stopOpacity="0.15" />
+                <stop offset="50%" stopColor="#38BDF8" stopOpacity="0.85" />
+                <stop offset="100%" stopColor="#4F46E5" stopOpacity="0.15" />
+                <animate attributeName="x1" values="-100%;100%" dur="2.4s" repeatCount="indefinite" />
+                <animate attributeName="x2" values="0%;200%" dur="2.4s" repeatCount="indefinite" />
+              </linearGradient>
+            </defs>
             <path
               d="M0 0 C14 0 18 28 44 28 C70 28 74 0 88 0 L88 64 L0 64 Z"
               fill="#ffffff"
+            />
+            <path
+              d="M0 1 C14 1 18 29 44 29 C70 29 74 1 88 1"
+              stroke="url(#navWaterWave)"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              fill="none"
             />
           </svg>
           {/* Right solid white bar */}
@@ -110,12 +126,15 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) 
               <>
                 <div
                   className={cn(
-                    "flex items-center justify-center transition-all duration-300 ease-out",
+                    "relative flex items-center justify-center transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
                     isActive
-                      ? "-translate-y-4 h-12 w-12 rounded-full bg-white border-[3px] border-[#4F46E5] text-[#4F46E5] shadow-[0_6px_18px_rgba(79,70,229,0.28)] scale-105"
+                      ? "-translate-y-4 h-12 w-12 rounded-full bg-[#EEF2FF] border-[3px] border-[#4F46E5] text-[#4F46E5] shadow-[0_6px_20px_rgba(79,70,229,0.38)] scale-110"
                       : "h-6 w-6 text-slate-400"
                   )}
                 >
+                  {isActive && (
+                    <span className="pointer-events-none absolute -inset-1 rounded-full bg-[#4F46E5]/15 animate-pulse" />
+                  )}
                   <Icon
                     className={cn(
                       "transition-all duration-200",
