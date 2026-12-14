@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { getActiveAuthSession, logoutAuthSession } from "@/services/masterAdminStore";
 import { getRolePolicy } from "@/lib/rbac";
+import { resolveMediaSrc } from "@/lib/studentMappers";
 
 export interface ProfileDropdownProps {
   name?: string;
@@ -33,6 +34,7 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
 }) => {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const [isMasterAdmin, setIsMasterAdmin] = useState(false);
   const [canManageUsers, setCanManageUsers] = useState(false);
@@ -51,7 +53,8 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
       .then((j) => {
         if (!active || !j?.success || !j?.adminProfile) return;
         if (j.adminProfile.name) setDisplayName(j.adminProfile.name);
-        if (j.adminProfile.image) setAvatarUrl(j.adminProfile.image);
+        const resolved = resolveMediaSrc(j.adminProfile.image);
+        if (resolved) setAvatarUrl(resolved);
       })
       .catch(() => {});
     return () => {
@@ -86,7 +89,11 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isOpen]);
 
-  const initials = name
+  useEffect(() => {
+    setImgError(false);
+  }, [avatarUrl]);
+
+  const initials = displayName
     .split(" ")
     .map((n) => n[0])
     .filter(Boolean)
@@ -115,19 +122,16 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
         className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer select-none"
       >
         <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#081B4B] text-white font-bold text-xs shadow-xs">
-          {avatarUrl ? (
-            <img src={avatarUrl} alt={name} className="h-full w-full object-cover" />
+          {avatarUrl && !imgError ? (
+            <img
+              src={avatarUrl}
+              alt={displayName}
+              onError={() => setImgError(true)}
+              className="h-full w-full object-cover"
+            />
           ) : (
             initials || "PS"
           )}
-        </div>
-        <div className="hidden sm:flex flex-col text-left">
-          <span className="text-xs font-bold text-slate-900 leading-tight">
-            {displayName}
-          </span>
-          <span className="text-[10px] text-slate-400 font-medium leading-tight">
-            {role}
-          </span>
         </div>
         <ChevronDown
           className={cn(
@@ -142,7 +146,7 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
           {/* Header user identity */}
           <div className="px-3 py-2.5 border-b border-slate-100 bg-slate-50/60 rounded-xl mb-1">
             <div className="flex items-center justify-between gap-1">
-              <p className="font-bold text-slate-900 truncate">{name}</p>
+              <p className="font-bold text-slate-900 truncate">{displayName}</p>
               {id && (
                 <span className="text-[9px] font-mono text-slate-400">ID: {id}</span>
               )}

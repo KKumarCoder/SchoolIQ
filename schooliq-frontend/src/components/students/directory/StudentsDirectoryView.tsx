@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { BloodGroup, Student } from "@/types/students";
 import { apiFetchSchoolStudents, SchoolStudentDto } from "@/services/admissionsApiService";
+import { resolveStudentPhotoSrc } from "@/lib/studentMappers";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -60,7 +61,7 @@ export const StudentsDirectoryView: React.FC = () => {
         firstName: s.firstName || "",
         lastName: s.lastName === "-" ? "" : s.lastName || "",
         fullName: s.name || `${s.firstName || ""} ${s.lastName || ""}`.trim(),
-        avatarUrl: s.photoUrl || undefined,
+        avatarUrl: resolveStudentPhotoSrc(s.photoUrl) || undefined,
         dateOfBirth: s.dateOfBirth || "",
         gender:
           s.gender === "FEMALE" || s.gender === "Female"
@@ -447,7 +448,7 @@ export const StudentsDirectoryView: React.FC = () => {
       : `₹${totalPendingDuesInr.toLocaleString("en-IN")}`;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Page Header */}
       <PageHeader
         title="Student Information System (SIS)"
@@ -463,18 +464,24 @@ export const StudentsDirectoryView: React.FC = () => {
             <Button
               variant="outline"
               size="sm"
+              title="Export CSV"
+              aria-label="Export CSV"
               onClick={handleExportCSV}
               leftIcon={<Download className="h-4 w-4" />}
+              className="transition-all duration-150"
             >
-              Export CSV
+              <span className="hidden sm:inline">Export CSV</span>
             </Button>
             <Button
               variant="primary"
               size="sm"
+              title="Register Student"
+              aria-label="Register Student"
               onClick={() => router.push("/academics/students/new")}
               leftIcon={<Plus className="h-4 w-4" />}
+              className="transition-all duration-150"
             >
-              Register Student
+              <span className="hidden sm:inline">Register Student</span>
             </Button>
           </div>
         }
@@ -495,7 +502,7 @@ export const StudentsDirectoryView: React.FC = () => {
       )}
 
       {/* Admissions CRM Handoff Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#081B4B] via-[#0E357E] to-[#00BFA6] p-4 text-white shadow-md">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#081B4B] via-[#0E357E] to-[#00BFA6] p-3.5 sm:p-4 text-white shadow-md">
         <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div className="h-10 w-10 rounded-xl bg-white/10 backdrop-blur-md flex items-center justify-center shrink-0 border border-white/20">

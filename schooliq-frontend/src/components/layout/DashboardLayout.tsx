@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ShieldAlert, Building2, ExternalLink } from "lucide-react";
 import { DashboardSidebar } from "./DashboardSidebar";
 import { DashboardTopbar } from "./DashboardTopbar";
+import { MobileBottomNav } from "./MobileBottomNav";
 import { cn } from "@/lib/utils";
 import {
   getMasterSchools,
@@ -93,7 +94,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
       {/* Main Content Area */}
       <div
         className={cn(
-          "flex flex-col flex-1 min-h-screen transition-all duration-300 ease-in-out",
+          "flex flex-col flex-1 min-w-0 min-h-screen overflow-x-hidden transition-all duration-300 ease-in-out",
           // Adapts padding based on desktop sidebar open/close state
           isSidebarOpen ? "lg:pl-64" : "lg:pl-0"
         )}
@@ -102,7 +103,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
         <DashboardTopbar onToggleSidebar={handleToggleSidebar} />
 
         {/* Dashboard Main View */}
-        <main className="light-scrollbar flex-1 p-4 sm:p-5 lg:p-6 max-w-[1600px] w-full mx-auto">
+        <main className="light-scrollbar flex-1 p-4 pb-20 sm:p-5 md:pb-6 lg:p-6 max-w-[1600px] w-full mx-auto">
           {!pathname.startsWith("/master-admin") &&
             activeSession?.userType === "MASTER_ADMIN" &&
             isAuthorized && (
@@ -156,6 +157,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
           )}
         </main>
       </div>
+      <MobileBottomNav onOpenMenu={handleToggleSidebar} />
     </div>
   );
 };

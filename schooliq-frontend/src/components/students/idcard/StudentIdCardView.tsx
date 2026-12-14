@@ -7,27 +7,15 @@ import { Student } from "@/types/students";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { QRCodeImage } from "@/components/common/QRCodeImage";
-import { getActiveStudents } from "@/services/hardwareAttendanceStore";
 
 interface StudentIdCardViewProps {
   student: Student;
 }
 
 export const StudentIdCardView: React.FC<StudentIdCardViewProps> = ({
-  student: initialStudent,
+  student,
 }) => {
-  const [student] = React.useState<Student>(() => {
-    if (typeof window !== "undefined") {
-      const all = getActiveStudents();
-      const found = all.find(
-        (s) => s.id === initialStudent.id || s.admissionNumber === initialStudent.admissionNumber
-      );
-      if (found) {
-        return found;
-      }
-    }
-    return initialStudent;
-  });
+  const [photoFailed, setPhotoFailed] = React.useState(false);
 
   const primaryGuardian =
     student.guardians.find((g) => g.isPrimaryContact) || student.guardians[0];
@@ -119,14 +107,26 @@ export const StudentIdCardView: React.FC<StudentIdCardViewProps> = ({
             <div className="px-5 py-2.5 text-center flex flex-col items-center flex-1 justify-center space-y-2.5">
               {/* Photo Frame */}
               <div className="h-24 w-22 rounded-xl bg-gradient-to-tr from-teal-400 to-blue-500 p-[2px] shadow-lg">
-                <div className="h-full w-full rounded-xl bg-slate-900 flex flex-col items-center justify-center font-bold text-lg text-teal-200">
-                  <span>
-                    {student.firstName[0]}
-                    {student.lastName[0]}
-                  </span>
-                  <span className="text-[8px] font-normal text-slate-400 mt-0.5">
-                    STUDENT
-                  </span>
+                <div className="h-full w-full rounded-xl bg-slate-900 flex flex-col items-center justify-center font-bold text-lg text-teal-200 overflow-hidden">
+                  {student.avatarUrl && !photoFailed ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={student.avatarUrl}
+                      alt={student.fullName}
+                      onError={() => setPhotoFailed(true)}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <>
+                      <span>
+                        {student.firstName[0]}
+                        {student.lastName[0]}
+                      </span>
+                      <span className="text-[8px] font-normal text-slate-400 mt-0.5">
+                        STUDENT
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 

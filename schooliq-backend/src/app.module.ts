@@ -12,6 +12,7 @@ import { SchoolDashboardModule } from './school-dashboard/school-dashboard.modul
 import { SchoolStudentsModule } from './school-students/school-students.module.js';
 import { ExaminationsModule } from './examinations/examinations.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+import { AttendanceModule } from './attendance/attendance.module.js';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
     SchoolDashboardModule,
     SchoolStudentsModule,
     ExaminationsModule,
+    AttendanceModule,
   ],
   controllers: [AppController],
   providers: [AppService],

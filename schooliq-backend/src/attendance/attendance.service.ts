@@ -1,0 +1,2460 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { JwtPayload } from '../auth/jwt.util.js';
+
+function parseDateOnly(raw?: string): Date {
+  const s = (raw || '').trim();
+  if (!s) {
+    const now = new Date();
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!match) {
+    throw new BadRequestException('Invalid date format. Expected YYYY-MM-DD.');
+  }
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+}
+
+function parseMonth(raw?: string): { year: number; month: number; start: Date; end: Date } {
+  const now = new Date();
+  const s = (raw || '').trim();
+  const match = /^(\d{4})-(\d{2})$/.exec(s);
+  if (!match) {
+    return {
+      year: now.getUTCFullYear(),
+      month: now.getUTCMonth() + 1,
+      start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)),
+      end: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)),
+    };
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) {
+    throw new BadRequestException('Invalid month. Expected YYYY-MM.');
+  }
+  return {
+    year,
+    month,
+    start: new Date(Date.UTC(year, month - 1, 1)),
+    end: new Date(Date.UTC(year, month, 1)),
+  };
+}
+
+function isoDate(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function addDays(d: Date, days: number): Date {
+  return new Date(d.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  PRESENT: 'Present',
+  ABSENT: 'Absent',
+  LATE: 'Late',
+  HALF_DAY: 'Half Day',
+  ON_LEAVE: 'On Leave',
+};
+
+const STATUS_ENUM: Record<string, string> = {
+  Present: 'PRESENT',
+  Absent: 'ABSENT',
+  Late: 'LATE',
+  'Half Day': 'HALF_DAY',
+  'On Leave': 'ON_LEAVE',
+};
+
+const LEAVE_STATUS_LABEL: Record<string, string> = {
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  CANCELLED: 'Cancelled',
+};
+
+const CORRECTION_STATUS_LABEL: Record<string, string> = {
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+};
+
+const STAFF_ROLES = [
+  'PRINCIPAL',
+  'VICE_PRINCIPAL',
+  'TEACHER',
+  'FEE_ACCOUNTANT',
+  'TRANSPORT_MANAGER',
+  'LIBRARIAN',
+  'GATE_OPERATOR',
+] as const;
+
+const ROLE_LABEL: Record<string, string> = {
+  PRINCIPAL: 'Principal Office',
+  VICE_PRINCIPAL: 'Vice Principal Office',
+  TEACHER: 'Academic Faculty',
+  FEE_ACCOUNTANT: 'Accounts & Finance',
+  TRANSPORT_MANAGER: 'Transport Department',
+  LIBRARIAN: 'Library',
+  GATE_OPERATOR: 'Security & Gate',
+};
+
+function statusLabel(raw: string | null | undefined): string {
+  if (!raw) return 'Not Marked';
+  return STATUS_LABEL[raw] || 'Not Marked';
+}
+
+function statusEnum(raw: string | null | undefined): string {
+  const key = String(raw || '').trim();
+  if (STATUS_ENUM[key]) return STATUS_ENUM[key];
+  const upper = key.toUpperCase().replace(/\s+/g, '_');
+  return STATUS_LABEL[upper] ? upper : 'PRESENT';
+}
+
+function employeeCode(membershipId: string): string {
+  return `EMP-${membershipId.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+}
+
+function departmentFor(role: string, designation?: string | null): string {
+  const clean = (designation || '').trim();
+  if (clean) return clean;
+  return ROLE_LABEL[role] || 'Administration';
+}
+
+function businessDaysBetween(start: Date, end: Date): number {
+  if (end.getTime() < start.getTime()) return 0;
+  let count = 0;
+  for (let d = start; d.getTime() <= end.getTime(); d = addDays(d, 1)) {
+    if (d.getUTCDay() !== 0) count += 1;
+  }
+  return count;
+}
+
+function isSunday(d: Date): boolean {
+  return d.getUTCDay() === 0;
+}
+
+@Injectable()
+export class AttendanceService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // -----------------------------------------------------------------------
+  // Classes / roster / marking / summary (existing academic core)
+  // -----------------------------------------------------------------------
+
+  async getClassesAndSections(tenantId: string) {
+    const classes = await this.prisma.class.findMany({
+      where: { tenantId },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        sections: {
+          orderBy: { name: 'asc' },
+          select: {
+            id: true,
+            name: true,
+            _count: { select: { students: true } },
+          },
+        },
+      },
+    });
+    return { success: true, classes };
+  }
+
+  async getRoster(tenantId: string, sectionId: string, dateStr?: string) {
+    const cleanSectionId = (sectionId || '').trim();
+    if (!cleanSectionId) {
+      throw new BadRequestException('sectionId is required.');
+    }
+
+    const section = await this.prisma.section.findFirst({
+      where: { id: cleanSectionId, class: { tenantId } },
+      select: {
+        id: true,
+        name: true,
+        class: { select: { id: true, name: true } },
+      },
+    });
+    if (!section) {
+      throw new NotFoundException('Section not found for this school.');
+    }
+
+    const targetDate = parseDateOnly(dateStr);
+
+    const students = await this.prisma.student.findMany({
+      where: { tenantId, sectionId: cleanSectionId, status: 'ACTIVE' },
+      orderBy: [{ rollNo: 'asc' }, { firstName: 'asc' }],
+      select: {
+        id: true,
+        admissionNo: true,
+        rollNo: true,
+        firstName: true,
+        lastName: true,
+        photoUrl: true,
+      },
+    });
+
+    const studentIds = students.map((s) => s.id);
+    const existing = studentIds.length
+      ? await this.prisma.dailyAttendance.findMany({
+          where: {
+            tenantId,
+            date: targetDate,
+            studentId: { in: studentIds },
+          },
+          select: {
+            studentId: true,
+            status: true,
+            editReason: true,
+            editedBy: true,
+            updatedAt: true,
+          },
+        })
+      : [];
+
+    const recordMap = new Map(existing.map((r) => [r.studentId, r]));
+
+    const roster = students.map((s) => {
+      const rec = recordMap.get(s.id);
+      return {
+        studentId: s.id,
+        admissionNo: s.admissionNo,
+        rollNo: s.rollNo || '',
+        fullName: `${s.firstName} ${s.lastName || ''}`.trim(),
+        photoUrl: s.photoUrl || null,
+        status: rec?.status || null,
+        remarks: rec?.editReason || '',
+        editedBy: rec?.editedBy || null,
+      };
+    });
+
+    return {
+      success: true,
+      date: isoDate(targetDate),
+      section: {
+        id: section.id,
+        name: section.name,
+        className: section.class.name,
+      },
+      roster,
+    };
+  }
+
+  async markBulkAttendance(
+    tenantId: string,
+    actor: JwtPayload,
+    body: {
+      sectionId?: string;
+      date?: string;
+      records?: Array<{ studentId: string; status: string; remarks?: string }>;
+    }
+  ) {
+    const cleanSectionId = (body?.sectionId || '').trim();
+    if (!cleanSectionId) {
+      throw new BadRequestException('sectionId is required.');
+    }
+    if (!Array.isArray(body?.records) || body.records.length === 0) {
+      throw new BadRequestException('records array is required.');
+    }
+
+    const targetDate = parseDateOnly(body?.date);
+    const allowedStatuses = new Set([
+      'PRESENT',
+      'ABSENT',
+      'LATE',
+      'HALF_DAY',
+      'ON_LEAVE',
+    ]);
+
+    const editorName = actor.email || 'Staff';
+
+    const ops = body.records.map((rec) => {
+      const status = String(rec.status || 'PRESENT').toUpperCase();
+      if (!allowedStatuses.has(status)) {
+        throw new BadRequestException(`Invalid attendance status: ${rec.status}`);
+      }
+      return this.prisma.dailyAttendance.upsert({
+        where: {
+          tenantId_studentId_date: {
+            tenantId,
+            studentId: rec.studentId,
+            date: targetDate,
+          },
+        },
+        update: {
+          status: status as any,
+          isManuallyEdited: true,
+          editedBy: editorName,
+          editReason: rec.remarks?.trim() || null,
+        },
+        create: {
+          tenantId,
+          studentId: rec.studentId,
+          date: targetDate,
+          status: status as any,
+          isManuallyEdited: true,
+          editedBy: editorName,
+          editReason: rec.remarks?.trim() || null,
+        },
+      });
+    });
+
+    await this.prisma.$transaction(ops);
+
+    await this.prisma.auditLog?.create({
+      data: {
+        tenantId,
+        userId: actor.sub || null,
+        action: 'ATTENDANCE_MARKED',
+        resource: 'DailyAttendance',
+        details: {
+          sectionId: cleanSectionId,
+          date: isoDate(targetDate),
+          count: body.records.length,
+        },
+      },
+    });
+
+    return {
+      success: true,
+      savedCount: body.records.length,
+      date: isoDate(targetDate),
+    };
+  }
+
+  async getSummary(tenantId: string, dateStr?: string) {
+    const targetDate = parseDateOnly(dateStr);
+    const [totalStudents, records] = await Promise.all([
+      this.prisma.student.count({ where: { tenantId, status: 'ACTIVE' } }),
+      this.prisma.dailyAttendance.findMany({
+        where: { tenantId, date: targetDate },
+        select: { status: true },
+      }),
+    ]);
+
+    let present = 0;
+    let absent = 0;
+    let late = 0;
+    let halfDay = 0;
+    let excused = 0;
+
+    for (const r of records) {
+      if (r.status === 'PRESENT') present++;
+      else if (r.status === 'ABSENT') absent++;
+      else if (r.status === 'LATE') late++;
+      else if (r.status === 'HALF_DAY') halfDay++;
+      else if (r.status === 'ON_LEAVE') excused++;
+    }
+
+    const markedTotal = records.length;
+    const attendancePercent =
+      markedTotal > 0 ? Math.round(((present + late) / markedTotal) * 100) : null;
+
+    return {
+      success: true,
+      date: isoDate(targetDate),
+      totalStudents,
+      markedTotal,
+      present,
+      absent,
+      late,
+      halfDay,
+      excused,
+      attendancePercent,
+    };
+  }
+
+  async getStudentHistory(tenantId: string, studentId: string) {
+    const records = await this.prisma.dailyAttendance.findMany({
+      where: { tenantId, studentId },
+      orderBy: { date: 'desc' },
+      take: 60,
+      select: {
+        id: true,
+        date: true,
+        status: true,
+        editReason: true,
+        editedBy: true,
+      },
+    });
+
+    const total = records.length;
+    const present = records.filter(
+      (r) => r.status === 'PRESENT' || r.status === 'LATE'
+    ).length;
+
+    return {
+      success: true,
+      totalDays: total,
+      presentDays: present,
+      percentage: total > 0 ? Math.round((present / total) * 100) : null,
+      records: records.map((r) => ({
+        ...r,
+        date: isoDate(r.date),
+        statusLabel: statusLabel(r.status),
+      })),
+    };
+  }
+
+  // -----------------------------------------------------------------------
+  // Policy / settings
+  // -----------------------------------------------------------------------
+
+  private async ensurePolicy(tenantId: string) {
+    const existing = await this.prisma.attendancePolicy.findUnique({
+      where: { tenantId },
+    });
+    if (existing) return existing;
+    return this.prisma.attendancePolicy.create({ data: { tenantId } });
+  }
+
+  private policyToConfig(policy: {
+    minimumPercentage: number;
+    schoolStartTime: string;
+    lateGracePeriodMinutes: number;
+    halfDayDepartureTime: string;
+    dailySubmissionDeadline: string;
+    lateCutoffTime: string;
+    absenceAlertTime: string;
+    workingDays: unknown;
+    requirePrincipalApprovalForCorrections: boolean;
+    autoSmsAlertOnAbsence: boolean;
+    consecutiveDaysAlertTrigger: number;
+  }) {
+    const workingDays = Array.isArray(policy.workingDays)
+      ? (policy.workingDays as string[])
+      : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    return {
+      minimumPercentageThreshold: policy.minimumPercentage,
+      schoolStartTime: policy.schoolStartTime,
+      lateGracePeriodMinutes: policy.lateGracePeriodMinutes,
+      halfDayDepartureTime: policy.halfDayDepartureTime,
+      dailySubmissionDeadline: policy.dailySubmissionDeadline,
+      workingDays,
+      requirePrincipalApprovalForCorrections:
+        policy.requirePrincipalApprovalForCorrections,
+      autoSmsAlertOnAbsence: policy.autoSmsAlertOnAbsence,
+      consecutiveDaysAlertTrigger: policy.consecutiveDaysAlertTrigger,
+      lateCutoffTime: policy.lateCutoffTime,
+      absenceAlertTime: policy.absenceAlertTime,
+    };
+  }
+
+  async getSettings(tenantId: string) {
+    const policy = await this.ensurePolicy(tenantId);
+    return { success: true, settings: this.policyToConfig(policy) };
+  }
+
+  async updateSettings(tenantId: string, body: Record<string, unknown>) {
+    await this.ensurePolicy(tenantId);
+
+    const minimum = body?.minimumPercentageThreshold ?? body?.minimumPercentage;
+    const workingDays = body?.workingDays;
+
+    const data: Record<string, unknown> = {};
+    if (minimum !== undefined) {
+      const n = Number(minimum);
+      if (!Number.isFinite(n) || n < 0 || n > 100) {
+        throw new BadRequestException('minimumPercentageThreshold must be between 0 and 100.');
+      }
+      data.minimumPercentage = Math.round(n);
+    }
+    if (typeof body?.schoolStartTime === 'string') data.schoolStartTime = body.schoolStartTime;
+    if (body?.lateGracePeriodMinutes !== undefined) {
+      const n = Number(body.lateGracePeriodMinutes);
+      if (!Number.isFinite(n) || n < 0 || n > 180) {
+        throw new BadRequestException('lateGracePeriodMinutes is invalid.');
+      }
+      data.lateGracePeriodMinutes = Math.round(n);
+    }
+    if (typeof body?.halfDayDepartureTime === 'string') data.halfDayDepartureTime = body.halfDayDepartureTime;
+    if (typeof body?.dailySubmissionDeadline === 'string') data.dailySubmissionDeadline = body.dailySubmissionDeadline;
+    if (typeof body?.lateCutoffTime === 'string') data.lateCutoffTime = body.lateCutoffTime;
+    if (typeof body?.absenceAlertTime === 'string') data.absenceAlertTime = body.absenceAlertTime;
+    if (Array.isArray(workingDays)) {
+      data.workingDays = workingDays.filter((d) => typeof d === 'string');
+    }
+    if (body?.requirePrincipalApprovalForCorrections !== undefined) {
+      data.requirePrincipalApprovalForCorrections = Boolean(body.requirePrincipalApprovalForCorrections);
+    }
+    if (body?.autoSmsAlertOnAbsence !== undefined) {
+      data.autoSmsAlertOnAbsence = Boolean(body.autoSmsAlertOnAbsence);
+    }
+    if (body?.consecutiveDaysAlertTrigger !== undefined) {
+      const n = Number(body.consecutiveDaysAlertTrigger);
+      if (!Number.isFinite(n) || n < 1 || n > 30) {
+        throw new BadRequestException('consecutiveDaysAlertTrigger must be between 1 and 30.');
+      }
+      data.consecutiveDaysAlertTrigger = Math.round(n);
+    }
+
+    const policy = await this.prisma.attendancePolicy.update({
+      where: { tenantId },
+      data: data as any,
+    });
+    return { success: true, settings: this.policyToConfig(policy) };
+  }
+
+  // -----------------------------------------------------------------------
+  // Staff roster helpers
+  // -----------------------------------------------------------------------
+
+  private async getStaffMemberships(tenantId: string) {
+    const memberships = await this.prisma.tenantMembership.findMany({
+      where: {
+        tenantId,
+        isActive: true,
+        role: { in: STAFF_ROLES as unknown as any },
+      },
+      select: {
+        id: true,
+        role: true,
+        designation: true,
+        user: { select: { id: true, name: true, email: true, image: true } },
+      },
+    });
+    return memberships.sort((a, b) => (a.user?.name || '').localeCompare(b.user?.name || ''));
+  }
+
+  async listStaffAttendance(
+    tenantId: string,
+    query: { date?: string; department?: string; search?: string; status?: string }
+  ) {
+    const targetDate = parseDateOnly(query?.date);
+    const memberships = await this.getStaffMemberships(tenantId);
+    const ids = memberships.map((m) => m.id);
+    const records = ids.length
+      ? await this.prisma.staffAttendance.findMany({
+          where: { tenantId, date: targetDate, membershipId: { in: ids } },
+        })
+      : [];
+    const byId = new Map(records.map((r) => [r.membershipId, r]));
+
+    let staff = memberships.map((m) => {
+      const rec = byId.get(m.id);
+      return {
+        id: m.id,
+        membershipId: m.id,
+        employeeId: employeeCode(m.id),
+        employeeName: m.user?.name || m.user?.email || 'Staff Member',
+        avatar: m.user?.image || null,
+        department: departmentFor(m.role, m.designation),
+        designation: m.designation || ROLE_LABEL[m.role] || 'Staff',
+        role: m.role,
+        date: isoDate(targetDate),
+        status: rec ? STATUS_LABEL[rec.status] : 'Not Marked',
+        checkInTime: rec?.checkInTime || '',
+        checkOutTime: rec?.checkOutTime || '',
+        workHours: rec?.workMinutes
+          ? `${Math.floor(rec.workMinutes / 60)} hrs ${rec.workMinutes % 60} mins`
+          : '',
+        remarks: rec?.remarks || '',
+        deviceSource:
+          rec?.source === 'BIOMETRIC'
+            ? 'Face Recognition RFID'
+            : rec?.source === 'STAFF_PORTAL'
+              ? 'Staff Portal'
+              : rec
+                ? 'Admin Manual'
+                : '',
+      };
+    });
+
+    if (query?.department && query.department !== 'All Departments') {
+      staff = staff.filter((s) => s.department === query.department);
+    }
+    if (query?.status && query.status !== 'All') {
+      staff = staff.filter((s) => s.status === query.status);
+    }
+    if (query?.search) {
+      const q = query.search.toLowerCase();
+      staff = staff.filter(
+        (s) =>
+          s.employeeName.toLowerCase().includes(q) ||
+          s.employeeId.toLowerCase().includes(q) ||
+          s.designation.toLowerCase().includes(q) ||
+          s.department.toLowerCase().includes(q)
+      );
+    }
+
+    const departments = Array.from(
+      new Set(memberships.map((m) => departmentFor(m.role, m.designation)))
+    ).sort();
+
+    return {
+      success: true,
+      date: isoDate(targetDate),
+      departments,
+      staff,
+    };
+  }
+
+  async markStaffBulk(
+    tenantId: string,
+    actor: JwtPayload,
+    body: {
+      date?: string;
+      records?: Array<{
+        membershipId: string;
+        status: string;
+        checkInTime?: string;
+        checkOutTime?: string;
+        remarks?: string;
+      }>;
+    }
+  ) {
+    if (!Array.isArray(body?.records) || body.records.length === 0) {
+      throw new BadRequestException('records array is required.');
+    }
+    const targetDate = parseDateOnly(body?.date);
+    const editorName = actor.email || 'Staff';
+
+    const ops = body.records.map((rec) => {
+      const status = statusEnum(rec.status);
+      const checkIn = rec.checkInTime?.trim() || null;
+      const checkOut = rec.checkOutTime?.trim() || null;
+      let workMinutes: number | null = null;
+      if (checkIn && checkOut) {
+        const toMin = (t: string) => {
+          const m = /^(\d{1,2}):(\d{2})/.exec(t);
+          return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+        };
+        const a = toMin(checkIn);
+        const b = toMin(checkOut);
+        if (a !== null && b !== null && b >= a) workMinutes = b - a;
+      }
+      return this.prisma.staffAttendance.upsert({
+        where: {
+          tenantId_membershipId_date: {
+            tenantId,
+            membershipId: rec.membershipId,
+            date: targetDate,
+          },
+        },
+        update: {
+          status: status as any,
+          checkInTime: checkIn,
+          checkOutTime: checkOut,
+          workMinutes,
+          source: 'MANUAL',
+          remarks: rec.remarks?.trim() || null,
+          editedBy: editorName,
+        },
+        create: {
+          tenantId,
+          membershipId: rec.membershipId,
+          date: targetDate,
+          status: status as any,
+          checkInTime: checkIn,
+          checkOutTime: checkOut,
+          workMinutes,
+          source: 'MANUAL',
+          remarks: rec.remarks?.trim() || null,
+          editedBy: editorName,
+        },
+      });
+    });
+
+    await this.prisma.$transaction(ops);
+    await this.prisma.auditLog?.create({
+      data: {
+        tenantId,
+        userId: actor.sub || null,
+        action: 'STAFF_ATTENDANCE_MARKED',
+        resource: 'StaffAttendance',
+        details: { date: isoDate(targetDate), count: body.records.length },
+      },
+    });
+
+    return { success: true, savedCount: body.records.length, date: isoDate(targetDate) };
+  }
+
+  // -----------------------------------------------------------------------
+  // Student attendance listing
+  // -----------------------------------------------------------------------
+
+  async listStudentAttendance(
+    tenantId: string,
+    query: { date?: string; sectionId?: string; search?: string; status?: string }
+  ) {
+    const targetDate = parseDateOnly(query?.date);
+    const students = await this.prisma.student.findMany({
+      where: {
+        tenantId,
+        status: 'ACTIVE',
+        recordType: 'REGULAR',
+        ...(query?.sectionId ? { sectionId: query.sectionId } : {}),
+      },
+      orderBy: [{ rollNo: 'asc' }, { firstName: 'asc' }],
+      select: {
+        id: true,
+        admissionNo: true,
+        rollNo: true,
+        firstName: true,
+        lastName: true,
+        photoUrl: true,
+        section: { select: { id: true, name: true, class: { select: { id: true, name: true } } } },
+      },
+    });
+
+    const ids = students.map((s) => s.id);
+    const records = ids.length
+      ? await this.prisma.dailyAttendance.findMany({
+          where: { tenantId, date: targetDate, studentId: { in: ids } },
+        })
+      : [];
+    const byId = new Map(records.map((r) => [r.studentId, r]));
+
+    let entries = students.map((s) => {
+      const rec = byId.get(s.id);
+      return {
+        id: rec?.id || `unmarked-${s.id}`,
+        studentId: s.id,
+        admissionNo: s.admissionNo,
+        rollNumber: s.rollNo || '',
+        studentName: `${s.firstName} ${s.lastName || ''}`.trim(),
+        avatar: s.photoUrl || undefined,
+        classId: s.section?.class?.id || '',
+        className: s.section?.class?.name || '',
+        sectionName: s.section?.name || '',
+        sectionId: s.section?.id || '',
+        date: isoDate(targetDate),
+        status: statusLabel(rec?.status),
+        checkInTime: rec?.firstPunchIn
+          ? rec.firstPunchIn.toISOString().slice(11, 16)
+          : '',
+        remarks: rec?.editReason || '',
+        isMarkedBiometric: Boolean(rec && !rec.isManuallyEdited),
+        punchSource: rec?.punchSource || undefined,
+      };
+    });
+
+    if (query?.status && query.status !== 'All') {
+      entries = entries.filter((e) => e.status === query.status);
+    }
+    if (query?.search) {
+      const q = query.search.toLowerCase();
+      entries = entries.filter(
+        (e) =>
+          e.studentName.toLowerCase().includes(q) ||
+          e.admissionNo.toLowerCase().includes(q) ||
+          e.rollNumber.toLowerCase().includes(q)
+      );
+    }
+
+    return { success: true, date: isoDate(targetDate), entries };
+  }
+
+  // -----------------------------------------------------------------------
+  // Leaves
+  // -----------------------------------------------------------------------
+
+  private async mapLeave(leave: any) {
+    const guardian = leave.student?.guardians?.[0];
+    const cls = leave.student?.section?.class?.name || '';
+    const section = leave.student?.section?.name || '';
+    const docName = leave.supportingDocUrl
+      ? decodeURIComponent(String(leave.supportingDocUrl).split('/').pop() || '')
+      : '';
+    return {
+      id: leave.id,
+      studentId: leave.studentId,
+      studentName: leave.student
+        ? `${leave.student.firstName} ${leave.student.lastName || ''}`.trim()
+        : 'Student',
+      rollNumber: leave.student?.rollNo || '',
+      className: cls,
+      sectionName: section,
+      parentName: guardian?.fullName || '',
+      parentContact: guardian?.phone || '',
+      leaveType: leave.leaveType,
+      startDate: isoDate(leave.startDate),
+      endDate: isoDate(leave.endDate),
+      totalDays: leave.totalDays,
+      reason: leave.reason,
+      supportingDocName: docName || undefined,
+      supportingDocUrl: leave.supportingDocUrl || undefined,
+      status: LEAVE_STATUS_LABEL[leave.status] || 'Pending',
+      appliedDate: leave.createdAt?.toISOString?.() || '',
+      reviewedBy: leave.reviewedByName || undefined,
+      reviewRemarks: leave.reviewRemarks || undefined,
+    };
+  }
+
+  async listLeaves(
+    tenantId: string,
+    query: { status?: string; search?: string; studentId?: string }
+  ) {
+    const leaves = await this.prisma.studentLeaveRequest.findMany({
+      where: {
+        tenantId,
+        ...(query?.studentId ? { studentId: query.studentId } : {}),
+        ...(query?.status && query.status !== 'All'
+          ? { status: String(query.status).toUpperCase() as any }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }],
+      include: {
+        student: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            rollNo: true,
+            section: { select: { name: true, class: { select: { name: true } } } },
+            guardians: {
+              where: { isPrimary: true },
+              take: 1,
+              select: { fullName: true, phone: true },
+            },
+          },
+        },
+      },
+    });
+
+    let mapped = await Promise.all(leaves.map((l) => this.mapLeave(l)));
+    if (query?.search) {
+      const q = query.search.toLowerCase();
+      mapped = mapped.filter(
+        (l) =>
+          l.studentName.toLowerCase().includes(q) ||
+          l.rollNumber.includes(q) ||
+          l.parentName.toLowerCase().includes(q) ||
+          l.reason.toLowerCase().includes(q)
+      );
+    }
+
+    return {
+      success: true,
+      leaves: mapped,
+      counts: {
+        total: mapped.length,
+        pending: mapped.filter((l) => l.status === 'Pending').length,
+        approved: mapped.filter((l) => l.status === 'Approved').length,
+        rejected: mapped.filter((l) => l.status === 'Rejected').length,
+      },
+    };
+  }
+
+  async createLeave(tenantId: string, actor: JwtPayload, body: Record<string, any>) {
+    const studentId = String(body?.studentId || '').trim();
+    if (!studentId) throw new BadRequestException('studentId is required.');
+    const student = await this.prisma.student.findFirst({
+      where: { id: studentId, tenantId },
+      select: { id: true },
+    });
+    if (!student) throw new NotFoundException('Student not found for this school.');
+
+    const startDate = parseDateOnly(body?.startDate);
+    const endDate = parseDateOnly(body?.endDate || body?.startDate);
+    if (endDate.getTime() < startDate.getTime()) {
+      throw new BadRequestException('endDate cannot be before startDate.');
+    }
+    const reason = String(body?.reason || '').trim();
+    if (!reason) throw new BadRequestException('reason is required.');
+    const leaveType = String(body?.leaveType || 'Other').trim();
+
+    const overlap = await this.prisma.studentLeaveRequest.findFirst({
+      where: {
+        tenantId,
+        studentId,
+        status: { in: ['PENDING', 'APPROVED'] },
+        startDate: { lte: endDate },
+        endDate: { gte: startDate },
+      },
+      select: { id: true },
+    });
+    if (overlap) {
+      throw new BadRequestException('An overlapping leave request already exists for this student.');
+    }
+
+    const requestedStatus =
+      String(body?.status || 'PENDING').toUpperCase() === 'APPROVED' ? 'APPROVED' : 'PENDING';
+
+    const leave = await this.prisma.studentLeaveRequest.create({
+      data: {
+        tenantId,
+        studentId,
+        leaveType,
+        startDate,
+        endDate,
+        totalDays: businessDaysBetween(startDate, endDate) || 1,
+        reason,
+        supportingDocUrl: body?.supportingDocUrl ? String(body.supportingDocUrl) : null,
+        status: requestedStatus as any,
+        appliedByName: actor.email || 'School Office',
+        appliedById: actor.sub || null,
+        ...(requestedStatus === 'APPROVED'
+          ? {
+              reviewedByName: actor.email || 'School Office',
+              reviewedById: actor.sub || null,
+              reviewedAt: new Date(),
+              reviewRemarks: 'Recorded and approved at administrative desk.',
+            }
+          : {}),
+      },
+      include: {
+        student: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            rollNo: true,
+            section: { select: { name: true, class: { select: { name: true } } } },
+            guardians: {
+              where: { isPrimary: true },
+              take: 1,
+              select: { fullName: true, phone: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (requestedStatus === 'APPROVED') {
+      await this.applyLeaveToRegister(tenantId, studentId, startDate, endDate, actor);
+    }
+
+    await this.prisma.auditLog?.create({
+      data: {
+        tenantId,
+        userId: actor.sub || null,
+        action: 'LEAVE_REQUEST_CREATED',
+        resource: 'StudentLeaveRequest',
+        details: { leaveId: leave.id, studentId, status: requestedStatus },
+      },
+    });
+
+    return { success: true, leave: await this.mapLeave(leave) };
+  }
+
+  private async applyLeaveToRegister(
+    tenantId: string,
+    studentId: string,
+    startDate: Date,
+    endDate: Date,
+    actor: JwtPayload
+  ) {
+    const ops = [];
+    for (let d = startDate; d.getTime() <= endDate.getTime(); d = addDays(d, 1)) {
+      if (isSunday(d)) continue;
+      ops.push(
+        this.prisma.dailyAttendance.upsert({
+          where: {
+            tenantId_studentId_date: { tenantId, studentId, date: d },
+          },
+          update: {
+            status: 'ON_LEAVE',
+            isManuallyEdited: true,
+            editedBy: actor.email || 'Leave Workflow',
+            editReason: 'Approved student leave',
+          },
+          create: {
+            tenantId,
+            studentId,
+            date: d,
+            status: 'ON_LEAVE',
+            isManuallyEdited: true,
+            editedBy: actor.email || 'Leave Workflow',
+            editReason: 'Approved student leave',
+          },
+        })
+      );
+    }
+    if (ops.length) await this.prisma.$transaction(ops);
+  }
+
+  async reviewLeave(
+    tenantId: string,
+    leaveId: string,
+    actor: JwtPayload,
+    body: { action?: string; remarks?: string }
+  ) {
+    const action = String(body?.action || '').toUpperCase();
+    if (action !== 'APPROVE' && action !== 'REJECT') {
+      throw new BadRequestException('action must be APPROVE or REJECT.');
+    }
+    const leave = await this.prisma.studentLeaveRequest.findFirst({
+      where: { id: leaveId, tenantId },
+    });
+    if (!leave) throw new NotFoundException('Leave request not found.');
+    if (leave.status !== 'PENDING') {
+      throw new BadRequestException('Only pending leave requests can be reviewed.');
+    }
+
+    const updated = await this.prisma.studentLeaveRequest.update({
+      where: { id: leave.id },
+      data: {
+        status: (action === 'APPROVE' ? 'APPROVED' : 'REJECTED') as any,
+        reviewedByName: actor.email || 'Reviewer',
+        reviewedById: actor.sub || null,
+        reviewedAt: new Date(),
+        reviewRemarks: body?.remarks?.trim() || null,
+      },
+      include: {
+        student: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            rollNo: true,
+            section: { select: { name: true, class: { select: { name: true } } } },
+            guardians: {
+              where: { isPrimary: true },
+              take: 1,
+              select: { fullName: true, phone: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (action === 'APPROVE') {
+      await this.applyLeaveToRegister(tenantId, leave.studentId, leave.startDate, leave.endDate, actor);
+    }
+
+    await this.prisma.auditLog?.create({
+      data: {
+        tenantId,
+        userId: actor.sub || null,
+        action: action === 'APPROVE' ? 'LEAVE_REQUEST_APPROVED' : 'LEAVE_REQUEST_REJECTED',
+        resource: 'StudentLeaveRequest',
+        details: { leaveId: leave.id },
+      },
+    });
+
+    return { success: true, leave: await this.mapLeave(updated) };
+  }
+
+  async cancelLeave(tenantId: string, leaveId: string, actor: JwtPayload) {
+    const leave = await this.prisma.studentLeaveRequest.findFirst({
+      where: { id: leaveId, tenantId },
+    });
+    if (!leave) throw new NotFoundException('Leave request not found.');
+    const updated = await this.prisma.studentLeaveRequest.update({
+      where: { id: leave.id },
+      data: { status: 'CANCELLED' },
+    });
+    await this.prisma.auditLog?.create({
+      data: {
+        tenantId,
+        userId: actor.sub || null,
+        action: 'LEAVE_REQUEST_CANCELLED',
+        resource: 'StudentLeaveRequest',
+        details: { leaveId: leave.id },
+      },
+    });
+    return { success: true, id: updated.id };
+  }
+
+  // -----------------------------------------------------------------------
+  // Corrections
+  // -----------------------------------------------------------------------
+
+  private async mapCorrection(row: any) {
+    const isStudent = row.target === 'STUDENT';
+    const student = row.student;
+    const membership = row.membership;
+    const personName = isStudent
+      ? student
+        ? `${student.firstName} ${student.lastName || ''}`.trim()
+        : 'Student'
+      : membership?.user?.name || membership?.user?.email || 'Staff Member';
+    const identifier = isStudent
+      ? student?.rollNo || student?.admissionNo || ''
+      : membership
+        ? employeeCode(membership.id)
+        : '';
+    const classOrDepartment = isStudent
+      ? `${student?.section?.class?.name || ''}${student?.section?.name ? `-${student.section.name}` : ''}`
+      : departmentFor(membership?.role || 'TEACHER', membership?.designation);
+
+    return {
+      id: row.id,
+      personType: isStudent ? 'Student' : 'Staff',
+      personId: isStudent ? row.studentId : row.membershipId,
+      personName,
+      identifier,
+      classOrDepartment,
+      date: isoDate(row.date),
+      originalStatus: statusLabel(row.originalStatus),
+      requestedStatus: statusLabel(row.requestedStatus),
+      reason: row.reason,
+      requestedBy: row.requestedByName || 'School Office',
+      requestedAt: row.createdAt?.toISOString?.() || '',
+      approvalStatus: CORRECTION_STATUS_LABEL[row.status] || 'Pending',
+      reviewedBy: row.reviewedByName || undefined,
+      reviewRemarks: row.reviewRemarks || undefined,
+      actionDate: row.reviewedAt?.toISOString?.() || undefined,
+    };
+  }
+
+  private correctionInclude() {
+    return {
+      student: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          rollNo: true,
+          admissionNo: true,
+          section: { select: { name: true, class: { select: { name: true } } } },
+        },
+      },
+      membership: {
+        select: {
+          id: true,
+          role: true,
+          designation: true,
+          user: { select: { name: true, email: true } },
+        },
+      },
+    } as const;
+  }
+
+  async listCorrections(
+    tenantId: string,
+    query: { status?: string; target?: string; search?: string }
+  ) {
+    const rows = await this.prisma.attendanceCorrectionRequest.findMany({
+      where: {
+        tenantId,
+        ...(query?.status && query.status !== 'All'
+          ? { status: String(query.status).toUpperCase() as any }
+          : {}),
+        ...(query?.target && query.target !== 'All'
+          ? { target: String(query.target).toUpperCase() as any }
+          : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      include: this.correctionInclude(),
+    });
+
+    let corrections = await Promise.all(rows.map((r) => this.mapCorrection(r)));
+    if (query?.search) {
+      const q = query.search.toLowerCase();
+      corrections = corrections.filter(
+        (c) =>
+          c.personName.toLowerCase().includes(q) ||
+          c.identifier.toLowerCase().includes(q) ||
+          c.classOrDepartment.toLowerCase().includes(q) ||
+          c.reason.toLowerCase().includes(q)
+      );
+    }
+
+    return {
+      success: true,
+      corrections,
+      counts: {
+        total: corrections.length,
+        pending: corrections.filter((c) => c.approvalStatus === 'Pending').length,
+        approved: corrections.filter((c) => c.approvalStatus === 'Approved').length,
+        rejected: corrections.filter((c) => c.approvalStatus === 'Rejected').length,
+      },
+    };
+  }
+
+  async createCorrection(tenantId: string, actor: JwtPayload, body: Record<string, any>) {
+    const target = String(body?.target || body?.personType || 'STUDENT').toUpperCase() === 'STAFF'
+      ? 'STAFF'
+      : 'STUDENT';
+    const date = parseDateOnly(body?.date);
+    const reason = String(body?.reason || '').trim();
+    if (!reason) throw new BadRequestException('reason is required.');
+
+    let studentId: string | null = null;
+    let membershipId: string | null = null;
+
+    if (target === 'STUDENT') {
+      studentId = String(body?.studentId || '').trim() || null;
+      if (!studentId) throw new BadRequestException('studentId is required for student corrections.');
+      const student = await this.prisma.student.findFirst({
+        where: { id: studentId, tenantId },
+        select: { id: true },
+      });
+      if (!student) throw new NotFoundException('Student not found for this school.');
+    } else {
+      membershipId = String(body?.membershipId || '').trim() || null;
+      if (!membershipId) throw new BadRequestException('membershipId is required for staff corrections.');
+      const member = await this.prisma.tenantMembership.findFirst({
+        where: { id: membershipId, tenantId },
+        select: { id: true },
+      });
+      if (!member) throw new NotFoundException('Staff member not found for this school.');
+    }
+
+    const requestedStatus = statusEnum(body?.requestedStatus);
+    const originalStatus = body?.originalStatus ? statusEnum(body.originalStatus) : null;
+
+    const row = await this.prisma.attendanceCorrectionRequest.create({
+      data: {
+        tenantId,
+        target: target as any,
+        studentId,
+        membershipId,
+        date,
+        originalStatus: originalStatus as any,
+        requestedStatus: requestedStatus as any,
+        reason,
+        requestedByName: actor.email || 'School Office',
+        requestedById: actor.sub || null,
+        status: 'PENDING',
+      },
+      include: this.correctionInclude(),
+    });
+
+    await this.prisma.auditLog?.create({
+      data: {
+        tenantId,
+        userId: actor.sub || null,
+        action: 'ATTENDANCE_CORRECTION_CREATED',
+        resource: 'AttendanceCorrectionRequest',
+        details: { correctionId: row.id, target },
+      },
+    });
+
+    return { success: true, correction: await this.mapCorrection(row) };
+  }
+
+  async reviewCorrection(
+    tenantId: string,
+    correctionId: string,
+    actor: JwtPayload,
+    body: { action?: string; remarks?: string }
+  ) {
+    const action = String(body?.action || '').toUpperCase();
+    if (action !== 'APPROVE' && action !== 'REJECT') {
+      throw new BadRequestException('action must be APPROVE or REJECT.');
+    }
+    const row = await this.prisma.attendanceCorrectionRequest.findFirst({
+      where: { id: correctionId, tenantId },
+    });
+    if (!row) throw new NotFoundException('Correction request not found.');
+    if (row.status !== 'PENDING') {
+      throw new BadRequestException('Only pending correction requests can be reviewed.');
+    }
+
+    if (action === 'APPROVE') {
+      const editor = actor.email || 'Correction Workflow';
+      if (row.target === 'STUDENT' && row.studentId) {
+        await this.prisma.dailyAttendance.upsert({
+          where: {
+            tenantId_studentId_date: {
+              tenantId,
+              studentId: row.studentId,
+              date: row.date,
+            },
+          },
+          update: {
+            status: row.requestedStatus,
+            isManuallyEdited: true,
+            editedBy: editor,
+            editReason: row.reason,
+          },
+          create: {
+            tenantId,
+            studentId: row.studentId,
+            date: row.date,
+            status: row.requestedStatus,
+            isManuallyEdited: true,
+            editedBy: editor,
+            editReason: row.reason,
+          },
+        });
+      } else if (row.target === 'STAFF' && row.membershipId) {
+        await this.prisma.staffAttendance.upsert({
+          where: {
+            tenantId_membershipId_date: {
+              tenantId,
+              membershipId: row.membershipId,
+              date: row.date,
+            },
+          },
+          update: {
+            status: row.requestedStatus,
+            source: 'MANUAL',
+            editedBy: editor,
+            remarks: row.reason,
+          },
+          create: {
+            tenantId,
+            membershipId: row.membershipId,
+            date: row.date,
+            status: row.requestedStatus,
+            source: 'MANUAL',
+            editedBy: editor,
+            remarks: row.reason,
+          },
+        });
+      }
+    }
+
+    const updated = await this.prisma.attendanceCorrectionRequest.update({
+      where: { id: row.id },
+      data: {
+        status: (action === 'APPROVE' ? 'APPROVED' : 'REJECTED') as any,
+        reviewedByName: actor.email || 'Reviewer',
+        reviewedById: actor.sub || null,
+        reviewedAt: new Date(),
+        reviewRemarks: body?.remarks?.trim() || null,
+      },
+      include: this.correctionInclude(),
+    });
+
+    await this.prisma.auditLog?.create({
+      data: {
+        tenantId,
+        userId: actor.sub || null,
+        action:
+          action === 'APPROVE'
+            ? 'ATTENDANCE_CORRECTION_APPROVED'
+            : 'ATTENDANCE_CORRECTION_REJECTED',
+        resource: 'AttendanceCorrectionRequest',
+        details: { correctionId: row.id },
+      },
+    });
+
+    return { success: true, correction: await this.mapCorrection(updated) };
+  }
+
+  // -----------------------------------------------------------------------
+  // Alerts (derived statutory compliance engine)
+  // -----------------------------------------------------------------------
+
+  async getAlerts(tenantId: string) {
+    const policy = await this.ensurePolicy(tenantId);
+    const threshold = policy.minimumPercentage;
+    const consecutiveTrigger = policy.consecutiveDaysAlertTrigger;
+    const today = parseDateOnly();
+    const windowStart = addDays(today, -120);
+
+    const [students, records, sections, ackRows] = await Promise.all([
+      this.prisma.student.findMany({
+        where: { tenantId, status: 'ACTIVE', recordType: 'REGULAR' },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          rollNo: true,
+          admissionNo: true,
+          section: { select: { id: true, name: true, class: { select: { name: true } } } },
+        },
+      }),
+      this.prisma.dailyAttendance.findMany({
+        where: { tenantId, date: { gte: windowStart, lte: today } },
+        orderBy: { date: 'desc' },
+        select: { studentId: true, status: true, date: true },
+      }),
+      this.prisma.section.findMany({
+        where: { class: { tenantId } },
+        select: { id: true, name: true, class: { select: { name: true } } },
+      }),
+      this.prisma.attendanceAlertAck.findMany({ where: { tenantId } }),
+    ]);
+
+    const ackSet = new Set(ackRows.map((a) => a.alertKey));
+    const recordsByStudent = new Map<string, Array<{ status: string; date: Date }>>();
+    for (const r of records) {
+      const list = recordsByStudent.get(r.studentId) || [];
+      list.push({ status: r.status, date: r.date });
+      recordsByStudent.set(r.studentId, list);
+    }
+
+    const alerts: any[] = [];
+    const studentBysection = new Map<string, any[]>();
+
+    for (const student of students) {
+      const list = recordsByStudent.get(student.id) || [];
+      const name = `${student.firstName} ${student.lastName || ''}`.trim();
+      const meta = `${student.section?.class?.name || ''}-${student.section?.name || ''} • Roll #${student.rollNo || '--'} • ${student.admissionNo}`;
+
+      if (!studentBysection.has(student.section?.id || '')) {
+        studentBysection.set(student.section?.id || '', []);
+      }
+
+      // 1. Below statutory threshold
+      if (list.length >= 10) {
+        const present = list.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length +
+          list.filter((r) => r.status === 'HALF_DAY').length * 0.5;
+        const pct = Math.round((present / list.length) * 100);
+        if (pct < threshold) {
+          alerts.push({
+            id: `low-${student.id}`,
+            alertKey: `low-${student.id}`,
+            type: 'Below 75% Threshold',
+            severity: pct < threshold - 10 ? 'high' : 'medium',
+            title: `Attendance below statutory ${threshold}% threshold`,
+            description: `${name} stands at ${pct}% across ${list.length} recorded instructional days, below the CBSE ${threshold}% admit-card requirement.`,
+            targetId: student.id,
+            targetName: name,
+            targetMeta: meta,
+            attendancePercentage: pct,
+            dateTriggered: isoDate(list[0]?.date || today),
+          });
+        }
+      }
+
+      // 2. Consecutive absences
+      let consecutive = 0;
+      for (const r of list) {
+        if (r.status === 'ABSENT') consecutive += 1;
+        else break;
+      }
+      if (consecutive >= consecutiveTrigger) {
+        alerts.push({
+          id: `consec-${student.id}`,
+          alertKey: `consec-${student.id}`,
+          type: 'Consecutive Absences',
+          severity: 'high',
+          title: `${consecutive} consecutive unexcused absences`,
+          description: `${name} has been marked absent for ${consecutive} consecutive instructional days without an approved leave request.`,
+          targetId: student.id,
+          targetName: name,
+          targetMeta: meta,
+          consecutiveDays: consecutive,
+          dateTriggered: isoDate(list[0]?.date || today),
+        });
+      }
+
+      // 3. Frequent late arrivals (last 30 days)
+      const last30 = list.filter(
+        (r) => r.date.getTime() >= addDays(today, -30).getTime()
+      );
+      const lateCount = last30.filter((r) => r.status === 'LATE').length;
+      if (lateCount >= 5) {
+        alerts.push({
+          id: `late-${student.id}`,
+          alertKey: `late-${student.id}`,
+          type: 'Frequent Late Arrival',
+          severity: 'medium',
+          title: `Frequent late arrival (${lateCount} times in 30 days)`,
+          description: `${name} has reported late ${lateCount} times in the last 30 days. Punctuality counselling and parent communication are recommended.`,
+          targetId: student.id,
+          targetName: name,
+          targetMeta: meta,
+          consecutiveDays: lateCount,
+          dateTriggered: isoDate(today),
+        });
+      }
+    }
+
+    // 4. Class absentee spike (today)
+    const todayRecords = records.filter((r) => r.date.getTime() === today.getTime());
+    const todayBySection = new Map<string, { present: number; total: number }>();
+    const studentSection = new Map(students.map((s) => [s.id, s.section?.id || '']));
+    const sectionMeta = new Map(sections.map((s) => [s.id, s]));
+    for (const r of todayRecords) {
+      const sid = studentSection.get(r.studentId) || '';
+      if (!sid) continue;
+      const agg = todayBySection.get(sid) || { present: 0, total: 0 };
+      agg.total += 1;
+      if (r.status === 'PRESENT' || r.status === 'LATE') agg.present += 1;
+      todayBySection.set(sid, agg);
+    }
+    for (const [sid, agg] of todayBySection.entries()) {
+      if (agg.total >= 10) {
+        const pct = Math.round((agg.present / agg.total) * 100);
+        if (pct < 85) {
+          const sec = sectionMeta.get(sid);
+          const label = `${sec?.class?.name || ''}-${sec?.name || ''}`;
+          alerts.push({
+            id: `class-${sid}-${isoDate(today)}`,
+            alertKey: `class-${sid}-${isoDate(today)}`,
+            type: 'Class Absentee Spike',
+            severity: pct < 75 ? 'high' : 'medium',
+            title: `Class-wide absentee spike in ${label}`,
+            description: `${label} recorded ${pct}% turnout today (${agg.present}/${agg.total}). Investigate possible local event, transport disruption or exam absence.`,
+            targetId: sid,
+            targetName: label,
+            targetMeta: `${agg.total} students marked`,
+            attendancePercentage: pct,
+            dateTriggered: isoDate(today),
+          });
+        }
+      }
+    }
+
+    // 5. Staff absentees today
+    const staff = await this.getStaffMemberships(tenantId);
+    const staffRecords = await this.prisma.staffAttendance.findMany({
+      where: { tenantId, date: today, status: { in: ['ABSENT', 'ON_LEAVE'] } },
+    });
+    const staffById = new Map(staff.map((s) => [s.id, s]));
+    for (const rec of staffRecords) {
+      const member = staffById.get(rec.membershipId);
+      if (!member) continue;
+      const name = member.user?.name || member.user?.email || 'Staff Member';
+      alerts.push({
+        id: `staff-${rec.membershipId}-${isoDate(today)}`,
+        alertKey: `staff-${rec.membershipId}-${isoDate(today)}`,
+        type: 'Staff Absentee',
+        severity: rec.status === 'ABSENT' ? 'medium' : 'low',
+        title: rec.status === 'ABSENT' ? 'Unauthorised staff absence' : 'Staff on approved leave',
+        description: `${name} (${departmentFor(member.role, member.designation)}) is marked ${STATUS_LABEL[rec.status]} today. Review substitution or duty allocation.`,
+        targetId: rec.membershipId,
+        targetName: name,
+        targetMeta: `${employeeCode(rec.membershipId)} • ${departmentFor(member.role, member.designation)}`,
+        dateTriggered: isoDate(today),
+      });
+    }
+
+    const active = alerts.filter((a) => !ackSet.has(a.alertKey));
+    const rank: Record<string, number> = { high: 0, medium: 1, low: 2 };
+    active.sort((a, b) => {
+      const r = (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3);
+      if (r !== 0) return r;
+      return String(b.dateTriggered).localeCompare(String(a.dateTriggered));
+    });
+
+    return { success: true, alerts: active, counts: this.alertCounts(active) };
+  }
+
+  private alertCounts(alerts: any[]) {
+    return {
+      total: alerts.length,
+      high: alerts.filter((a) => a.severity === 'high').length,
+      medium: alerts.filter((a) => a.severity === 'medium').length,
+      low: alerts.filter((a) => a.severity === 'low').length,
+      below75: alerts.filter((a) => a.type === 'Below 75% Threshold').length,
+    };
+  }
+
+  async acknowledgeAlert(tenantId: string, alertKey: string, actor: JwtPayload) {
+    const clean = String(alertKey || '').trim();
+    if (!clean) throw new BadRequestException('alertKey is required.');
+    await this.prisma.attendanceAlertAck.upsert({
+      where: { tenantId_alertKey: { tenantId, alertKey: clean } },
+      update: { acknowledgedBy: actor.email || 'Reviewer', acknowledgedAt: new Date() },
+      create: { tenantId, alertKey: clean, acknowledgedBy: actor.email || 'Reviewer' },
+    });
+    return { success: true, alertKey: clean };
+  }
+
+  async notifyGuardian(
+    tenantId: string,
+    actor: JwtPayload,
+    body: { studentId?: string; message?: string; channel?: string }
+  ) {
+    const studentId = String(body?.studentId || '').trim();
+    if (!studentId) throw new BadRequestException('studentId is required.');
+    const student = await this.prisma.student.findFirst({
+      where: { id: studentId, tenantId },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        guardians: { where: { isPrimary: true }, take: 1, select: { fullName: true, phone: true } },
+      },
+    });
+    if (!student) throw new NotFoundException('Student not found.');
+    const guardian = student.guardians[0];
+    if (!guardian?.phone) {
+      throw new BadRequestException('No primary guardian contact number is recorded for this student.');
+    }
+    await this.prisma.auditLog?.create({
+      data: {
+        tenantId,
+        userId: actor.sub || null,
+        action: 'ATTENDANCE_NOTICE_DISPATCHED',
+        resource: 'Student',
+        details: {
+          studentId,
+          channel: body?.channel || 'SMS',
+          message: body?.message || '',
+          guardianPhone: guardian.phone,
+        },
+      },
+    });
+    return {
+      success: true,
+      channel: body?.channel || 'SMS',
+      guardianName: guardian.fullName,
+      guardianContact: guardian.phone,
+      dispatchedAt: new Date().toISOString(),
+    };
+  }
+
+  // -----------------------------------------------------------------------
+  // Dashboard
+  // -----------------------------------------------------------------------
+
+  async getDashboard(tenantId: string, dateStr?: string) {
+    const targetDate = parseDateOnly(dateStr);
+    const policy = await this.ensurePolicy(tenantId);
+
+    const [totalStudents, studentRecords, staff, staffRecords, pendingLeaves, pendingCorrections, sections, alertsResult] =
+      await Promise.all([
+        this.prisma.student.count({
+          where: { tenantId, status: 'ACTIVE', recordType: 'REGULAR' },
+        }),
+        this.prisma.dailyAttendance.findMany({
+          where: { tenantId, date: targetDate },
+          select: { status: true },
+        }),
+        this.getStaffMemberships(tenantId),
+        this.prisma.staffAttendance.findMany({
+          where: { tenantId, date: targetDate },
+          select: { status: true },
+        }),
+        this.prisma.studentLeaveRequest.count({ where: { tenantId, status: 'PENDING' } }),
+        this.prisma.attendanceCorrectionRequest.count({ where: { tenantId, status: 'PENDING' } }),
+        this.prisma.section.findMany({
+          where: { class: { tenantId } },
+          select: { id: true },
+        }),
+        this.getAlerts(tenantId),
+      ]);
+
+    const countStatus = (rows: Array<{ status: string }>) => {
+      const out = { PRESENT: 0, ABSENT: 0, LATE: 0, HALF_DAY: 0, ON_LEAVE: 0 };
+      for (const r of rows) {
+        if (r.status in out) (out as any)[r.status] += 1;
+      }
+      return out;
+    };
+
+    const student = countStatus(studentRecords);
+    const staffCounts = countStatus(staffRecords);
+    const markedStudents = studentRecords.length;
+    const studentRate = markedStudents
+      ? Math.round(((student.PRESENT + student.LATE + student.HALF_DAY * 0.5) / markedStudents) * 1000) / 10
+      : 0;
+    const markedStaff = staffRecords.length;
+    const staffRate = markedStaff
+      ? Math.round(((staffCounts.PRESENT + staffCounts.LATE + staffCounts.HALF_DAY * 0.5) / markedStaff) * 1000) / 10
+      : 0;
+
+    const sectionsWithRecords = new Set(
+      (
+        await this.prisma.dailyAttendance.findMany({
+          where: { tenantId, date: targetDate },
+          select: { student: { select: { sectionId: true } } },
+        })
+      ).map((r) => r.student?.sectionId)
+    );
+
+    // 7-day trend
+    const trendStart = addDays(targetDate, -6);
+    const [studentTrendRows, staffTrendRows] = await Promise.all([
+      this.prisma.dailyAttendance.findMany({
+        where: { tenantId, date: { gte: trendStart, lte: targetDate } },
+        select: { date: true, status: true },
+      }),
+      this.prisma.staffAttendance.findMany({
+        where: { tenantId, date: { gte: trendStart, lte: targetDate } },
+        select: { date: true, status: true },
+      }),
+    ]);
+
+    const dailyTrend: Array<{ date: string; studentRate: number; staffRate: number }> = [];
+    for (let i = 0; i < 7; i += 1) {
+      const day = addDays(trendStart, i);
+      const key = isoDate(day);
+      const sRows = studentTrendRows.filter((r) => isoDate(r.date) === key);
+      const tRows = staffTrendRows.filter((r) => isoDate(r.date) === key);
+      const sp = sRows.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
+      const tp = tRows.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
+      dailyTrend.push({
+        date: day.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+        studentRate: sRows.length ? Math.round((sp / sRows.length) * 1000) / 10 : 0,
+        staffRate: tRows.length ? Math.round((tp / tRows.length) * 1000) / 10 : 0,
+      });
+    }
+
+    // Class-wise rates for the selected date
+    const classRows = await this.prisma.dailyAttendance.findMany({
+      where: { tenantId, date: targetDate },
+      select: {
+        status: true,
+        student: {
+          select: { section: { select: { class: { select: { name: true } } } } },
+        },
+      },
+    });
+    const classAgg = new Map<string, { present: number; total: number }>();
+    for (const row of classRows) {
+      const name = row.student?.section?.class?.name || 'Unassigned';
+      const agg = classAgg.get(name) || { present: 0, total: 0 };
+      agg.total += 1;
+      if (row.status === 'PRESENT' || row.status === 'LATE') agg.present += 1;
+      classAgg.set(name, agg);
+    }
+    const classwise = Array.from(classAgg.entries())
+      .map(([className, agg]) => ({
+        class: className,
+        rate: agg.total ? Math.round((agg.present / agg.total) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => a.class.localeCompare(b.class, undefined, { numeric: true }));
+
+    const pendingLeaveList = await this.prisma.studentLeaveRequest.findMany({
+      where: { tenantId, status: 'PENDING' },
+      orderBy: { createdAt: 'asc' },
+      take: 5,
+      include: {
+        student: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            rollNo: true,
+            section: { select: { name: true, class: { select: { name: true } } } },
+            guardians: {
+              where: { isPrimary: true },
+              take: 1,
+              select: { fullName: true, phone: true },
+            },
+          },
+        },
+      },
+    });
+
+    const todayHoliday = await this.prisma.attendanceHoliday.findFirst({
+      where: { tenantId, date: targetDate },
+    });
+
+    return {
+      success: true,
+      date: isoDate(targetDate),
+      holiday: todayHoliday
+        ? { name: todayHoliday.name, type: todayHoliday.type }
+        : isSunday(targetDate)
+          ? { name: 'Sunday', type: 'WEEKLY_OFF' }
+          : null,
+      policy: this.policyToConfig(policy),
+      kpis: {
+        totalStudents,
+        studentsPresentToday: student.PRESENT,
+        studentsAbsentToday: student.ABSENT,
+        studentsOnLeaveToday: student.ON_LEAVE,
+        studentsLateToday: student.LATE,
+        studentsHalfDayToday: student.HALF_DAY,
+        markedStudentsToday: markedStudents,
+        studentAttendanceRate: studentRate,
+        totalStaff: staff.length,
+        staffPresentToday: staffCounts.PRESENT,
+        staffAbsentToday: staffCounts.ABSENT,
+        staffOnLeaveToday: staffCounts.ON_LEAVE,
+        staffAttendanceRate: staffRate,
+        pendingLeaveApprovals: pendingLeaves,
+        pendingCorrectionRequests: pendingCorrections,
+        activeLowAttendanceAlerts: alertsResult.counts.below75,
+        activeAlerts: alertsResult.counts.total,
+        unsubmittedClassSections: Math.max(0, sections.length - sectionsWithRecords.size),
+        totalSections: sections.length,
+      },
+      distribution: [
+        { name: 'Present', value: student.PRESENT, color: '#10b981' },
+        { name: 'Late', value: student.LATE, color: '#f59e0b' },
+        { name: 'Half Day', value: student.HALF_DAY, color: '#8b5cf6' },
+        { name: 'On Leave', value: student.ON_LEAVE, color: '#3b82f6' },
+        { name: 'Absent', value: student.ABSENT, color: '#f43f5e' },
+        { name: 'Not Marked', value: Math.max(0, totalStudents - markedStudents), color: '#cbd5e1' },
+      ],
+      dailyTrend,
+      classwise,
+      alerts: alertsResult.alerts.slice(0, 5),
+      alertCounts: alertsResult.counts,
+      pendingLeaves: await Promise.all(pendingLeaveList.map((l) => this.mapLeave(l))),
+    };
+  }
+
+  // -----------------------------------------------------------------------
+  // Monthly register (students + staff)
+  // -----------------------------------------------------------------------
+
+  async getRegister(
+    tenantId: string,
+    query: { month?: string; sectionId?: string; type?: string }
+  ) {
+    const { year, month, start, end } = parseMonth(query?.month);
+    const type = (query?.type || 'student').toLowerCase();
+
+    const holidays = await this.prisma.attendanceHoliday.findMany({
+      where: { tenantId, date: { gte: start, lt: end } },
+    });
+    const holidayMap = new Map(holidays.map((h) => [isoDate(h.date), h]));
+
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const dayMeta: Array<{ day: number; date: string; type: 'working' | 'sunday' | 'holiday'; name?: string }> = [];
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const d = new Date(Date.UTC(year, month - 1, day));
+      const key = isoDate(d);
+      const holiday = holidayMap.get(key);
+      dayMeta.push({
+        day,
+        date: key,
+        type: holiday ? 'holiday' : isSunday(d) ? 'sunday' : 'working',
+        name: holiday?.name,
+      });
+    }
+
+    if (type === 'staff') {
+      const memberships = await this.getStaffMemberships(tenantId);
+      const ids = memberships.map((m) => m.id);
+      const records = ids.length
+        ? await this.prisma.staffAttendance.findMany({
+            where: { tenantId, date: { gte: start, lt: end }, membershipId: { in: ids } },
+          })
+        : [];
+      const byMembership = new Map<string, Array<{ date: Date; status: string }>>();
+      for (const r of records) {
+        const list = byMembership.get(r.membershipId) || [];
+        list.push({ date: r.date, status: r.status });
+        byMembership.set(r.membershipId, list);
+      }
+      const rows = memberships.map((m) => {
+        const list = byMembership.get(m.id) || [];
+        const dayMap: Record<string, string> = {};
+        for (const d of dayMeta) {
+          const rec = list.find((r) => isoDate(r.date) === d.date);
+          dayMap[String(d.day)] =
+            d.type === 'holiday' ? 'Holiday' : d.type === 'sunday' ? 'Sunday' : rec ? STATUS_LABEL[rec.status] : 'Not Marked';
+        }
+        const present = list.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
+        const absent = list.filter((r) => r.status === 'ABSENT').length;
+        const leave = list.filter((r) => r.status === 'ON_LEAVE').length;
+        const late = list.filter((r) => r.status === 'LATE').length;
+        return {
+          employeeId: employeeCode(m.id),
+          membershipId: m.id,
+          employeeName: m.user?.name || m.user?.email || 'Staff Member',
+          department: departmentFor(m.role, m.designation),
+          designation: m.designation || ROLE_LABEL[m.role] || 'Staff',
+          days: dayMap,
+          totalPresent: present,
+          totalAbsent: absent,
+          totalLeave: leave,
+          totalLate: late,
+          markedDays: list.length,
+          attendancePercentage: list.length ? Math.round((present / list.length) * 100) : 0,
+        };
+      });
+      return {
+        success: true,
+        month: `${year}-${String(month).padStart(2, '0')}`,
+        type: 'staff',
+        days: dayMeta,
+        rows,
+      };
+    }
+
+    const students = await this.prisma.student.findMany({
+      where: {
+        tenantId,
+        status: 'ACTIVE',
+        recordType: 'REGULAR',
+        ...(query?.sectionId ? { sectionId: query.sectionId } : {}),
+      },
+      orderBy: [{ rollNo: 'asc' }, { firstName: 'asc' }],
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        admissionNo: true,
+        rollNo: true,
+        section: { select: { id: true, name: true, class: { select: { name: true } } } },
+      },
+    });
+    const ids = students.map((s) => s.id);
+    const records = ids.length
+      ? await this.prisma.dailyAttendance.findMany({
+          where: { tenantId, date: { gte: start, lt: end }, studentId: { in: ids } },
+        })
+      : [];
+    const byStudent = new Map<string, Array<{ date: Date; status: string }>>();
+    for (const r of records) {
+      const list = byStudent.get(r.studentId) || [];
+      list.push({ date: r.date, status: r.status });
+      byStudent.set(r.studentId, list);
+    }
+
+    const rows = students.map((s) => {
+      const list = byStudent.get(s.id) || [];
+      const dayMap: Record<string, string> = {};
+      for (const d of dayMeta) {
+        const rec = list.find((r) => isoDate(r.date) === d.date);
+        dayMap[String(d.day)] =
+          d.type === 'holiday' ? 'Holiday' : d.type === 'sunday' ? 'Sunday' : rec ? STATUS_LABEL[rec.status] : 'Not Marked';
+      }
+      const present = list.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
+      const absent = list.filter((r) => r.status === 'ABSENT').length;
+      const leave = list.filter((r) => r.status === 'ON_LEAVE').length;
+      const late = list.filter((r) => r.status === 'LATE').length;
+      return {
+        studentId: s.id,
+        admissionNo: s.admissionNo,
+        rollNumber: s.rollNo || '',
+        studentName: `${s.firstName} ${s.lastName || ''}`.trim(),
+        className: s.section?.class?.name || '',
+        sectionName: s.section?.name || '',
+        days: dayMap,
+        totalPresent: present,
+        totalAbsent: absent,
+        totalLeave: leave,
+        totalLate: late,
+        markedDays: list.length,
+        attendancePercentage: list.length
+          ? Math.round(((present + late * 0) / list.length) * 100)
+          : 0,
+      };
+    });
+
+    return {
+      success: true,
+      month: `${year}-${String(month).padStart(2, '0')}`,
+      type: 'student',
+      days: dayMeta,
+      rows,
+    };
+  }
+
+  // -----------------------------------------------------------------------
+  // Calendar / holidays
+  // -----------------------------------------------------------------------
+
+  async getCalendar(tenantId: string, query: { month?: string; scope?: string }) {
+    const { year, month, start, end } = parseMonth(query?.month);
+    const scope = (query?.scope || 'school').toLowerCase();
+
+    const [holidays, studentRows, staffRows] = await Promise.all([
+      this.prisma.attendanceHoliday.findMany({
+        where: { tenantId, date: { gte: start, lt: end } },
+        orderBy: { date: 'asc' },
+      }),
+      this.prisma.dailyAttendance.findMany({
+        where: { tenantId, date: { gte: start, lt: end } },
+        select: { date: true, status: true },
+      }),
+      this.prisma.staffAttendance.findMany({
+        where: { tenantId, date: { gte: start, lt: end } },
+        select: { date: true, status: true },
+      }),
+    ]);
+
+    const holidayMap = new Map(holidays.map((h) => [isoDate(h.date), h]));
+    const rows = scope === 'staff' ? staffRows : studentRows;
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const days = [];
+    let workingDays = 0;
+    let holidayCount = 0;
+    let sundayCount = 0;
+
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const d = new Date(Date.UTC(year, month - 1, day));
+      const key = isoDate(d);
+      const holiday = holidayMap.get(key);
+      const isSun = isSunday(d);
+      if (holiday) holidayCount += 1;
+      else if (isSun) sundayCount += 1;
+      else workingDays += 1;
+
+      const dayRows = rows.filter((r) => isoDate(r.date) === key);
+      const present = dayRows.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
+      const absent = dayRows.filter((r) => r.status === 'ABSENT').length;
+      const onLeave = dayRows.filter((r) => r.status === 'ON_LEAVE').length;
+      const late = dayRows.filter((r) => r.status === 'LATE').length;
+      const rate = dayRows.length ? Math.round((present / dayRows.length) * 1000) / 10 : 0;
+
+      days.push({
+        day,
+        date: key,
+        type: holiday ? 'holiday' : isSun ? 'sunday' : 'working',
+        holidayName: holiday?.name || undefined,
+        holidayType: holiday?.type || undefined,
+        studentAttendanceRate: dayRows.length ? rate : undefined,
+        totalPresent: present,
+        totalAbsent: absent,
+        totalOnLeave: onLeave,
+        lateArrivals: late,
+        marked: dayRows.length,
+      });
+    }
+
+    return {
+      success: true,
+      month: `${year}-${String(month).padStart(2, '0')}`,
+      scope,
+      summary: { workingDays, holidays: holidayCount, sundays: sundayCount, daysInMonth },
+      holidays: holidays.map((h) => ({
+        id: h.id,
+        date: isoDate(h.date),
+        name: h.name,
+        type: h.type,
+        description: h.description || undefined,
+      })),
+      days,
+    };
+  }
+
+  async addHoliday(tenantId: string, body: Record<string, any>) {
+    const date = parseDateOnly(body?.date);
+    const name = String(body?.name || '').trim();
+    if (!name) throw new BadRequestException('name is required.');
+    const typeRaw = String(body?.type || 'HOLIDAY').toUpperCase();
+    const allowed = new Set(['HOLIDAY', 'WEEKLY_OFF', 'EXAM', 'EVENT']);
+    const type = allowed.has(typeRaw) ? typeRaw : 'HOLIDAY';
+
+    const holiday = await this.prisma.attendanceHoliday.upsert({
+      where: { tenantId_date: { tenantId, date } },
+      update: { name, type: type as any, description: body?.description || null },
+      create: { tenantId, date, name, type: type as any, description: body?.description || null },
+    });
+    return {
+      success: true,
+      holiday: {
+        id: holiday.id,
+        date: isoDate(holiday.date),
+        name: holiday.name,
+        type: holiday.type,
+        description: holiday.description || undefined,
+      },
+    };
+  }
+
+  async deleteHoliday(tenantId: string, holidayId: string) {
+    const holiday = await this.prisma.attendanceHoliday.findFirst({
+      where: { id: holidayId, tenantId },
+    });
+    if (!holiday) throw new NotFoundException('Holiday not found.');
+    await this.prisma.attendanceHoliday.delete({ where: { id: holiday.id } });
+    return { success: true, id: holiday.id };
+  }
+
+  // -----------------------------------------------------------------------
+  // Reports
+  // -----------------------------------------------------------------------
+
+  async getReport(
+    tenantId: string,
+    query: { type?: string; date?: string; month?: string; sectionId?: string }
+  ) {
+    const type = (query?.type || 'daily-summary').toLowerCase();
+
+    if (type === 'daily-summary') {
+      const date = parseDateOnly(query?.date);
+      const sections = await this.prisma.section.findMany({
+        where: { class: { tenantId } },
+        orderBy: [{ class: { numericGrade: 'asc' } }, { name: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          class: { select: { name: true } },
+          students: {
+            where: { status: 'ACTIVE', recordType: 'REGULAR' },
+            select: { id: true },
+          },
+        },
+      });
+      const records = await this.prisma.dailyAttendance.findMany({
+        where: { tenantId, date },
+        select: { student: { select: { sectionId: true } }, status: true },
+      });
+      const rows = sections.map((sec) => {
+        const secRecords = records.filter((r) => r.student?.sectionId === sec.id);
+        const present = secRecords.filter((r) => r.status === 'PRESENT').length;
+        const absent = secRecords.filter((r) => r.status === 'ABSENT').length;
+        const onLeave = secRecords.filter((r) => r.status === 'ON_LEAVE').length;
+        const late = secRecords.filter((r) => r.status === 'LATE').length;
+        const halfDay = secRecords.filter((r) => r.status === 'HALF_DAY').length;
+        const enrolled = sec.students.length;
+        return {
+          sectionId: sec.id,
+          classSection: `${sec.class?.name || ''}-${sec.name}`,
+          enrolled,
+          present,
+          absent,
+          onLeave,
+          late,
+          halfDay,
+          marked: secRecords.length,
+          percentage: secRecords.length
+            ? Math.round(((present + late + halfDay * 0.5) / secRecords.length) * 1000) / 10
+            : 0,
+          submitted: secRecords.length > 0,
+        };
+      });
+      return { success: true, type, date: isoDate(date), rows };
+    }
+
+    if (type === 'chronic-absenteeism' || type === 'cbse-certificate') {
+      const { start, end } = parseMonth(query?.month);
+      const students = await this.prisma.student.findMany({
+        where: {
+          tenantId,
+          status: 'ACTIVE',
+          recordType: 'REGULAR',
+          ...(query?.sectionId ? { sectionId: query.sectionId } : {}),
+        },
+        orderBy: [{ rollNo: 'asc' }],
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          admissionNo: true,
+          rollNo: true,
+          section: { select: { name: true, class: { select: { name: true } } } },
+        },
+      });
+      const ids = students.map((s) => s.id);
+      const records = ids.length
+        ? await this.prisma.dailyAttendance.findMany({
+            where: { tenantId, date: { gte: start, lt: end }, studentId: { in: ids } },
+            select: { studentId: true, status: true },
+          })
+        : [];
+      const threshold = (await this.ensurePolicy(tenantId)).minimumPercentage;
+      const rows = students
+        .map((s) => {
+          const list = records.filter((r) => r.studentId === s.id);
+          const attended = list.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
+          const pct = list.length ? Math.round((attended / list.length) * 1000) / 10 : 0;
+          return {
+            studentId: s.id,
+            rollNumber: s.rollNo || '',
+            studentName: `${s.firstName} ${s.lastName || ''}`.trim(),
+            admissionNo: s.admissionNo,
+            classSection: `${s.section?.class?.name || ''}-${s.section?.name || ''}`,
+            totalHeld: list.length,
+            attended,
+            percentage: pct,
+            eligible: pct >= threshold,
+          };
+        })
+        .filter((r) => (type === 'chronic-absenteeism' ? r.totalHeld > 0 && r.percentage < threshold : true))
+        .sort((a, b) => a.percentage - b.percentage);
+      return { success: true, type, month: query?.month || null, threshold, rows };
+    }
+
+    if (type === 'monthly-class') {
+      return this.getRegister(tenantId, {
+        month: query?.month,
+        sectionId: query?.sectionId,
+        type: 'student',
+      });
+    }
+
+    if (type === 'staff-biometric-lop') {
+      return this.getRegister(tenantId, { month: query?.month, type: 'staff' });
+    }
+
+    throw new BadRequestException(`Unknown report type: ${type}`);
+  }
+
+  async exportReportCsv(
+    tenantId: string,
+    query: { type?: string; date?: string; month?: string; sectionId?: string }
+  ): Promise<{ filename: string; csv: string }> {
+    const type = (query?.type || 'daily-summary').toLowerCase();
+    const report: any = await this.getReport(tenantId, query);
+    const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    let rows: any[] = [];
+    let columns: Array<{ key: string; label: string }> = [];
+
+    if (type === 'daily-summary') {
+      columns = [
+        { key: 'classSection', label: 'Class & Section' },
+        { key: 'enrolled', label: 'Enrolled' },
+        { key: 'present', label: 'Present' },
+        { key: 'absent', label: 'Absent' },
+        { key: 'onLeave', label: 'On Leave' },
+        { key: 'late', label: 'Late' },
+        { key: 'percentage', label: 'Turnout %' },
+      ];
+      rows = report.rows;
+    } else if (type === 'staff-biometric-lop') {
+      columns = [
+        { key: 'employeeId', label: 'Employee ID' },
+        { key: 'employeeName', label: 'Employee Name' },
+        { key: 'department', label: 'Department' },
+        { key: 'totalPresent', label: 'Present' },
+        { key: 'totalAbsent', label: 'Absent' },
+        { key: 'totalLeave', label: 'On Leave' },
+        { key: 'totalLate', label: 'Late' },
+        { key: 'attendancePercentage', label: 'Attendance %' },
+      ];
+      rows = report.rows;
+    } else if (type === 'chronic-absenteeism' || type === 'cbse-certificate') {
+      columns = [
+        { key: 'rollNumber', label: 'Roll No' },
+        { key: 'studentName', label: 'Student Name' },
+        { key: 'admissionNo', label: 'Admission No' },
+        { key: 'classSection', label: 'Class & Section' },
+        { key: 'totalHeld', label: 'Total Held' },
+        { key: 'attended', label: 'Attended' },
+        { key: 'percentage', label: 'Attendance %' },
+        { key: 'eligible', label: 'Exam Eligible' },
+      ];
+      rows = report.rows;
+    } else {
+      columns = [
+        { key: 'rollNumber', label: 'Roll No' },
+        { key: 'studentName', label: 'Student Name' },
+        { key: 'totalPresent', label: 'Present' },
+        { key: 'totalAbsent', label: 'Absent' },
+        { key: 'totalLeave', label: 'On Leave' },
+        { key: 'totalLate', label: 'Late' },
+        { key: 'attendancePercentage', label: 'Attendance %' },
+      ];
+      rows = report.rows || [];
+    }
+
+    const header = columns.map((c) => escape(c.label)).join(',');
+    const body = rows
+      .map((row) => columns.map((c) => escape(row[c.key])).join(','))
+      .join('\r\n');
+    const suffix = query?.month || query?.date || isoDate(parseDateOnly());
+    return {
+      filename: `attendance-${type}-${suffix}.csv`,
+      csv: `\uFEFF${header}\r\n${body}`,
+    };
+  }
+
+  // -----------------------------------------------------------------------
+  // Kiosk (hardware punch ingestion)
+  // -----------------------------------------------------------------------
+
+  async getKioskStudents(tenantId: string, query: { search?: string }) {
+    const students = await this.prisma.student.findMany({
+      where: {
+        tenantId,
+        status: 'ACTIVE',
+        ...(query?.search
+          ? {
+              OR: [
+                { firstName: { contains: query.search, mode: 'insensitive' } },
+                { lastName: { contains: query.search, mode: 'insensitive' } },
+                { admissionNo: { contains: query.search, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ rollNo: 'asc' }],
+      take: 100,
+      select: {
+        id: true,
+        admissionNo: true,
+        rollNo: true,
+        firstName: true,
+        lastName: true,
+        photoUrl: true,
+        section: { select: { name: true, class: { select: { name: true } } } },
+      },
+    });
+    return {
+      success: true,
+      students: students.map((s) => ({
+        id: s.id,
+        admissionNo: s.admissionNo,
+        rollNumber: s.rollNo || '',
+        fullName: `${s.firstName} ${s.lastName || ''}`.trim(),
+        photoUrl: s.photoUrl || null,
+        className: s.section?.class?.name || '',
+        sectionName: s.section?.name || '',
+      })),
+    };
+  }
+
+  async getKioskLogs(tenantId: string, dateStr?: string) {
+    const targetDate = parseDateOnly(dateStr);
+    const nextDay = addDays(targetDate, 1);
+    const events = await this.prisma.attendanceEvent.findMany({
+      where: {
+        tenantId,
+        eventTimestamp: { gte: targetDate, lt: nextDay },
+      },
+      orderBy: { eventTimestamp: 'desc' },
+      take: 200,
+      include: {
+        student: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            admissionNo: true,
+            rollNo: true,
+            section: { select: { name: true, class: { select: { name: true } } } },
+          },
+        },
+        device: { select: { name: true } },
+      },
+    });
+
+    return {
+      success: true,
+      date: isoDate(targetDate),
+      count: events.length,
+      logs: events.map((e) => ({
+        id: e.id,
+        studentId: e.studentId,
+        studentName: `${e.student?.firstName || ''} ${e.student?.lastName || ''}`.trim(),
+        admissionNo: e.student?.admissionNo || '',
+        rollNumber: e.student?.rollNo || '',
+        className: e.student?.section?.class?.name || '',
+        sectionName: e.student?.section?.name || '',
+        punchTimestamp: e.eventTimestamp.toISOString(),
+        punchTimeDisplay: e.eventTimestamp.toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        }),
+        source:
+          e.source === 'REALTIME_FACE_TERMINAL'
+            ? 'REALTIME_304MINI_FACE'
+            : e.source === 'RFID_GATE_READER'
+              ? 'RFID_GATE'
+              : 'POSIFLOW_T6900_QR',
+        deviceName: e.device?.name || 'Gate Terminal',
+        direction: e.direction,
+      })),
+    };
+  }
+
+  async kioskPunch(tenantId: string, actor: JwtPayload, body: Record<string, any>) {
+    const code = String(body?.code || body?.admissionNo || '').trim();
+    if (!code) throw new BadRequestException('Student admission number / code is required.');
+
+    const student = await this.prisma.student.findFirst({
+      where: {
+        tenantId,
+        status: 'ACTIVE',
+        OR: [{ admissionNo: code }, { id: code }],
+      },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        admissionNo: true,
+        rollNo: true,
+        photoUrl: true,
+        section: { select: { name: true, class: { select: { name: true } } } },
+      },
+    });
+    if (!student) throw new NotFoundException('No active student found for this code.');
+
+    const requestedSource = String(body?.source || 'POSIFLOW_T6900_QR').toUpperCase();
+    const source =
+      requestedSource === 'REALTIME_304MINI_FACE'
+        ? 'REALTIME_FACE_TERMINAL'
+        : requestedSource === 'RFID_GATE'
+          ? 'RFID_GATE_READER'
+          : 'POSIFLOW_USB_SCANNER';
+
+    const now = new Date();
+    const minuteWindow = Math.floor(now.getTime() / 60000);
+    const idempotencyKey = createHash('sha256')
+      .update(`${student.id}:${source}:${minuteWindow}`)
+      .digest('hex');
+
+    const existing = await this.prisma.attendanceEvent.findUnique({
+      where: { idempotencyKey },
+    });
+
+    if (!existing) {
+      await this.prisma.attendanceEvent.create({
+        data: {
+          tenantId,
+          studentId: student.id,
+          source: source as any,
+          direction: 'IN',
+          eventTimestamp: now,
+          idempotencyKey,
+          rawPayload: {
+            code,
+            gate: body?.gateName || 'Main Gate',
+            confidenceScore: body?.confidenceScore ?? null,
+            actor: actor.email || null,
+          },
+        },
+      });
+    }
+
+    const policy = await this.ensurePolicy(tenantId);
+    const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+    const hh = ist.getUTCHours();
+    const mm = ist.getUTCMinutes();
+    const nowMinutes = hh * 60 + mm;
+    const cutoff = /^(\d{1,2}):(\d{2})/.exec(policy.lateCutoffTime || '08:15');
+    const cutoffMinutes = cutoff ? Number(cutoff[1]) * 60 + Number(cutoff[2]) : 8 * 60 + 15;
+    const grace = policy.lateGracePeriodMinutes || 0;
+    const nextStatus = nowMinutes > cutoffMinutes + grace ? 'LATE' : 'PRESENT';
+
+    const today = parseDateOnly();
+    const existingDaily = await this.prisma.dailyAttendance.findUnique({
+      where: { tenantId_studentId_date: { tenantId, studentId: student.id, date: today } },
+    });
+
+    let dailyStatus: string = nextStatus;
+    if (existingDaily) {
+      dailyStatus =
+        existingDaily.status === 'PRESENT' ? 'PRESENT' : (nextStatus as string);
+      await this.prisma.dailyAttendance.update({
+        where: { id: existingDaily.id },
+        data: {
+          lastPunchOut: now,
+          status: dailyStatus as any,
+          firstPunchIn: existingDaily.firstPunchIn || now,
+        },
+      });
+    } else {
+      await this.prisma.dailyAttendance.create({
+        data: {
+          tenantId,
+          studentId: student.id,
+          date: today,
+          status: dailyStatus as any,
+          firstPunchIn: now,
+          lastPunchOut: now,
+          punchSource: source as any,
+          isManuallyEdited: false,
+          editedBy: actor.email || 'Kiosk',
+        },
+      });
+    }
+
+    const name = `${student.firstName} ${student.lastName || ''}`.trim();
+    return {
+      success: true,
+      isDuplicate: Boolean(existing),
+      status: statusLabel(dailyStatus),
+      student: {
+        id: student.id,
+        admissionNumber: student.admissionNo,
+        rollNo: student.rollNo || '',
+        fullName: name,
+        firstName: student.firstName,
+        lastName: student.lastName || '',
+        currentClass: student.section?.class?.name || '',
+        currentSection: student.section?.name || '',
+        photoUrl: student.photoUrl || null,
+      },
+      punchLog: {
+        id: existing?.id || idempotencyKey,
+        studentId: student.id,
+        studentName: name,
+        admissionNo: student.admissionNo,
+        rollNumber: student.rollNo || '',
+        className: student.section?.class?.name || '',
+        sectionName: student.section?.name || '',
+        punchTimestamp: now.toISOString(),
+        punchTimeDisplay: now.toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        }),
+        source: requestedSource,
+        deviceName:
+          source === 'REALTIME_FACE_TERMINAL'
+            ? 'Realtime Pro 304 Mini'
+            : 'Posiflow T-6900',
+        gateName: body?.gateName || 'Main Gate',
+        status: statusLabel(dailyStatus),
+        confidenceScore: body?.confidenceScore ?? undefined,
+        syncStatus: 'Synced',
+      },
+    };
+  }
+}

@@ -57,6 +57,29 @@ interface SchoolLoginViewProps {
 export const SchoolLoginView: React.FC<SchoolLoginViewProps> = ({
   initialSchoolCode,
 }) => {
+  const [showMobileHelp, setShowMobileHelp] = useState(false);
+  const [legalModal, setLegalModal] = useState<"terms" | "privacy" | null>(null);
+
+  const playFlipSound = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(260, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(520, ctx.currentTime + 0.09);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.12);
+    } catch {
+      // ignore audio errors
+    }
+  };
   const [tenantBranding, setTenantBranding] =
     useState<PublicTenantBranding | null>(null);
   const [brandingNotice, setBrandingNotice] = useState("");
@@ -296,10 +319,16 @@ export const SchoolLoginView: React.FC<SchoolLoginViewProps> = ({
       {/* ========================================================= */}
       {/* OVERLAPPING TWO-CARD LOGIN STAGE                          */}
       {/* ========================================================= */}
-      <div className="relative z-10 w-full max-w-[1060px] flex flex-col lg:flex-row items-center justify-center">
+      <div className="relative z-10 w-full max-w-[1060px] grid grid-cols-1 lg:flex lg:flex-row items-center justify-center [perspective:1400px]">
 
         {/* LEFT CARD: SCHOOL BRANDING TOP WHITE WAVE + DEEP BLUE NEED HELP */}
-        <div className="w-full lg:w-[58%] rounded-[22px] bg-[#045B9E] shadow-[0_18px_50px_rgba(15,23,42,0.14)] border border-slate-200/90 overflow-hidden relative flex flex-col justify-between min-h-[500px] sm:min-h-[560px]">
+        <div
+          className={`col-start-1 row-start-1 w-full lg:w-[58%] rounded-[22px] bg-[#045B9E] shadow-[0_18px_50px_rgba(15,23,42,0.14)] border border-slate-200/90 overflow-hidden relative flex flex-col justify-between min-h-[500px] sm:min-h-[560px] [backface-visibility:hidden] transition-all duration-700 ease-in-out lg:transition-none ${
+            showMobileHelp
+              ? "z-20 opacity-100 pointer-events-auto [transform:rotateY(0deg)] lg:[transform:none]"
+              : "z-10 opacity-0 pointer-events-none [transform:rotateY(-180deg)] lg:opacity-100 lg:pointer-events-auto lg:[transform:none]"
+          }`}
+        >
 
           {/* Top White Curved Header Area (School Logo + School Name) */}
           <div className="relative bg-white pt-9 pb-4 px-6 sm:px-10 text-center z-10">
@@ -441,6 +470,20 @@ export const SchoolLoginView: React.FC<SchoolLoginViewProps> = ({
               </div>
             </div>
 
+            {/* Mobile Back to Login Button */}
+            <div className="lg:hidden relative z-10 text-center pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playFlipSound();
+                  setShowMobileHelp(false);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-bold text-[#045B9E] shadow-md hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                &larr; Back to Login
+              </button>
+            </div>
+
             {/* Footer Copyright */}
             <div className="relative z-10 text-center text-[11px] text-white/75 font-medium pt-2">
               Powered by <strong className="text-white">SchoolIQ</strong> &bull; Copyright &copy; {new Date().getFullYear()} ANVAYROBO Technologies Pvt. Ltd.
@@ -451,20 +494,52 @@ export const SchoolLoginView: React.FC<SchoolLoginViewProps> = ({
         {/* ========================================================= */}
         {/* RIGHT OVERLAPPING WHITE CREDENTIALS CARD (COMPANY LOGO)   */}
         {/* ========================================================= */}
-        <div className="w-full max-w-[440px] lg:w-[46%] lg:-ml-12 -mt-6 lg:mt-0 z-20 relative">
+        <div
+          className={`col-start-1 row-start-1 mx-auto w-full max-w-[440px] lg:w-[46%] lg:-ml-12 lg:mt-0 relative [backface-visibility:hidden] transition-all duration-700 ease-in-out lg:transition-none ${
+            showMobileHelp
+              ? "z-10 opacity-0 pointer-events-none [transform:rotateY(180deg)] lg:opacity-100 lg:pointer-events-auto lg:z-20 lg:[transform:none]"
+              : "z-20 opacity-100 pointer-events-auto [transform:rotateY(0deg)] lg:[transform:none]"
+          }`}
+        >
           <div className="relative bg-white rounded-[20px] shadow-[0_20px_50px_rgba(15,23,42,0.16)] border border-slate-200/90 px-6 sm:px-8 pt-12 pb-7">
 
-            {/* Floating Top Circular Badge with Company Logo (ANVAYROBO) */}
+            {/* Floating Top Circular Badge: School Logo on Mobile, Company Logo on Desktop */}
             <div className="absolute -top-10 left-1/2 -translate-x-1/2">
               <div className="w-20 h-20 rounded-full bg-white shadow-[0_10px_25px_rgba(4,91,158,0.2)] border-2 border-sky-200 flex items-center justify-center p-2 overflow-hidden">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/anvayrobo-logo.png"
-                  alt="ANVAYROBO Company Logo"
-                  className="max-w-full max-h-full object-contain scale-110"
-                />
+                {tenantBranding && (tenantBranding.logoUrl || tenantBranding.crestUrl) ? (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={tenantBranding.logoUrl || tenantBranding.crestUrl || undefined}
+                      alt={`${tenantBranding.name} Logo`}
+                      className="lg:hidden max-w-full max-h-full object-contain"
+                    />
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/anvayrobo-logo.png"
+                      alt="ANVAYROBO Company Logo"
+                      className="hidden lg:block max-w-full max-h-full object-contain scale-110"
+                    />
+                  </>
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src="/anvayrobo-logo.png"
+                    alt="ANVAYROBO Company Logo"
+                    className="max-w-full max-h-full object-contain scale-110"
+                  />
+                )}
               </div>
             </div>
+
+            {/* Mobile-only School Name */}
+            {tenantBranding && (
+              <div className="lg:hidden mb-3 text-center">
+                <h2 className="text-sm font-bold text-[#081B4B] leading-tight">
+                  {tenantBranding.name}
+                </h2>
+              </div>
+            )}
 
             {/* Feedback Banners */}
             {brandingNotice && !errorMsg && (
@@ -605,18 +680,92 @@ export const SchoolLoginView: React.FC<SchoolLoginViewProps> = ({
               </div>
 
               <div className="pt-1 text-center text-[11px] font-semibold text-[#0264A5] flex items-center justify-center gap-2">
-                <Link href="#" className="hover:underline">
+                <button
+                  type="button"
+                  onClick={() => setLegalModal("terms")}
+                  className="hover:underline cursor-pointer"
+                >
                   Terms of Service
-                </Link>
+                </button>
                 <span className="text-slate-300">|</span>
-                <Link href="#" className="hover:underline">
+                <button
+                  type="button"
+                  onClick={() => setLegalModal("privacy")}
+                  className="hover:underline cursor-pointer"
+                >
                   Privacy Policy
-                </Link>
+                </button>
+              </div>
+
+              <div className="lg:hidden pt-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playFlipSound();
+                    setShowMobileHelp(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-4 py-1.5 text-xs font-semibold text-[#045B9E] hover:bg-slate-200 transition-colors cursor-pointer"
+                >
+                  Need Help? / School Info &rarr;
+                </button>
               </div>
             </form>
           </div>
         </div>
       </div>
+      {legalModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+          onClick={() => setLegalModal(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 max-h-[82vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">
+                {legalModal === "terms"
+                  ? "Terms of Service — SchoolIQ"
+                  : "Privacy Policy — SchoolIQ"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setLegalModal(null)}
+                className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <div className="mt-4 overflow-y-auto pr-1 text-xs leading-relaxed text-slate-600 space-y-3">
+              {legalModal === "terms" ? (
+                <>
+                  <p>
+                    <strong>1. Authorized School Use:</strong> SchoolIQ (powered by ANVAYROBO Technologies Pvt. Ltd.) is provided exclusively for authorized school administrators, faculty, and exam invigilators.
+                  </p>
+                  <p>
+                    <strong>2. Account &amp; OMR Integrity:</strong> Users are responsible for keeping their login credentials confidential. OMR sheet scans, answer keys, and student evaluations are logged for audit integrity.
+                  </p>
+                  <p>
+                    <strong>3. Tenant Isolation:</strong> Each school workspace is strictly isolated. Unauthorized access attempts or tampering with examination records is prohibited.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    <strong>1. Student &amp; Staff Data:</strong> All student records, guardian contacts, attendance, and OMR examination results belong strictly to the respective school and are stored in tenant-isolated databases.
+                  </p>
+                  <p>
+                    <strong>2. Security &amp; Encryption:</strong> Passwords are hashed, sessions use HTTP-only cookies, and uploaded media/OMR sheets are served via authenticated, tenant-scoped storage.
+                  </p>
+                  <p>
+                    <strong>3. Zero Third-Party Sale:</strong> ANVAYROBO Technologies Pvt. Ltd. never sells or shares school, parent, or student data with third-party advertisers.
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Building2, CheckCircle2, Image as ImageIcon, Loader2, Save, Trash2, Upload } from "lucide-react";
+import { resolveMediaSrc } from "@/lib/studentMappers";
 
 interface SchoolProfileDto {
   id: string;
@@ -173,7 +174,7 @@ export default function SchoolProfileSettingsView() {
           <div className="flex flex-wrap items-center gap-5">
             <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
               {logoUrl ? (
-                <img src={logoUrl} alt="School Logo" className="h-full w-full object-contain p-1.5" />
+                <img src={resolveMediaSrc(logoUrl) || logoUrl} alt="School Logo" className="h-full w-full object-contain p-1.5" />
               ) : (
                 <ImageIcon className="h-7 w-7 text-slate-400" />
               )}
@@ -293,7 +294,7 @@ export default function SchoolProfileSettingsView() {
             <div className="flex items-center gap-4">
               <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-slate-100">
                 {adminImage ? (
-                  <img src={adminImage} alt="Admin" className="h-full w-full object-cover" />
+                  <img src={resolveMediaSrc(adminImage) || adminImage} alt="Admin" className="h-full w-full object-cover" />
                 ) : (
                   <ImageIcon className="h-6 w-6 text-slate-400" />
                 )}
@@ -329,7 +330,7 @@ export default function SchoolProfileSettingsView() {
                     <button
                       type="button"
                       onClick={() => {
-                        setCropSrc(adminImage);
+                        setCropSrc(resolveMediaSrc(adminImage) || adminImage);
                         setCropZoom(1);
                         setCropOffset({ x: 0, y: 0 });
                       }}

@@ -92,13 +92,17 @@ export const AnimatedWaveCard: React.FC<AnimatedWaveCardProps> = ({
 
   const theme = getCardTheme(title);
 
+  const compactMobileValue =
+    typeof value === "string" && value.toLowerCase() === "unavailable" ? "—" : value;
+
   return (
     <div
+      title={`${title}: ${value}${trend ? ` (${trend})` : ""}`}
       className={cn(
         "group relative flex flex-col justify-between overflow-hidden rounded-2xl bg-white",
         "border border-slate-100/90 shadow-[0_4px_16px_rgba(15,23,42,0.03)]",
         "transition-all duration-300 hover:shadow-[0_8px_24px_rgba(15,23,42,0.06)] hover:-translate-y-0.5",
-        "min-h-[160px] p-4 select-none",
+        "min-h-[92px] sm:min-h-[160px] p-2.5 sm:p-4 select-none",
         className
       )}
     >
@@ -106,31 +110,34 @@ export const AnimatedWaveCard: React.FC<AnimatedWaveCardProps> = ({
       <div className="relative z-10 flex items-start justify-between">
         <div
           className={cn(
-            "flex h-10 w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105",
+            "flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105",
             theme.iconBg,
             theme.iconColor
           )}
         >
           {React.createElement(ICON_MAP[icon] ?? Activity, {
-            className: "h-5 w-5",
+            className: "h-4 w-4 sm:h-5 sm:w-5",
             strokeWidth: 2.2,
           })}
         </div>
       </div>
 
       {/* Metric Content */}
-      <div className="relative z-10 mt-3">
-        <p className="text-[12.5px] font-medium text-slate-500">
+      <div className="relative z-10 mt-2 sm:mt-3">
+        <p className="hidden sm:block text-[12.5px] font-medium text-slate-500">
           {title}
         </p>
-        <div className="mt-1 flex items-baseline gap-2">
-          <span className="text-[26px] font-extrabold tracking-tight text-slate-900 leading-none">
+        <div className="sm:mt-1 flex items-baseline gap-2">
+          <span className="sm:hidden text-xl font-extrabold tracking-tight text-slate-900 leading-none">
+            {compactMobileValue}
+          </span>
+          <span className="hidden sm:inline text-[26px] font-extrabold tracking-tight text-slate-900 leading-none">
             {value}
           </span>
         </div>
 
         {/* Trend Indicator */}
-        <div className="mt-1.5 flex items-center text-[12px] font-medium">
+        <div className="hidden sm:flex mt-1.5 items-center text-[12px] font-medium">
           <span
             className={cn(
               "font-medium",

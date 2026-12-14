@@ -134,16 +134,13 @@ def _measure_bubble_fill(
     if center_val >= 0.42:
         return center_val
 
-    # Micro-centering: if center is not filled, check nearby offsets for a clearly filled shifted bubble
+    # Micro-centering: check 4 cardinal offsets for a clearly filled shifted bubble (fast)
     step = max(2.0, r_px * 0.40)
     best = center_val
-    for dx in (-step, 0.0, step):
-        for dy in (-step, 0.0, step):
-            if dx == 0.0 and dy == 0.0:
-                continue
-            val = _sample_single_circle(darkness_map, cx_px + dx, cy_px + dy, inner_r)
-            if val >= 0.55 and val > best:
-                best = val
+    for dx, dy in ((-step, 0.0), (step, 0.0), (0.0, -step), (0.0, step)):
+        val = _sample_single_circle(darkness_map, cx_px + dx, cy_px + dy, inner_r)
+        if val >= 0.55 and val > best:
+            best = val
     return best
 
 

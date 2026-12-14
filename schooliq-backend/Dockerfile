@@ -21,6 +21,7 @@ RUN pip install --no-cache-dir \
     pymupdf \
     numpy \
     pyzbar \
+    zxing-cpp \
     pillow
 
 # Chromium path for PDF generation

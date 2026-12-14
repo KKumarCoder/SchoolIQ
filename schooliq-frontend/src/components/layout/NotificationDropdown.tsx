@@ -117,9 +117,8 @@ export const NotificationDropdown: React.FC = () => {
       >
         <Bell className="h-5 w-5" />
         {unreadCount > 0 && (
-          <span className="absolute top-1.5 right-1.5 flex h-2.5 w-2.5">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00BFA6] opacity-75" />
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#00BFA6] ring-2 ring-white" />
+          <span className="absolute -top-0.5 -right-0.5 flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white ring-2 ring-white shadow-xs">
+            {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
       </button>
@@ -132,7 +131,7 @@ export const NotificationDropdown: React.FC = () => {
                 Activity &amp; Alerts
               </h4>
               {unreadCount > 0 && (
-                <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-[#00BFA6]">
+                <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">
                   {unreadCount} new
                 </span>
               )}
