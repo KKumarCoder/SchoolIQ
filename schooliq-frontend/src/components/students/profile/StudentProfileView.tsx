@@ -32,6 +32,7 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
   student,
 }) => {
   const [activeTab, setActiveTab] = useState("overview");
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   // Document Preview Modal State
   const [previewDoc, setPreviewDoc] = useState<{
@@ -121,9 +122,21 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
           {/* Avatar and Primary Identity */}
           <div className="flex items-center gap-4">
             <div className="h-20 w-20 rounded-2xl bg-gradient-to-tr from-[#00D4B2] to-[#0084FF] p-[3px] shadow-lg shrink-0">
-              <div className="h-full w-full rounded-2xl bg-[#051336] flex items-center justify-center font-bold text-2xl text-white">
-                {student.firstName[0]}
-                {student.lastName[0]}
+              <div className="h-full w-full rounded-2xl bg-[#051336] flex items-center justify-center font-bold text-2xl text-white overflow-hidden">
+                {student.avatarUrl && !avatarFailed ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={student.avatarUrl}
+                    alt={student.fullName}
+                    onError={() => setAvatarFailed(true)}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <>
+                    {student.firstName[0]}
+                    {student.lastName[0]}
+                  </>
+                )}
               </div>
             </div>
 

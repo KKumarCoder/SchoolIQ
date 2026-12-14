@@ -27,6 +27,7 @@ import {
   UploadCloud,
   ExternalLink,
   X,
+  ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -75,6 +76,27 @@ const DEFAULT_TRANSPORT_MONTHS: Record<string, boolean> = {
   Feb: true,
   Mar: true,
 };
+
+const INTAKE_MODES: string[] = [
+  "Direct Admission",
+  "From Enquiry Conversion",
+  "Admissions CRM Direct",
+  "Transfer Admission",
+  "Re-admission",
+];
+
+const ENQUIRY_SOURCES: string[] = [
+  "Walk-in",
+  "Website",
+  "Phone Call",
+  "Parent Referral",
+  "Social Media",
+  "Google Ads",
+  "Education Fair",
+  "Admissions CRM",
+  "Enquiry",
+  "Other",
+];
 
 const DOC_UPLOAD_SLOTS: Array<{ type: DocumentType; label: string }> = [
   { type: "birth_certificate", label: "Birth Certificate" },
@@ -818,18 +840,26 @@ export const StudentRegistrationFormView: React.FC<StudentRegistrationFormViewPr
               <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
                 Intake Mode
               </label>
-              <input
-                type="text"
-                list="intake-modes-list"
-                value={form.registrationType}
-                onChange={(e) => handleChange("registrationType", e.target.value)}
-                className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white text-slate-800 font-medium focus:outline-hidden focus:border-blue-500"
-              />
-              <datalist id="intake-modes-list">
-                <option value="Direct Admission" />
-                <option value="From Enquiry Conversion" />
-                <option value="Transfer Admission" />
-              </datalist>
+              <div className="relative">
+                <select
+                  value={form.registrationType}
+                  onChange={(e) => handleChange("registrationType", e.target.value)}
+                  className="w-full h-8 pl-2 pr-7 rounded-md border border-slate-300 bg-white text-slate-800 font-medium appearance-none focus:outline-hidden focus:border-blue-500"
+                >
+                  {INTAKE_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {mode}
+                    </option>
+                  ))}
+                  {form.registrationType &&
+                    !INTAKE_MODES.includes(form.registrationType) && (
+                      <option value={form.registrationType}>
+                        {form.registrationType}
+                      </option>
+                    )}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              </div>
             </div>
 
             {/* Live Admissions CRM Enquiry Search */}
@@ -914,19 +944,26 @@ export const StudentRegistrationFormView: React.FC<StudentRegistrationFormViewPr
               <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
                 Enquiry Source
               </label>
-              <input
-                type="text"
-                list="enquiry-sources-list"
-                value={form.enquiryType}
-                onChange={(e) => handleChange("enquiryType", e.target.value)}
-                className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white text-slate-800 font-medium focus:outline-hidden focus:border-blue-500"
-              />
-              <datalist id="enquiry-sources-list">
-                <option value="Walk-in" />
-                <option value="Website" />
-                <option value="Phone Call" />
-                <option value="Parent Referral" />
-              </datalist>
+              <div className="relative">
+                <select
+                  value={form.enquiryType}
+                  onChange={(e) => handleChange("enquiryType", e.target.value)}
+                  className="w-full h-8 pl-2 pr-7 rounded-md border border-slate-300 bg-white text-slate-800 font-medium appearance-none focus:outline-hidden focus:border-blue-500"
+                >
+                  {ENQUIRY_SOURCES.map((source) => (
+                    <option key={source} value={source}>
+                      {source}
+                    </option>
+                  ))}
+                  {form.enquiryType &&
+                    !ENQUIRY_SOURCES.includes(form.enquiryType) && (
+                      <option value={form.enquiryType}>
+                        {form.enquiryType}
+                      </option>
+                    )}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              </div>
             </div>
           </div>
 

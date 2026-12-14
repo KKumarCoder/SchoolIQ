@@ -18,16 +18,16 @@ generator client {
 // =========================================================================
 
 model User {
-  id            String    @id @default(uuid())
+  id            String   @id @default(uuid())
   name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
+  email         String   @unique
+  emailVerified Boolean  @default(false)
   image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  sessions      Session[]
-  accounts      Account[]
+  sessions       Session[]
+  accounts       Account[]
   memberships    TenantMembership[]
   auditLogs      AuditLog[]
   supportTickets SupportTicket[]
@@ -45,7 +45,7 @@ model Session {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("sessions")
 }
@@ -61,11 +61,11 @@ model Account {
   refreshTokenExpiresAt DateTime?
   scope                 String?
   idToken               String?
-  password              String?   // Hashed by Better Auth
+  password              String? // Hashed by Better Auth
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
-  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([providerId, accountId])
   @@map("accounts")
@@ -103,50 +103,50 @@ enum BoardAffiliation {
 }
 
 model Tenant {
-  id               String           @id @default(uuid())
-  schoolCode       String           @unique // e.g. "ANVAYROBO-01", "DPS-RKP"
-  name             String
-  legalName        String?
-  trustSocietyName String?
-  regNumber        String?          // Statutory registration number
-  affiliationBoard BoardAffiliation @default(CBSE)
-  affiliationNo    String?
-  udiseNumber      String?
-  schoolCategory   String           @default("Co-Educational")
-  schoolType       String           @default("Day School")
-  mediumOfInstruction String        @default("English")
-  status           OnboardingStatus @default(PENDING)
-  
+  id                  String           @id @default(uuid())
+  schoolCode          String           @unique // e.g. "ANVAYROBO-01", "DPS-RKP"
+  name                String
+  legalName           String?
+  trustSocietyName    String?
+  regNumber           String? // Statutory registration number
+  affiliationBoard    BoardAffiliation @default(CBSE)
+  affiliationNo       String?
+  udiseNumber         String?
+  schoolCategory      String           @default("Co-Educational")
+  schoolType          String           @default("Day School")
+  mediumOfInstruction String           @default("English")
+  status              OnboardingStatus @default(PENDING)
+
   // Contacts & Stakeholders
-  principalName    String?
-  principalEmail   String?
-  principalPhone   String?
-  chairmanName     String?
-  chairmanContact  String?
+  principalName          String?
+  principalEmail         String?
+  principalPhone         String?
+  chairmanName           String?
+  chairmanContact        String?
   chiefAccountantName    String?
   chiefAccountantContact String?
-  contactEmail     String
-  contactPhone     String
-  schoolWebsite    String?
-  
+  contactEmail           String
+  contactPhone           String
+  schoolWebsite          String?
+
   // Campus Address & Capacity
-  campusAddress    String
-  landmark         String?
-  villageOrSector  String?
-  city             String
-  district         String?
-  state            String
-  postalCode       String
-  country          String           @default("India")
-  latitude         String?
-  longitude        String?
-  totalClassrooms  Int              @default(30)
-  studentCapacity  Int              @default(1000)
-  staffCapacity    Int              @default(100)
-  totalBusFleet    Int              @default(0)
-  sessionStartMonth String          @default("April")
-  regType          String           @default("Enterprise Annual Contract")
-  
+  campusAddress     String
+  landmark          String?
+  villageOrSector   String?
+  city              String
+  district          String?
+  state             String
+  postalCode        String
+  country           String  @default("India")
+  latitude          String?
+  longitude         String?
+  totalClassrooms   Int     @default(30)
+  studentCapacity   Int     @default(1000)
+  staffCapacity     Int     @default(100)
+  totalBusFleet     Int     @default(0)
+  sessionStartMonth String  @default("April")
+  regType           String  @default("Enterprise Annual Contract")
+
   // Branding & Physical Isolation Table Metadata
   logoUrl                     String?
   crestUrl                    String?
@@ -154,58 +154,64 @@ model Tenant {
   coordinatorSignatureUrl     String?
   coordinatorName             String?
   coordinatorDesignation      String?
-  resultCardTemplate          String         @default("OLYMPIAD_CLASSIC")
+  resultCardTemplate          String    @default("OLYMPIAD_CLASSIC")
   resultCardBrandingUpdatedAt DateTime?
-  primaryColor                String         @default("#051336")
-  secondaryColor     String         @default("#00BFA6")
-  tagline            String?
-  subdomain          String?        @unique
-  dedicatedTableName String?        @unique
-  isDemo             Boolean        @default(false)
-  
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  primaryColor                String    @default("#051336")
+  secondaryColor              String    @default("#00BFA6")
+  tagline                     String?
+  subdomain                   String?   @unique
+  dedicatedTableName          String?   @unique
+  isDemo                      Boolean   @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Relationships
-  memberships      TenantMembership[]
-  branches         Branch[]
-  academicSessions AcademicSession[]
-  subscriptions    TenantSubscription[]
-  modules          TenantModule[]
-  students         Student[]
-  devices          AttendanceDevice[]
-  attendanceEvents AttendanceEvent[]
-  dailyAttendances DailyAttendance[]
-  hardwareConfig   HardwareConfig?
-  bankAccount      TenantBankAccount?
-  auditLogs        AuditLog[]
-  enquiries        Enquiry[]
-  enquiryFollowUps EnquiryFollowUp[]
-  admissionApplications AdmissionApplication[]
-  supportTickets   SupportTicket[]
-  subjects         Subject[]
-  exams            Exam[]
-  examSections     ExamSection[]
-  questions        Question[]
-  questionOptions  QuestionOption[]
-  examQuestions    ExamQuestion[]
-  paperSets        PaperSet[]
-  answerKeys       AnswerKey[]
-  studentExams     StudentExam[]
-  omrTemplates     OmrTemplate[]
-  omrGenerationJobs OmrGenerationJob[]
-  omrSheets        OmrSheet[]
-  omrScanJobs      OmrScanJob[]
-  omrScanPages     OmrScanPage[]
-  omrScanResponses OmrScanResponse[]
-  examEvaluations  ExamEvaluation[]
-  studentResults   StudentExamResult[]
-  questionEvaluations QuestionEvaluation[]
-  resultPublications ResultPublication[]
-  resultRevisions  ResultRevision[]
+  memberships             TenantMembership[]
+  branches                Branch[]
+  academicSessions        AcademicSession[]
+  subscriptions           TenantSubscription[]
+  modules                 TenantModule[]
+  students                Student[]
+  devices                 AttendanceDevice[]
+  attendanceEvents        AttendanceEvent[]
+  dailyAttendances        DailyAttendance[]
+  hardwareConfig          HardwareConfig?
+  bankAccount             TenantBankAccount?
+  auditLogs               AuditLog[]
+  enquiries               Enquiry[]
+  enquiryFollowUps        EnquiryFollowUp[]
+  admissionApplications   AdmissionApplication[]
+  supportTickets          SupportTicket[]
+  subjects                Subject[]
+  exams                   Exam[]
+  examSections            ExamSection[]
+  questions               Question[]
+  questionOptions         QuestionOption[]
+  examQuestions           ExamQuestion[]
+  paperSets               PaperSet[]
+  answerKeys              AnswerKey[]
+  studentExams            StudentExam[]
+  omrTemplates            OmrTemplate[]
+  omrGenerationJobs       OmrGenerationJob[]
+  omrSheets               OmrSheet[]
+  omrScanJobs             OmrScanJob[]
+  omrScanPages            OmrScanPage[]
+  omrScanResponses        OmrScanResponse[]
+  examEvaluations         ExamEvaluation[]
+  studentResults          StudentExamResult[]
+  questionEvaluations     QuestionEvaluation[]
+  resultPublications      ResultPublication[]
+  resultRevisions         ResultRevision[]
   notificationEvents      NotificationEvent[]
   emailDeliveryLogs       EmailDeliveryLog[]
   notificationPreferences NotificationPreference[]
+  studentLeaveRequests    StudentLeaveRequest[]
+  attendanceCorrections   AttendanceCorrectionRequest[]
+  staffAttendances        StaffAttendance[]
+  attendancePolicy        AttendancePolicy?
+  attendanceHolidays      AttendanceHoliday[]
+  attendanceAlertAcks     AttendanceAlertAck[]
 
   @@index([schoolCode])
   @@index([status])
@@ -226,43 +232,43 @@ model TenantBankAccount {
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 
-  tenant                 Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@map("tenant_bank_accounts")
 }
 
 model Branch {
-  id         String   @id @default(uuid())
-  tenantId   String
-  name       String   // e.g. "Main Senior Campus", "Junior Wing"
-  code       String   // e.g. "BR-01"
-  address    String?
-  city       String?
-  isMain     Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String   @id @default(uuid())
+  tenantId  String
+  name      String // e.g. "Main Senior Campus", "Junior Wing"
+  code      String // e.g. "BR-01"
+  address   String?
+  city      String?
+  isMain    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  classes    Class[]
-  devices    AttendanceDevice[]
+  tenant  Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  classes Class[]
+  devices AttendanceDevice[]
 
   @@unique([tenantId, code])
   @@map("branches")
 }
 
 model AcademicSession {
-  id         String   @id @default(uuid())
-  tenantId   String
-  name       String   // e.g. "2026-2027"
-  startDate  DateTime
-  endDate    DateTime
-  isCurrent  Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String   @id @default(uuid())
+  tenantId  String
+  name      String // e.g. "2026-2027"
+  startDate DateTime
+  endDate   DateTime
+  isCurrent Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  classes    Class[]
-  exams      Exam[]
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  classes Class[]
+  exams   Exam[]
 
   @@unique([tenantId, name])
   @@map("academic_sessions")
@@ -288,16 +294,19 @@ enum RoleScope {
 model TenantMembership {
   id            String    @id @default(uuid())
   userId        String
-  tenantId      String?   // null for Platform Super Admins
+  tenantId      String? // null for Platform Super Admins
   role          RoleScope
   designation   String?
-  assignedScope Json?     // Optional { classIds?: string[]; subjectIds?: string[] } scope for TEACHER
+  assignedScope Json? // Optional { classIds?: string[]; subjectIds?: string[] } scope for TEACHER
   isActive      Boolean   @default(true)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tenant      Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  staffAttendances      StaffAttendance[]
+  attendanceCorrections AttendanceCorrectionRequest[]
 
   // Non-unique per email globally; unique per school
   @@unique([userId, tenantId, role])
@@ -306,23 +315,23 @@ model TenantMembership {
 }
 
 model Permission {
-  id          String   @id @default(uuid())
-  code        String   @unique // e.g. "admissions.create", "attendance.punch"
+  id          String  @id @default(uuid())
+  code        String  @unique // e.g. "admissions.create", "attendance.punch"
   name        String
   category    String
   description String?
 
-  roles       RolePermission[]
+  roles RolePermission[]
 
   @@map("permissions")
 }
 
 model RolePermission {
-  id           String     @id @default(uuid())
+  id           String    @id @default(uuid())
   role         RoleScope
   permissionId String
 
-  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
 
   @@unique([role, permissionId])
   @@map("role_permissions")
@@ -341,21 +350,21 @@ enum ModuleCategory {
 }
 
 model Module {
-  id               String          @id @default(uuid())
-  key              String          @unique // e.g. "admissions", "attendance", "finance"
+  id               String         @id @default(uuid())
+  key              String         @unique // e.g. "admissions", "attendance", "finance"
   name             String
-  shortCode        String          @unique
+  shortCode        String         @unique
   category         ModuleCategory
   description      String
   iconName         String
   hardwareRequired String?
-  isActive         Boolean         @default(true)
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  isActive         Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
-  versions         ModuleVersion[]
-  tenantModules    TenantModule[]
-  testRuns         ModuleTestRun[]
+  versions      ModuleVersion[]
+  tenantModules TenantModule[]
+  testRuns      ModuleTestRun[]
 
   @@map("modules")
 }
@@ -363,12 +372,12 @@ model Module {
 model ModuleVersion {
   id         String   @id @default(uuid())
   moduleId   String
-  version    String   // e.g. "v2.1.0"
+  version    String // e.g. "v2.1.0"
   changelog  String?
   isStable   Boolean  @default(true)
   releasedAt DateTime @default(now())
 
-  module     Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
 
   @@unique([moduleId, version])
   @@map("module_versions")
@@ -380,10 +389,10 @@ model TenantModule {
   moduleId    String
   isEnabled   Boolean  @default(true)
   allocatedAt DateTime @default(now())
-  allocatedBy String?  // Super Admin name
+  allocatedBy String? // Super Admin name
 
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  module      Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, moduleId])
   @@index([tenantId])
@@ -391,16 +400,16 @@ model TenantModule {
 }
 
 model ModuleTestRun {
-  id          String   @id @default(uuid())
-  moduleId    String
-  testSuite   String   // "FRONTEND_UI", "BACKEND_API", "DATABASE", "HARDWARE_BRIDGE"
-  status      String   // "PASSED", "FAILED", "NOT_TESTED"
-  durationMs  Int
-  errorLog    String?
-  executedBy  String   // e.g. "Amit Kumar (Super Admin)"
-  executedAt  DateTime @default(now())
+  id         String   @id @default(uuid())
+  moduleId   String
+  testSuite  String // "FRONTEND_UI", "BACKEND_API", "DATABASE", "HARDWARE_BRIDGE"
+  status     String // "PASSED", "FAILED", "NOT_TESTED"
+  durationMs Int
+  errorLog   String?
+  executedBy String // e.g. "Amit Kumar (Super Admin)"
+  executedAt DateTime @default(now())
 
-  module      Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
 
   @@index([moduleId, executedAt])
   @@map("module_test_runs")
@@ -411,35 +420,35 @@ model ModuleTestRun {
 // =========================================================================
 
 model SubscriptionPlan {
-  id             String               @id @default(uuid())
-  name           String               // e.g. "Starter", "Pro Institutional", "Enterprise"
-  code           String               @unique
-  annualPriceInr Decimal              @db.Decimal(12, 2)
-  maxStudents    Int                  @default(500)
-  maxStaff       Int                  @default(50)
-  features       Json                 // Array of enabled module keys
-  isActive       Boolean              @default(true)
-  createdAt      DateTime             @default(now())
+  id             String   @id @default(uuid())
+  name           String // e.g. "Starter", "Pro Institutional", "Enterprise"
+  code           String   @unique
+  annualPriceInr Decimal  @db.Decimal(12, 2)
+  maxStudents    Int      @default(500)
+  maxStaff       Int      @default(50)
+  features       Json // Array of enabled module keys
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
 
-  subscriptions  TenantSubscription[]
+  subscriptions TenantSubscription[]
 
   @@map("subscription_plans")
 }
 
 model TenantSubscription {
-  id             String           @id @default(uuid())
-  tenantId       String
-  planId         String
-  startDate      DateTime
-  endDate        DateTime
-  contractValue  Decimal          @db.Decimal(12, 2)
-  billingCycle   String           @default("ANNUAL")
-  paymentStatus  String           @default("PAID") // PAID, PENDING, OVERDUE
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  id            String   @id @default(uuid())
+  tenantId      String
+  planId        String
+  startDate     DateTime
+  endDate       DateTime
+  contractValue Decimal  @db.Decimal(12, 2)
+  billingCycle  String   @default("ANNUAL")
+  paymentStatus String   @default("PAID") // PAID, PENDING, OVERDUE
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  plan           SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan   SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, endDate])
   @@map("tenant_subscriptions")
@@ -450,38 +459,38 @@ model TenantSubscription {
 // =========================================================================
 
 model Class {
-  id                String          @id @default(uuid())
+  id                String   @id @default(uuid())
   tenantId          String
   branchId          String
   academicSessionId String
-  name              String          // e.g. "Class 10", "Nursery"
-  numericGrade      Int             // e.g. 10, 0
-  stream            String?         // "Science", "Commerce", "General"
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  name              String // e.g. "Class 10", "Nursery"
+  numericGrade      Int // e.g. 10, 0
+  stream            String? // "Science", "Commerce", "General"
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  branch            Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Cascade)
-  sections          Section[]
-  exams             Exam[]
-  questions         Question[]
+  branch          Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  academicSession AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Cascade)
+  sections        Section[]
+  exams           Exam[]
+  questions       Question[]
 
   @@unique([tenantId, branchId, academicSessionId, name])
   @@map("classes")
 }
 
 model Section {
-  id         String   @id @default(uuid())
-  tenantId   String
-  classId    String
-  name       String   // e.g. "A", "B", "Rose"
-  capacity   Int      @default(40)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id        String   @id @default(uuid())
+  tenantId  String
+  classId   String
+  name      String // e.g. "A", "B", "Rose"
+  capacity  Int      @default(40)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  class      Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
-  students   Student[]
-  exams      Exam[]
+  class    Class     @relation(fields: [classId], references: [id], onDelete: Cascade)
+  students Student[]
+  exams    Exam[]
 
   @@unique([classId, name])
   @@map("sections")
@@ -499,54 +508,56 @@ model Student {
   recordType         StudentRecordType @default(REGULAR)
   expoCampaign       String?
   externalSchoolName String?
-  admissionNo        String            // Unique per school
-  rollNo          String?
-  firstName       String
-  lastName        String
-  gender          String            // MALE, FEMALE, OTHER
-  dateOfBirth     DateTime          @db.Date
-  bloodGroup      String?
-  photoUrl        String?
-  admissionDate   DateTime?         @db.Date
-  category        String?
-  religion        String?
-  caste           String?
-  nationality     String?           @default("Indian")
-  aadhaarNo       String?
-  apaarId         String?
-  penNo           String?
-  srnNo           String?
-  familyId        String?
-  houseName       String?
-  houseRole       String?
-  board           String?
-  stream          String?
-  optionalSubject String?
-  secondLanguage  String?
-  thirdLanguage   String?
-  transportOpted  Boolean           @default(false)
-  extendedProfile Json?             // Transport details, addresses, previous school, medical, siblingIds, referredBy, docs
+  admissionNo        String // Unique per school
+  rollNo             String?
+  firstName          String
+  lastName           String
+  gender             String // MALE, FEMALE, OTHER
+  dateOfBirth        DateTime          @db.Date
+  bloodGroup         String?
+  photoUrl           String?
+  admissionDate      DateTime?         @db.Date
+  category           String?
+  religion           String?
+  caste              String?
+  nationality        String?           @default("Indian")
+  aadhaarNo          String?
+  apaarId            String?
+  penNo              String?
+  srnNo              String?
+  familyId           String?
+  houseName          String?
+  houseRole          String?
+  board              String?
+  stream             String?
+  optionalSubject    String?
+  secondLanguage     String?
+  thirdLanguage      String?
+  transportOpted     Boolean           @default(false)
+  extendedProfile    Json? // Transport details, addresses, previous school, medical, siblingIds, referredBy, docs
 
   // Cryptographic Revocable QR Token Security
-  qrTokenHash     String            @unique // SHA-256 of revocable random token
-  qrTokenIssuedAt DateTime          @default(now())
-  qrTokenRevoked  Boolean           @default(false)
-  
-  status          String            @default("ACTIVE") // ACTIVE, ALUMNI, TRANSFERRED
-  userId          String?           @unique
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  qrTokenHash     String   @unique // SHA-256 of revocable random token
+  qrTokenIssuedAt DateTime @default(now())
+  qrTokenRevoked  Boolean  @default(false)
 
-  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  section         Section           @relation(fields: [sectionId], references: [id], onDelete: Restrict)
-  guardians       Guardian[]
-  attendanceEvents AttendanceEvent[]
-  dailyAttendances DailyAttendance[]
-  application     AdmissionApplication?
-  studentExams    StudentExam[]
-  omrSheets       OmrSheet[]
-  omrScanPages    OmrScanPage[]
-  results         StudentExamResult[]
+  status    String   @default("ACTIVE") // ACTIVE, ALUMNI, TRANSFERRED
+  userId    String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant                Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  section               Section                       @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  guardians             Guardian[]
+  attendanceEvents      AttendanceEvent[]
+  dailyAttendances      DailyAttendance[]
+  leaveRequests         StudentLeaveRequest[]
+  attendanceCorrections AttendanceCorrectionRequest[]
+  application           AdmissionApplication?
+  studentExams          StudentExam[]
+  omrSheets             OmrSheet[]
+  omrScanPages          OmrScanPage[]
+  results               StudentExamResult[]
 
   @@unique([tenantId, admissionNo])
   @@index([tenantId, recordType, status])
@@ -556,18 +567,18 @@ model Student {
 }
 
 model Guardian {
-  id           String   @id @default(uuid())
-  tenantId     String
-  studentId    String
-  relation     String   // FATHER, MOTHER, LEGAL_GUARDIAN
-  fullName     String
-  phone        String
-  email        String?
-  isPrimary    Boolean  @default(true)
-  whatsappAlert Boolean @default(true)
-  createdAt    DateTime @default(now())
+  id            String   @id @default(uuid())
+  tenantId      String
+  studentId     String
+  relation      String // FATHER, MOTHER, LEGAL_GUARDIAN
+  fullName      String
+  phone         String
+  email         String?
+  isPrimary     Boolean  @default(true)
+  whatsappAlert Boolean  @default(true)
+  createdAt     DateTime @default(now())
 
-  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, phone])
   @@map("guardians")
@@ -578,10 +589,10 @@ model Guardian {
 // =========================================================================
 
 enum PunchSource {
-  POSIFLOW_USB_SCANNER    // USB QR HID Keystroke from Gate Kiosk
-  REALTIME_FACE_TERMINAL  // Realtime Pro 304 Mini biometric push
-  MANUAL_TEACHER_APP      // Class teacher roll call
-  RFID_GATE_READER        // Turnstile barrier
+  POSIFLOW_USB_SCANNER // USB QR HID Keystroke from Gate Kiosk
+  REALTIME_FACE_TERMINAL // Realtime Pro 304 Mini biometric push
+  MANUAL_TEACHER_APP // Class teacher roll call
+  RFID_GATE_READER // Turnstile barrier
 }
 
 enum PunchDirection {
@@ -599,23 +610,23 @@ enum AttendanceStatus {
 }
 
 model AttendanceDevice {
-  id             String            @id @default(uuid())
-  tenantId       String
-  branchId       String
-  name           String            // e.g. "Main Gate Turnstile Scanner 1"
-  deviceType     String            // "POSIFLOW_T6900_USB", "REALTIME_PRO_304_MINI", "RFID_BARRIER"
-  serialNumber   String?
-  ipAddress      String?
-  port           Int?              @default(8080)
-  location       String?           // "Gate A Entrance", "Junior Block"
-  isActive       Boolean           @default(true)
-  lastHeartbeat  DateTime?
-  createdAt      DateTime          @default(now())
+  id            String    @id @default(uuid())
+  tenantId      String
+  branchId      String
+  name          String // e.g. "Main Gate Turnstile Scanner 1"
+  deviceType    String // "POSIFLOW_T6900_USB", "REALTIME_PRO_304_MINI", "RFID_BARRIER"
+  serialNumber  String?
+  ipAddress     String?
+  port          Int?      @default(8080)
+  location      String? // "Gate A Entrance", "Junior Block"
+  isActive      Boolean   @default(true)
+  lastHeartbeat DateTime?
+  createdAt     DateTime  @default(now())
 
-  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  branch         Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  events         AttendanceEvent[]
-  syncLogs       DeviceSyncLog[]
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch   Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  events   AttendanceEvent[]
+  syncLogs DeviceSyncLog[]
 
   @@unique([tenantId, serialNumber])
   @@map("attendance_devices")
@@ -623,19 +634,19 @@ model AttendanceDevice {
 
 // Model 1: Every raw scan/punch event (Preserves raw audit history & prevents duplicates)
 model AttendanceEvent {
-  id             String          @id @default(uuid())
+  id             String         @id @default(uuid())
   tenantId       String
   studentId      String
   deviceId       String?
   source         PunchSource
-  direction      PunchDirection  @default(IN)
-  eventTimestamp DateTime        @default(now())
-  idempotencyKey String          @unique // Hash of (studentId + source + minuteWindow) to eliminate duplicate double-taps
-  rawPayload     Json?           // Full device JSON for diagnostics
-  
-  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  student        Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  device         AttendanceDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  direction      PunchDirection @default(IN)
+  eventTimestamp DateTime       @default(now())
+  idempotencyKey String         @unique // Hash of (studentId + source + minuteWindow) to eliminate duplicate double-taps
+  rawPayload     Json? // Full device JSON for diagnostics
+
+  tenant  Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  device  AttendanceDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, studentId, eventTimestamp])
   @@map("attendance_events")
@@ -643,22 +654,22 @@ model AttendanceEvent {
 
 // Model 2: Consolidated Final Daily Status per Student
 model DailyAttendance {
-  id              String           @id @default(uuid())
-  tenantId        String
-  studentId       String
-  date            DateTime         @db.Date
-  status          AttendanceStatus @default(PRESENT)
-  firstPunchIn    DateTime?
-  lastPunchOut    DateTime?
-  punchSource     PunchSource      @default(POSIFLOW_USB_SCANNER)
-  isManuallyEdited Boolean         @default(false)
-  editedBy        String?          // Principal or Teacher name
-  editReason      String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id               String           @id @default(uuid())
+  tenantId         String
+  studentId        String
+  date             DateTime         @db.Date
+  status           AttendanceStatus @default(PRESENT)
+  firstPunchIn     DateTime?
+  lastPunchOut     DateTime?
+  punchSource      PunchSource      @default(POSIFLOW_USB_SCANNER)
+  isManuallyEdited Boolean          @default(false)
+  editedBy         String? // Principal or Teacher name
+  editReason       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
-  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  student         Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, studentId, date])
   @@index([tenantId, date, status])
@@ -666,36 +677,201 @@ model DailyAttendance {
 }
 
 model HardwareConfig {
-  id                     String   @id @default(uuid())
-  tenantId               String   @unique
-  posiflowScannerEnabled Boolean  @default(true)
-  realtimeFaceEnabled    Boolean  @default(true)
+  id                     String  @id @default(uuid())
+  tenantId               String  @unique
+  posiflowScannerEnabled Boolean @default(true)
+  realtimeFaceEnabled    Boolean @default(true)
   realtimeTerminalSerial String?
-  rfidGateBoomBarrier    Boolean  @default(false)
-  gpsTrackingEnabled     Boolean  @default(true)
-  kioskAudioChime        Boolean  @default(true)
-  schoolTimezone         String   @default("Asia/Kolkata")
-  lateCutoffTime         String   @default("08:15") // HH:MM
-  absenceAlertTime       String   @default("09:00") // HH:MM
+  rfidGateBoomBarrier    Boolean @default(false)
+  gpsTrackingEnabled     Boolean @default(true)
+  kioskAudioChime        Boolean @default(true)
+  schoolTimezone         String  @default("Asia/Kolkata")
+  lateCutoffTime         String  @default("08:15") // HH:MM
+  absenceAlertTime       String  @default("09:00") // HH:MM
 
-  tenant                 Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@map("hardware_configs")
 }
 
 model DeviceSyncLog {
-  id           String            @id @default(uuid())
-  tenantId     String
-  deviceId     String
-  syncStatus   String            // SUCCESS, TIMEOUT, CHECKSUM_ERROR
-  recordsSynced Int              @default(0)
-  logDetails   String?
-  createdAt    DateTime          @default(now())
+  id            String   @id @default(uuid())
+  tenantId      String
+  deviceId      String
+  syncStatus    String // SUCCESS, TIMEOUT, CHECKSUM_ERROR
+  recordsSynced Int      @default(0)
+  logDetails    String?
+  createdAt     DateTime @default(now())
 
-  device       AttendanceDevice  @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  device AttendanceDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, createdAt])
   @@map("device_sync_logs")
+}
+
+// -------------------------------------------------------------------------
+// 7B. ATTENDANCE WORKFLOW: LEAVES, CORRECTIONS, STAFF, POLICY, CALENDAR
+// -------------------------------------------------------------------------
+
+enum LeaveRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum CorrectionTarget {
+  STUDENT
+  STAFF
+}
+
+enum CorrectionRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum StaffAttendanceSource {
+  BIOMETRIC
+  MANUAL
+  STAFF_PORTAL
+}
+
+enum AttendanceDayType {
+  HOLIDAY
+  WEEKLY_OFF
+  EXAM
+  EVENT
+}
+
+model StudentLeaveRequest {
+  id               String             @id @default(uuid())
+  tenantId         String
+  studentId        String
+  leaveType        String
+  startDate        DateTime           @db.Date
+  endDate          DateTime           @db.Date
+  totalDays        Int                @default(1)
+  reason           String
+  supportingDocUrl String?
+  status           LeaveRequestStatus @default(PENDING)
+  appliedByName    String?
+  appliedById      String?
+  reviewedByName   String?
+  reviewedById     String?
+  reviewRemarks    String?
+  reviewedAt       DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, startDate])
+  @@index([tenantId, studentId, startDate])
+  @@map("student_leave_requests")
+}
+
+model AttendanceCorrectionRequest {
+  id              String                  @id @default(uuid())
+  tenantId        String
+  target          CorrectionTarget        @default(STUDENT)
+  studentId       String?
+  membershipId    String?
+  date            DateTime                @db.Date
+  originalStatus  AttendanceStatus?
+  requestedStatus AttendanceStatus
+  reason          String
+  requestedByName String?
+  requestedById   String?
+  status          CorrectionRequestStatus @default(PENDING)
+  reviewedByName  String?
+  reviewedById    String?
+  reviewRemarks   String?
+  reviewedAt      DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student    Student?          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  membership TenantMembership? @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, createdAt])
+  @@map("attendance_correction_requests")
+}
+
+model StaffAttendance {
+  id           String                @id @default(uuid())
+  tenantId     String
+  membershipId String
+  date         DateTime              @db.Date
+  status       AttendanceStatus      @default(PRESENT)
+  checkInTime  String?
+  checkOutTime String?
+  workMinutes  Int?
+  source       StaffAttendanceSource @default(MANUAL)
+  remarks      String?
+  editedBy     String?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  membership TenantMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, membershipId, date])
+  @@index([tenantId, date, status])
+  @@map("staff_attendances")
+}
+
+model AttendancePolicy {
+  id                                     String   @id @default(uuid())
+  tenantId                               String   @unique
+  minimumPercentage                      Int      @default(75)
+  schoolStartTime                        String   @default("08:30")
+  lateGracePeriodMinutes                 Int      @default(15)
+  halfDayDepartureTime                   String   @default("12:00")
+  dailySubmissionDeadline                String   @default("09:30")
+  lateCutoffTime                         String   @default("08:15")
+  absenceAlertTime                       String   @default("09:00")
+  workingDays                            Json     @default("[\"Monday\",\"Tuesday\",\"Wednesday\",\"Thursday\",\"Friday\",\"Saturday\"]")
+  requirePrincipalApprovalForCorrections Boolean  @default(true)
+  autoSmsAlertOnAbsence                  Boolean  @default(true)
+  consecutiveDaysAlertTrigger            Int      @default(3)
+  createdAt                              DateTime @default(now())
+  updatedAt                              DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("attendance_policies")
+}
+
+model AttendanceHoliday {
+  id          String            @id @default(uuid())
+  tenantId    String
+  date        DateTime          @db.Date
+  name        String
+  type        AttendanceDayType @default(HOLIDAY)
+  description String?
+  createdAt   DateTime          @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, date])
+  @@index([tenantId, date])
+  @@map("attendance_holidays")
+}
+
+model AttendanceAlertAck {
+  id             String   @id @default(uuid())
+  tenantId       String
+  alertKey       String
+  acknowledgedBy String?
+  acknowledgedAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, alertKey])
+  @@map("attendance_alert_acks")
 }
 
 // =========================================================================
@@ -703,17 +879,17 @@ model DeviceSyncLog {
 // =========================================================================
 
 model AuditLog {
-  id         String   @id @default(uuid())
-  tenantId   String?  // null if action performed by Platform Super Admin
-  userId     String?
-  action     String   // "SCHOOL_REGISTERED", "MODULE_ALLOCATED", "QR_REVOKED", "PUNCH_OVERRIDE"
-  resource   String   // "TENANT", "STUDENT", "ATTENDANCE"
-  details    Json
-  ipAddress  String?
-  createdAt  DateTime @default(now())
+  id        String   @id @default(uuid())
+  tenantId  String? // null if action performed by Platform Super Admin
+  userId    String?
+  action    String // "SCHOOL_REGISTERED", "MODULE_ALLOCATED", "QR_REVOKED", "PUNCH_OVERRIDE"
+  resource  String // "TENANT", "STUDENT", "ATTENDANCE"
+  details   Json
+  ipAddress String?
+  createdAt DateTime @default(now())
 
-  tenant     Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, createdAt])
   @@index([createdAt])
@@ -794,36 +970,36 @@ enum FollowUpStatus {
 }
 
 model Enquiry {
-  id                    String            @id @default(uuid())
-  tenantId              String
-  enquiryNumber         String            // e.g. "ENQ-2026-0001"
-  studentName           String
-  dateOfBirth           DateTime?         @db.Date
-  gender                String?           // Male, Female, Other
-  parentName            String
-  relationship          String            @default("Father") // Father, Mother, Guardian
-  mobileNumber          String
-  email                 String?
-  interestedClass       String            // e.g. "Class 1", "Grade 10"
-  previousSchool        String?
-  academicSessionId     String?
-  source                EnquirySource     @default(WEBSITE)
-  status                EnquiryStatus     @default(NEW)
-  pipelineStage         PipelineStage     @default(NEW_ENQUIRY)
-  priority              EnquiryPriority   @default(MEDIUM)
-  address               String?
-  city                  String?
-  state                 String?
-  postalCode            String?
-  assignedCounsellorId  String?
+  id                     String          @id @default(uuid())
+  tenantId               String
+  enquiryNumber          String // e.g. "ENQ-2026-0001"
+  studentName            String
+  dateOfBirth            DateTime?       @db.Date
+  gender                 String? // Male, Female, Other
+  parentName             String
+  relationship           String          @default("Father") // Father, Mother, Guardian
+  mobileNumber           String
+  email                  String?
+  interestedClass        String // e.g. "Class 1", "Grade 10"
+  previousSchool         String?
+  academicSessionId      String?
+  source                 EnquirySource   @default(WEBSITE)
+  status                 EnquiryStatus   @default(NEW)
+  pipelineStage          PipelineStage   @default(NEW_ENQUIRY)
+  priority               EnquiryPriority @default(MEDIUM)
+  address                String?
+  city                   String?
+  state                  String?
+  postalCode             String?
+  assignedCounsellorId   String?
   assignedCounsellorName String?
-  notes                 String?
-  createdAt             DateTime          @default(now())
-  updatedAt             DateTime          @updatedAt
+  notes                  String?
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
 
-  tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  followUps             EnquiryFollowUp[]
-  application           AdmissionApplication?
+  tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  followUps   EnquiryFollowUp[]
+  application AdmissionApplication?
 
   @@unique([tenantId, enquiryNumber])
   @@index([tenantId, status])
@@ -833,21 +1009,21 @@ model Enquiry {
 }
 
 model EnquiryFollowUp {
-  id                    String            @id @default(uuid())
-  enquiryId             String
-  tenantId              String
-  scheduledAt           DateTime
-  completedAt           DateTime?
-  type                  FollowUpType      @default(PHONE_CALL)
-  status                FollowUpStatus    @default(SCHEDULED)
-  conductedBy           String?           // Counselor name or user ID
-  outcomeNotes          String?
-  nextFollowUpDate      DateTime?
-  createdAt             DateTime          @default(now())
-  updatedAt             DateTime          @updatedAt
+  id               String         @id @default(uuid())
+  enquiryId        String
+  tenantId         String
+  scheduledAt      DateTime
+  completedAt      DateTime?
+  type             FollowUpType   @default(PHONE_CALL)
+  status           FollowUpStatus @default(SCHEDULED)
+  conductedBy      String? // Counselor name or user ID
+  outcomeNotes     String?
+  nextFollowUpDate DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
-  enquiry               Enquiry           @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
-  tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enquiry Enquiry @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, scheduledAt])
   @@index([enquiryId])
@@ -855,49 +1031,49 @@ model EnquiryFollowUp {
 }
 
 model AdmissionApplication {
-  id                    String            @id @default(uuid())
-  tenantId              String
-  applicationNumber     String            // e.g. "APP-2026-0001"
-  enquiryId             String?           @unique
-  academicSessionId     String?
-  studentFirstName      String
-  studentLastName       String
-  dateOfBirth           DateTime          @db.Date
-  gender                String            // Male, Female, Other
-  bloodGroup            String?
-  nationality           String            @default("Indian")
-  applyingForClass      String
-  previousSchool        String?
-  previousClass         String?
+  id                      String            @id @default(uuid())
+  tenantId                String
+  applicationNumber       String // e.g. "APP-2026-0001"
+  enquiryId               String?           @unique
+  academicSessionId       String?
+  studentFirstName        String
+  studentLastName         String
+  dateOfBirth             DateTime          @db.Date
+  gender                  String // Male, Female, Other
+  bloodGroup              String?
+  nationality             String            @default("Indian")
+  applyingForClass        String
+  previousSchool          String?
+  previousClass           String?
   previousGradePercentage Float?
-  category              String?           @default("General")
-  studentPhotoUrl       String?
-  fatherName            String
-  fatherMobile          String
-  fatherEmail           String?
-  fatherOccupation      String?
-  motherName            String
-  motherMobile          String?
-  motherEmail           String?
-  motherOccupation      String?
-  residentialAddress    String
-  city                  String
-  state                 String
-  postalCode            String
-  documents             Json?             // Array of { id, type, label, fileName, fileUrl, status, verifiedBy, verifiedAt, rejectionReason }
-  status                ApplicationStatus @default(SUBMITTED)
-  submissionDate        DateTime          @default(now())
-  reviewedBy            String?
-  reviewNotes           String?
-  assignedSectionName   String?
-  enrolledStudentId     String?           @unique
-  enrolledAt            DateTime?
-  createdAt             DateTime          @default(now())
-  updatedAt             DateTime          @updatedAt
+  category                String?           @default("General")
+  studentPhotoUrl         String?
+  fatherName              String
+  fatherMobile            String
+  fatherEmail             String?
+  fatherOccupation        String?
+  motherName              String
+  motherMobile            String?
+  motherEmail             String?
+  motherOccupation        String?
+  residentialAddress      String
+  city                    String
+  state                   String
+  postalCode              String
+  documents               Json? // Array of { id, type, label, fileName, fileUrl, status, verifiedBy, verifiedAt, rejectionReason }
+  status                  ApplicationStatus @default(SUBMITTED)
+  submissionDate          DateTime          @default(now())
+  reviewedBy              String?
+  reviewNotes             String?
+  assignedSectionName     String?
+  enrolledStudentId       String?           @unique
+  enrolledAt              DateTime?
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
 
-  tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  enquiry               Enquiry?          @relation(fields: [enquiryId], references: [id], onDelete: SetNull)
-  enrolledStudent       Student?          @relation(fields: [enrolledStudentId], references: [id], onDelete: SetNull)
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enquiry         Enquiry? @relation(fields: [enquiryId], references: [id], onDelete: SetNull)
+  enrolledStudent Student? @relation(fields: [enrolledStudentId], references: [id], onDelete: SetNull)
 
   @@unique([tenantId, applicationNumber])
   @@index([tenantId, status])
@@ -942,9 +1118,9 @@ model SupportTicket {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  tenant          Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  createdByUser   User                   @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
-  messages        SupportTicketMessage[]
+  tenant        Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdByUser User                   @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+  messages      SupportTicketMessage[]
 
   @@index([tenantId, status])
   @@index([status, updatedAt])
@@ -961,7 +1137,7 @@ model SupportTicketMessage {
   message      String
   createdAt    DateTime         @default(now())
 
-  ticket       SupportTicket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   @@index([ticketId, createdAt])
   @@map("support_ticket_messages")
@@ -1014,18 +1190,18 @@ enum StudentExamStatus {
 }
 
 model Subject {
-  id          String     @id @default(uuid())
+  id          String   @id @default(uuid())
   tenantId    String
-  name        String     // e.g. "Mathematics"
-  code        String     // e.g. "MATH-09"
+  name        String // e.g. "Mathematics"
+  code        String // e.g. "MATH-09"
   description String?
-  isActive    Boolean    @default(true)
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exams       Exam[]
-  questions   Question[]
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exams     Exam[]
+  questions Question[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, name])
@@ -1034,7 +1210,7 @@ model Subject {
 }
 
 model Exam {
-  id                     String        @id @default(uuid())
+  id                     String     @id @default(uuid())
   tenantId               String
   academicSessionId      String
   classId                String
@@ -1042,46 +1218,46 @@ model Exam {
   subjectId              String
   title                  String
   paperCode              String?
-  examType               ExamType      @default(MID_TERM)
-  examDate               DateTime?     @db.Date
-  startTime              String?       // e.g. "09:00"
-  endTime                String?       // e.g. "12:00"
-  durationMinutes        Int           @default(180)
-  maxMarks               Decimal       @db.Decimal(7, 2)
-  passingMarks           Decimal       @db.Decimal(7, 2)
-  negativeMarkingEnabled Boolean       @default(false)
-  defaultNegativeMarks   Decimal       @default(0) @db.Decimal(5, 2)
+  examType               ExamType   @default(MID_TERM)
+  examDate               DateTime?  @db.Date
+  startTime              String? // e.g. "09:00"
+  endTime                String? // e.g. "12:00"
+  durationMinutes        Int        @default(180)
+  maxMarks               Decimal    @db.Decimal(7, 2)
+  passingMarks           Decimal    @db.Decimal(7, 2)
+  negativeMarkingEnabled Boolean    @default(false)
+  defaultNegativeMarks   Decimal    @default(0) @db.Decimal(5, 2)
   instructions           String?
-  gradeScale             Json?         // Optional [{ minPercent, grade, remark }]
-  evaluationConfig       Json?         // Optional { multiSelectPolicy, roundingMode, allowDirectTextResponses }
-  status                 ExamStatus    @default(DRAFT)
-  isAnswerKeyFrozen      Boolean       @default(false)
+  gradeScale             Json? // Optional [{ minPercent, grade, remark }]
+  evaluationConfig       Json? // Optional { multiSelectPolicy, roundingMode, allowDirectTextResponses }
+  status                 ExamStatus @default(DRAFT)
+  isAnswerKeyFrozen      Boolean    @default(false)
   frozenAt               DateTime?
   createdByUserId        String?
-  createdAt              DateTime      @default(now())
-  updatedAt              DateTime      @updatedAt
+  createdAt              DateTime   @default(now())
+  updatedAt              DateTime   @updatedAt
 
-  tenant                 Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  academicSession        AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
-  class                  Class         @relation(fields: [classId], references: [id], onDelete: Restrict)
-  section                Section?      @relation(fields: [sectionId], references: [id], onDelete: SetNull)
-  subject                Subject       @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  academicSession AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
+  class           Class           @relation(fields: [classId], references: [id], onDelete: Restrict)
+  section         Section?        @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  subject         Subject         @relation(fields: [subjectId], references: [id], onDelete: Restrict)
 
-  sections               ExamSection[]
-  examQuestions          ExamQuestion[]
-  paperSets              PaperSet[]
-  answerKeys             AnswerKey[]
-  studentExams           StudentExam[]
-  omrGenerationJobs      OmrGenerationJob[]
-  omrSheets              OmrSheet[]
-  omrScanJobs            OmrScanJob[]
-  omrScanPages           OmrScanPage[]
-  omrScanResponses       OmrScanResponse[]
-  evaluations            ExamEvaluation[]
-  studentResults         StudentExamResult[]
-  questionEvaluations    QuestionEvaluation[]
-  resultPublications     ResultPublication[]
-  resultRevisions        ResultRevision[]
+  sections            ExamSection[]
+  examQuestions       ExamQuestion[]
+  paperSets           PaperSet[]
+  answerKeys          AnswerKey[]
+  studentExams        StudentExam[]
+  omrGenerationJobs   OmrGenerationJob[]
+  omrSheets           OmrSheet[]
+  omrScanJobs         OmrScanJob[]
+  omrScanPages        OmrScanPage[]
+  omrScanResponses    OmrScanResponse[]
+  evaluations         ExamEvaluation[]
+  studentResults      StudentExamResult[]
+  questionEvaluations QuestionEvaluation[]
+  resultPublications  ResultPublication[]
+  resultRevisions     ResultRevision[]
 
   @@index([tenantId, status])
   @@index([tenantId, classId, subjectId])
@@ -1090,22 +1266,22 @@ model Exam {
 }
 
 model ExamSection {
-  id           String         @id @default(uuid())
-  tenantId     String
-  examId       String
-  code         String         // e.g. "A", "B", "C"
-  title        String         // e.g. "Section A - Multiple Choice Questions"
-  description  String?
-  instructions String?
-  orderIndex            Int            @default(1)
-  totalMarks            Decimal        @default(0) @db.Decimal(7, 2)
-  requiredQuestionCount Int?           // Optional cap e.g. "Attempt any N of M"
-  createdAt             DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  id                    String   @id @default(uuid())
+  tenantId              String
+  examId                String
+  code                  String // e.g. "A", "B", "C"
+  title                 String // e.g. "Section A - Multiple Choice Questions"
+  description           String?
+  instructions          String?
+  orderIndex            Int      @default(1)
+  totalMarks            Decimal  @default(0) @db.Decimal(7, 2)
+  requiredQuestionCount Int? // Optional cap e.g. "Attempt any N of M"
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
-  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam         Exam           @relation(fields: [examId], references: [id], onDelete: Cascade)
-  questions    ExamQuestion[]
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam      Exam           @relation(fields: [examId], references: [id], onDelete: Cascade)
+  questions ExamQuestion[]
 
   @@unique([examId, code])
   @@index([tenantId, examId, orderIndex])
@@ -1113,38 +1289,38 @@ model ExamSection {
 }
 
 model Question {
-  id               String             @id @default(uuid())
-  tenantId         String
-  subjectId        String
-  classId          String?
-  questionType     QuestionType       @default(MCQ)
-  prompt           String
-  latexSource      String?
-  diagramUrl       String?
-  difficulty       QuestionDifficulty @default(MEDIUM)
-  marks            Decimal            @default(1) @db.Decimal(5, 2)
-  negativeMarks    Decimal            @default(0) @db.Decimal(5, 2)
+  id                  String             @id @default(uuid())
+  tenantId            String
+  subjectId           String
+  classId             String?
+  questionType        QuestionType       @default(MCQ)
+  prompt              String
+  latexSource         String?
+  diagramUrl          String?
+  difficulty          QuestionDifficulty @default(MEDIUM)
+  marks               Decimal            @default(1) @db.Decimal(5, 2)
+  negativeMarks       Decimal            @default(0) @db.Decimal(5, 2)
   explanation         String?
   markingRubric       String?
   numericTolerance    Decimal?           @db.Decimal(10, 6)
   acceptedTextAnswers String[]           @default([])
   tags                String[]           @default([])
-  version          Int                @default(1)
-  parentQuestionId String?
-  isActive         Boolean            @default(true)
-  createdByUserId  String?
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
+  version             Int                @default(1)
+  parentQuestionId    String?
+  isActive            Boolean            @default(true)
+  createdByUserId     String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
 
-  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  subject          Subject            @relation(fields: [subjectId], references: [id], onDelete: Restrict)
-  class            Class?             @relation(fields: [classId], references: [id], onDelete: SetNull)
-  parentQuestion   Question?          @relation("QuestionRevisions", fields: [parentQuestionId], references: [id], onDelete: SetNull)
-  revisions        Question[]         @relation("QuestionRevisions")
+  tenant         Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subject        Subject    @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  class          Class?     @relation(fields: [classId], references: [id], onDelete: SetNull)
+  parentQuestion Question?  @relation("QuestionRevisions", fields: [parentQuestionId], references: [id], onDelete: SetNull)
+  revisions      Question[] @relation("QuestionRevisions")
 
-  options          QuestionOption[]
-  examQuestions    ExamQuestion[]
-  answerKeyEntries AnswerKeyEntry[]
+  options             QuestionOption[]
+  examQuestions       ExamQuestion[]
+  answerKeyEntries    AnswerKeyEntry[]
   questionEvaluations QuestionEvaluation[]
 
   @@index([tenantId, subjectId, questionType])
@@ -1154,18 +1330,18 @@ model Question {
 }
 
 model QuestionOption {
-  id          String   @id @default(uuid())
+  id          String  @id @default(uuid())
   tenantId    String
   questionId  String
-  label       String   // "A", "B", "C", "D", "E"
+  label       String // "A", "B", "C", "D", "E"
   optionText  String
   latexSource String?
   imageUrl    String?
-  orderIndex  Int      @default(1)
-  isCorrect   Boolean  @default(false)
+  orderIndex  Int     @default(1)
+  isCorrect   Boolean @default(false)
 
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  question    Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
 
   @@unique([questionId, label])
   @@index([tenantId, questionId])
@@ -1173,26 +1349,26 @@ model QuestionOption {
 }
 
 model ExamQuestion {
-  id               String           @id @default(uuid())
-  tenantId         String
-  examId           String
-  sectionId        String
-  questionId       String
-  questionNumber   Int
-  orderIndex       Int
-  marks            Decimal          @db.Decimal(5, 2)
-  negativeMarks    Decimal          @default(0) @db.Decimal(5, 2)
-  isOptional       Boolean          @default(false)
-  questionVersion  Int              @default(1)
-  snapshotPrompt   String?
-  markingRubric    String?
-  createdAt        DateTime         @default(now())
+  id              String   @id @default(uuid())
+  tenantId        String
+  examId          String
+  sectionId       String
+  questionId      String
+  questionNumber  Int
+  orderIndex      Int
+  marks           Decimal  @db.Decimal(5, 2)
+  negativeMarks   Decimal  @default(0) @db.Decimal(5, 2)
+  isOptional      Boolean  @default(false)
+  questionVersion Int      @default(1)
+  snapshotPrompt  String?
+  markingRubric   String?
+  createdAt       DateTime @default(now())
 
-  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam             Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
-  section          ExamSection      @relation(fields: [sectionId], references: [id], onDelete: Cascade)
-  question         Question         @relation(fields: [questionId], references: [id], onDelete: Restrict)
-  answerKeyEntries AnswerKeyEntry[]
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam                Exam                 @relation(fields: [examId], references: [id], onDelete: Cascade)
+  section             ExamSection          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  question            Question             @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  answerKeyEntries    AnswerKeyEntry[]
   questionEvaluations QuestionEvaluation[]
 
   @@unique([examId, questionNumber])
@@ -1202,22 +1378,22 @@ model ExamQuestion {
 }
 
 model PaperSet {
-  id              String        @id @default(uuid())
+  id              String   @id @default(uuid())
   tenantId        String
   examId          String
-  setCode         String        // "A", "B", "C", "D"
+  setCode         String // "A", "B", "C", "D"
   title           String
-  questionMapping Json          // Ordered mapping & option permutations per ExamQuestion
-  isLocked        Boolean       @default(false)
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  questionMapping Json // Ordered mapping & option permutations per ExamQuestion
+  isLocked        Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam            Exam          @relation(fields: [examId], references: [id], onDelete: Cascade)
-  answerKeys      AnswerKey[]
-  studentExams    StudentExam[]
-  omrSheets       OmrSheet[]
-  studentResults  StudentExamResult[]
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam           Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
+  answerKeys     AnswerKey[]
+  studentExams   StudentExam[]
+  omrSheets      OmrSheet[]
+  studentResults StudentExamResult[]
 
   @@unique([examId, setCode])
   @@index([tenantId, examId])
@@ -1225,26 +1401,26 @@ model PaperSet {
 }
 
 model AnswerKey {
-  id             String           @id @default(uuid())
-  tenantId       String
-  examId         String
-  paperSetId     String?
-  version        Int              @default(1)
-  isActive       Boolean          @default(true)
-  isFrozen       Boolean          @default(false)
-  frozenByUserId String?
-  frozenAt       DateTime?
-  notes          String?
+  id              String    @id @default(uuid())
+  tenantId        String
+  examId          String
+  paperSetId      String?
+  version         Int       @default(1)
+  isActive        Boolean   @default(true)
+  isFrozen        Boolean   @default(false)
+  frozenByUserId  String?
+  frozenAt        DateTime?
+  notes           String?
   createdByUserId String?
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam           Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
-  paperSet       PaperSet?        @relation(fields: [paperSetId], references: [id], onDelete: Cascade)
-  entries        AnswerKeyEntry[]
+  tenant          Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam            Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
+  paperSet        PaperSet?           @relation(fields: [paperSetId], references: [id], onDelete: Cascade)
+  entries         AnswerKeyEntry[]
   examEvaluations ExamEvaluation[]
-  studentResults StudentExamResult[]
+  studentResults  StudentExamResult[]
 
   @@unique([examId, paperSetId, version])
   @@index([tenantId, examId, isActive])
@@ -1252,26 +1428,26 @@ model AnswerKey {
 }
 
 model AnswerKeyEntry {
-  id                   String       @id @default(uuid())
-  answerKeyId          String
-  examQuestionId       String
-  questionId           String
-  questionNumber       Int
-  correctOptionLabels  String[]     @default([])
-  correctTextAnswer    String?
-  acceptedTextAnswers  String[]     @default([])
-  numericAnswer        Decimal?     @db.Decimal(14, 6)
-  numericTolerance     Decimal?     @db.Decimal(10, 6)
-  multiSelectPolicy    String?      // "EXACT_MATCH" | "PARTIAL_CREDIT"
-  markingRubric        String?
-  correctMarks         Decimal      @default(1) @db.Decimal(5, 2)
-  negativeMarks        Decimal      @default(0) @db.Decimal(5, 2)
-  isBonus              Boolean      @default(false)
-  explanation          String?
+  id                  String   @id @default(uuid())
+  answerKeyId         String
+  examQuestionId      String
+  questionId          String
+  questionNumber      Int
+  correctOptionLabels String[] @default([])
+  correctTextAnswer   String?
+  acceptedTextAnswers String[] @default([])
+  numericAnswer       Decimal? @db.Decimal(14, 6)
+  numericTolerance    Decimal? @db.Decimal(10, 6)
+  multiSelectPolicy   String? // "EXACT_MATCH" | "PARTIAL_CREDIT"
+  markingRubric       String?
+  correctMarks        Decimal  @default(1) @db.Decimal(5, 2)
+  negativeMarks       Decimal  @default(0) @db.Decimal(5, 2)
+  isBonus             Boolean  @default(false)
+  explanation         String?
 
-  answerKey            AnswerKey    @relation(fields: [answerKeyId], references: [id], onDelete: Cascade)
-  examQuestion         ExamQuestion @relation(fields: [examQuestionId], references: [id], onDelete: Cascade)
-  question             Question     @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  answerKey    AnswerKey    @relation(fields: [answerKeyId], references: [id], onDelete: Cascade)
+  examQuestion ExamQuestion @relation(fields: [examQuestionId], references: [id], onDelete: Cascade)
+  question     Question     @relation(fields: [questionId], references: [id], onDelete: Restrict)
 
   @@unique([answerKeyId, examQuestionId])
   @@index([answerKeyId, questionNumber])
@@ -1289,13 +1465,13 @@ model StudentExam {
   assignedAt DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
 
-  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam       Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
-  student    Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  paperSet   PaperSet?         @relation(fields: [paperSetId], references: [id], onDelete: SetNull)
-  omrSheets  OmrSheet[]
-  scanPages  OmrScanPage[]
-  results    StudentExamResult[]
+  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam      Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
+  student   Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  paperSet  PaperSet?           @relation(fields: [paperSetId], references: [id], onDelete: SetNull)
+  omrSheets OmrSheet[]
+  scanPages OmrScanPage[]
+  results   StudentExamResult[]
 
   @@unique([examId, studentId])
   @@index([tenantId, examId, status])
@@ -1336,7 +1512,7 @@ model OmrTemplate {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
-  tenant              Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, isActive])
   @@map("omr_templates")
@@ -1360,9 +1536,9 @@ model OmrGenerationJob {
   createdAt       DateTime               @default(now())
   updatedAt       DateTime               @updatedAt
 
-  tenant          Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam            Exam                   @relation(fields: [examId], references: [id], onDelete: Cascade)
-  sheets          OmrSheet[]
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam   Exam       @relation(fields: [examId], references: [id], onDelete: Cascade)
+  sheets OmrSheet[]
 
   @@index([tenantId, examId, createdAt])
   @@index([tenantId, status])
@@ -1370,40 +1546,40 @@ model OmrGenerationJob {
 }
 
 model OmrSheet {
-  id                 String            @id @default(uuid())
+  id                 String         @id @default(uuid())
   tenantId           String
   examId             String
   studentExamId      String
   studentId          String
   paperSetId         String?
   jobId              String?
-  paperSetCode       String            @default("MASTER")
+  paperSetCode       String         @default("MASTER")
   templateCode       String
   templateVersion    String
-  generationNumber   Int               @default(1)
+  generationNumber   Int            @default(1)
   questionCount      Int
-  pageCount          Int               @default(1)
-  optionsPerQuestion Int               @default(4)
-  qrTokenHash        String            @unique
+  pageCount          Int            @default(1)
+  optionsPerQuestion Int            @default(4)
+  qrTokenHash        String         @unique
   qrTokenEncrypted   String
-  tokenHint          String            // Last 4 masked hint e.g. "...X9K2"
-  status             OmrSheetStatus    @default(ACTIVE)
-  layoutSnapshot     Json              // Deterministic coordinates + PaperSet question mapping
-  isRevoked          Boolean           @default(false)
+  tokenHint          String // Last 4 masked hint e.g. "...X9K2"
+  status             OmrSheetStatus @default(ACTIVE)
+  layoutSnapshot     Json // Deterministic coordinates + PaperSet question mapping
+  isRevoked          Boolean        @default(false)
   revokedAt          DateTime?
   revokedByUserId    String?
   revokedReason      String?
   createdByUserId    String?
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
-  tenant             Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam               Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
-  studentExam        StudentExam       @relation(fields: [studentExamId], references: [id], onDelete: Cascade)
-  student            Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  paperSet           PaperSet?         @relation(fields: [paperSetId], references: [id], onDelete: SetNull)
-  job                OmrGenerationJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
-  scanPages          OmrScanPage[]
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam        Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentExam StudentExam       @relation(fields: [studentExamId], references: [id], onDelete: Cascade)
+  student     Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  paperSet    PaperSet?         @relation(fields: [paperSetId], references: [id], onDelete: SetNull)
+  job         OmrGenerationJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  scanPages   OmrScanPage[]
 
   @@unique([studentExamId, generationNumber])
   @@index([tenantId, examId, status])
@@ -1466,11 +1642,11 @@ model OmrScanJob {
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
-  tenant              Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam                Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
-  pages               OmrScanPage[]
-  responses           OmrScanResponse[]
-  studentResults      StudentExamResult[]
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam           Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
+  pages          OmrScanPage[]
+  responses      OmrScanResponse[]
+  studentResults StudentExamResult[]
 
   @@index([tenantId, examId, fileSha256])
   @@index([tenantId, status, createdAt])
@@ -1500,14 +1676,14 @@ model OmrScanPage {
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
-  tenant               Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  scanJob              OmrScanJob        @relation(fields: [scanJobId], references: [id], onDelete: Cascade)
-  exam                 Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
-  omrSheet             OmrSheet?         @relation(fields: [omrSheetId], references: [id], onDelete: SetNull)
-  studentExam          StudentExam?      @relation(fields: [studentExamId], references: [id], onDelete: SetNull)
-  student              Student?          @relation(fields: [studentId], references: [id], onDelete: SetNull)
-  responses            OmrScanResponse[]
-  studentResults       StudentExamResult[]
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  scanJob        OmrScanJob          @relation(fields: [scanJobId], references: [id], onDelete: Cascade)
+  exam           Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
+  omrSheet       OmrSheet?           @relation(fields: [omrSheetId], references: [id], onDelete: SetNull)
+  studentExam    StudentExam?        @relation(fields: [studentExamId], references: [id], onDelete: SetNull)
+  student        Student?            @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  responses      OmrScanResponse[]
+  studentResults StudentExamResult[]
 
   @@unique([scanJobId, pageIndex])
   @@index([tenantId, examId, status])
@@ -1526,14 +1702,14 @@ model OmrScanResponse {
   printedQuestionNumber Int
   baseQuestionNumber    Int?
   examQuestionId        String?
-  detectedOption        String?           // Immutable CV machine result
+  detectedOption        String? // Immutable CV machine result
   detectionStatus       OmrResponseStatus
   confidenceScore       Float
   fillRatios            Json
   omrPageNumber         Int
   coordinateRef         Json?
   needsReview           Boolean           @default(false)
-  finalOption           String?           // Initialized from detectedOption; updated only on manual review
+  finalOption           String? // Initialized from detectedOption; updated only on manual review
   isManuallyCorrected   Boolean           @default(false)
   correctedByUserId     String?
   correctedAt           DateTime?
@@ -1541,11 +1717,11 @@ model OmrScanResponse {
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
 
-  tenant                Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  scanJob               OmrScanJob        @relation(fields: [scanJobId], references: [id], onDelete: Cascade)
-  scanPage              OmrScanPage       @relation(fields: [scanPageId], references: [id], onDelete: Cascade)
-  exam                  Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
-  corrections           OmrScanCorrection[]
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  scanJob     OmrScanJob          @relation(fields: [scanJobId], references: [id], onDelete: Cascade)
+  scanPage    OmrScanPage         @relation(fields: [scanPageId], references: [id], onDelete: Cascade)
+  exam        Exam                @relation(fields: [examId], references: [id], onDelete: Cascade)
+  corrections OmrScanCorrection[]
 
   @@unique([scanPageId, printedQuestionNumber])
   @@index([tenantId, examId, omrSheetId])
@@ -1565,7 +1741,7 @@ model OmrScanCorrection {
   reason            String
   createdAt         DateTime          @default(now())
 
-  response          OmrScanResponse   @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  response OmrScanResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, responseId, createdAt])
   @@map("omr_scan_corrections")
@@ -1626,12 +1802,12 @@ model ExamEvaluation {
   createdAt              DateTime                  @default(now())
   updatedAt              DateTime                  @updatedAt
 
-  tenant                 Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam                   Exam                      @relation(fields: [examId], references: [id], onDelete: Cascade)
-  answerKey              AnswerKey?                @relation(fields: [answerKeyId], references: [id], onDelete: SetNull)
-  studentResults         StudentExamResult[]
-  questionEvaluations    QuestionEvaluation[]
-  publications           ResultPublication[]
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam                Exam                 @relation(fields: [examId], references: [id], onDelete: Cascade)
+  answerKey           AnswerKey?           @relation(fields: [answerKeyId], references: [id], onDelete: SetNull)
+  studentResults      StudentExamResult[]
+  questionEvaluations QuestionEvaluation[]
+  publications        ResultPublication[]
 
   @@unique([examId, version])
   @@index([tenantId, examId, status])
@@ -1681,16 +1857,16 @@ model StudentExamResult {
   createdAt              DateTime                  @default(now())
   updatedAt              DateTime                  @updatedAt
 
-  tenant                 Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam                   Exam                      @relation(fields: [examId], references: [id], onDelete: Cascade)
-  examEvaluation         ExamEvaluation            @relation(fields: [examEvaluationId], references: [id], onDelete: Cascade)
-  studentExam            StudentExam               @relation(fields: [studentExamId], references: [id], onDelete: Cascade)
-  student                Student                   @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  paperSet               PaperSet?                 @relation(fields: [paperSetId], references: [id], onDelete: SetNull)
-  answerKey              AnswerKey?                @relation(fields: [answerKeyId], references: [id], onDelete: SetNull)
-  scanJob                OmrScanJob?               @relation(fields: [scanJobId], references: [id], onDelete: SetNull)
-  scanPage               OmrScanPage?              @relation(fields: [scanPageId], references: [id], onDelete: SetNull)
-  questionEvaluations    QuestionEvaluation[]
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam                Exam                 @relation(fields: [examId], references: [id], onDelete: Cascade)
+  examEvaluation      ExamEvaluation       @relation(fields: [examEvaluationId], references: [id], onDelete: Cascade)
+  studentExam         StudentExam          @relation(fields: [studentExamId], references: [id], onDelete: Cascade)
+  student             Student              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  paperSet            PaperSet?            @relation(fields: [paperSetId], references: [id], onDelete: SetNull)
+  answerKey           AnswerKey?           @relation(fields: [answerKeyId], references: [id], onDelete: SetNull)
+  scanJob             OmrScanJob?          @relation(fields: [scanJobId], references: [id], onDelete: SetNull)
+  scanPage            OmrScanPage?         @relation(fields: [scanPageId], references: [id], onDelete: SetNull)
+  questionEvaluations QuestionEvaluation[]
 
   @@unique([examEvaluationId, studentExamId])
   @@index([tenantId, examId, isLatestPublished])
@@ -1715,7 +1891,7 @@ model QuestionEvaluation {
   scanResponseId        String?
   studentResponseRaw    String?
   normalizedResponse    String?
-  correctAnswerSnapshot Json?                     // Teacher/admin internal reference; never exposed in student APIs
+  correctAnswerSnapshot Json? // Teacher/admin internal reference; never exposed in student APIs
   outcome               QuestionEvaluationOutcome
   maxMarks              Decimal                   @db.Decimal(6, 2)
   marksAwarded          Decimal                   @db.Decimal(6, 2)
@@ -1732,12 +1908,12 @@ model QuestionEvaluation {
   createdAt             DateTime                  @default(now())
   updatedAt             DateTime                  @updatedAt
 
-  tenant                Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam                  Exam                      @relation(fields: [examId], references: [id], onDelete: Cascade)
-  examEvaluation        ExamEvaluation            @relation(fields: [examEvaluationId], references: [id], onDelete: Cascade)
-  studentExamResult     StudentExamResult         @relation(fields: [studentExamResultId], references: [id], onDelete: Cascade)
-  examQuestion          ExamQuestion              @relation(fields: [examQuestionId], references: [id], onDelete: Cascade)
-  question              Question                  @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam              Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
+  examEvaluation    ExamEvaluation    @relation(fields: [examEvaluationId], references: [id], onDelete: Cascade)
+  studentExamResult StudentExamResult @relation(fields: [studentExamResultId], references: [id], onDelete: Cascade)
+  examQuestion      ExamQuestion      @relation(fields: [examQuestionId], references: [id], onDelete: Cascade)
+  question          Question          @relation(fields: [questionId], references: [id], onDelete: Restrict)
 
   @@unique([studentExamResultId, examQuestionId])
   @@index([tenantId, examEvaluationId, needsManualGrading])
@@ -1746,7 +1922,7 @@ model QuestionEvaluation {
 }
 
 model ResultPublication {
-  id                String         @id @default(uuid())
+  id                String    @id @default(uuid())
   tenantId          String
   examId            String
   examEvaluationId  String
@@ -1755,21 +1931,21 @@ model ResultPublication {
   publishedByName   String?
   approvedByUserId  String?
   approvedByName    String?
-  publishedAt       DateTime       @default(now())
+  publishedAt       DateTime  @default(now())
   approvedAt        DateTime?
   notes             String?
-  studentCount      Int            @default(0)
-  passedCount       Int            @default(0)
-  averageMarks      Decimal        @default(0) @db.Decimal(8, 2)
-  highestMarks      Decimal        @default(0) @db.Decimal(8, 2)
-  lowestMarks       Decimal        @default(0) @db.Decimal(8, 2)
+  studentCount      Int       @default(0)
+  passedCount       Int       @default(0)
+  averageMarks      Decimal   @default(0) @db.Decimal(8, 2)
+  highestMarks      Decimal   @default(0) @db.Decimal(8, 2)
+  lowestMarks       Decimal   @default(0) @db.Decimal(8, 2)
   summarySnapshot   Json
-  isActive          Boolean        @default(true)
-  createdAt         DateTime       @default(now())
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
 
-  tenant            Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam              Exam           @relation(fields: [examId], references: [id], onDelete: Cascade)
-  examEvaluation    ExamEvaluation @relation(fields: [examEvaluationId], references: [id], onDelete: Cascade)
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam           Exam           @relation(fields: [examId], references: [id], onDelete: Cascade)
+  examEvaluation ExamEvaluation @relation(fields: [examEvaluationId], references: [id], onDelete: Cascade)
 
   @@unique([examId, version])
   @@index([tenantId, examId, isActive])
@@ -1795,8 +1971,8 @@ model ResultRevision {
   changedDetails        Json
   createdAt             DateTime @default(now())
 
-  tenant                Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  exam                  Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam   Exam   @relation(fields: [examId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, examId, createdAt])
   @@map("result_revisions")
@@ -1882,7 +2058,7 @@ model NotificationRecipient {
   status    EmailDeliveryStatus  @default(QUEUED)
   createdAt DateTime             @default(now())
 
-  event     NotificationEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event NotificationEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   @@unique([eventId, audience, email])
   @@index([email, createdAt])
@@ -1890,7 +2066,7 @@ model NotificationRecipient {
 }
 
 model EmailDeliveryLog {
-  id                String              @id @default(uuid())
+  id                String               @id @default(uuid())
   eventId           String
   tenantId          String?
   recipientEmail    String
@@ -1899,19 +2075,19 @@ model EmailDeliveryLog {
   subject           String
   templateKey       String
   htmlSnapshot      String?
-  status            EmailDeliveryStatus @default(QUEUED)
-  retryCount        Int                 @default(0)
-  maxRetries        Int                 @default(3)
+  status            EmailDeliveryStatus  @default(QUEUED)
+  retryCount        Int                  @default(0)
+  maxRetries        Int                  @default(3)
   nextRetryAt       DateTime?
-  provider          String              @default("RESEND")
+  provider          String               @default("RESEND")
   providerMessageId String?
   errorDetails      String?
   sentAt            DateTime?
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
 
-  event             NotificationEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  tenant            Tenant?             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  event  NotificationEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tenant Tenant?           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, status, createdAt])
   @@index([status, nextRetryAt])
@@ -1921,7 +2097,7 @@ model EmailDeliveryLog {
 
 model NotificationPreference {
   id               String               @id @default(uuid())
-  scopeKey         String               // "PLATFORM" or "<tenantId>"
+  scopeKey         String // "PLATFORM" or "<tenantId>"
   tenantId         String?
   category         NotificationCategory
   eventKey         String               @default("*")
@@ -1932,33 +2108,511 @@ model NotificationPreference {
   updatedAt        DateTime             @updatedAt
   createdAt        DateTime             @default(now())
 
-  tenant           Tenant?              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([scopeKey, category, eventKey])
   @@index([tenantId, category])
   @@map("notification_preferences")
 }
 
-
-
-
 model OmrTeacherDuty {
-  id          String   @id @default(uuid())
-  tenantId    String
-  examId      String
-  classId     String
-  className   String
-  teacherId   String
-  teacherName String
-  teacherEmail String
-  scanJobId   String?
-  uploadedCount Int    @default(0)
-  status      String   @default("PENDING") // PENDING | UPLOADED | EVALUATED
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(uuid())
+  tenantId      String
+  examId        String
+  classId       String
+  className     String
+  teacherId     String
+  teacherName   String
+  teacherEmail  String
+  scanJobId     String?
+  uploadedCount Int      @default(0)
+  status        String   @default("PENDING") // PENDING | UPLOADED | EVALUATED
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   @@unique([tenantId, examId, classId, teacherId])
   @@index([tenantId, examId])
   @@index([tenantId, teacherId])
   @@map("omr_teacher_duties")
+}
+
+// =========================================================================
+// 15. ENHANCED ATTENDANCE MANAGEMENT — PERIOD-WISE & TIMETABLE INTEGRATION
+// =========================================================================
+
+enum AttendanceSessionStatus {
+  DRAFT
+  SUBMITTED
+  PENDING_REVIEW
+  FINALIZED
+  REOPENED
+  CANCELLED
+}
+
+enum PeriodAttendanceSource {
+  TEACHER_MANUAL
+  ADMIN_ENTRY
+  AUTOMATIC_CARRY_FORWARD
+}
+
+enum StudentMovementType {
+  SCHOOL_ENTRY
+  SCHOOL_EXIT
+  EARLY_DEPARTURE
+  RE_ENTRY
+  AUTHORIZED_MOVEMENT
+  EMERGENCY_EXIT
+}
+
+// Timetable Master
+model Timetable {
+  id                String   @id @default(uuid())
+  tenantId          String
+  academicSessionId String
+  name              String // e.g. "Main Timetable 2026-2027"
+  validFrom         DateTime @db.Date
+  validUntil        DateTime @db.Date
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  tenant          Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  periods         TimetablePeriod[]
+  teacherAllocs   TeacherAllocation[]
+  periodAttendances PeriodAttendance[]
+
+  @@unique([tenantId, academicSessionId, name])
+  @@index([tenantId, academicSessionId, isActive])
+  @@map("timetables")
+}
+
+// Period definitions for each class-section
+model TimetablePeriod {
+  id          String   @id @default(uuid())
+  tenantId    String
+  timetableId String
+  sectionId   String
+  subjectId   String
+  dayOfWeek   Int // 1=Monday, 7=Sunday
+  periodNumber Int // 1, 2, 3, etc.
+  startTime   String // "09:00"
+  endTime     String // "09:45"
+  roomNumber  String?
+  isLab       Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  timetable Timetable         @relation(fields: [timetableId], references: [id], onDelete: Cascade)
+  section   Section           @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  subject   Subject           @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  periodAttendances PeriodAttendance[]
+
+  @@unique([timetableId, sectionId, dayOfWeek, periodNumber])
+  @@index([tenantId, sectionId, dayOfWeek])
+  @@index([tenantId, timetableId])
+  @@map("timetable_periods")
+}
+
+// Teacher allocation to subjects/sections
+model TeacherAllocation {
+  id          String   @id @default(uuid())
+  tenantId    String
+  timetableId String
+  membershipId String // TenantMembership with role TEACHER
+  sectionId   String
+  subjectId   String
+  isPrimary   Boolean  @default(true) // Primary subject teacher
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  timetable    Timetable        @relation(fields: [timetableId], references: [id], onDelete: Cascade)
+  membership   TenantMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  section      Section          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  subject      Subject          @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([timetableId, membershipId, sectionId, subjectId])
+  @@index([tenantId, membershipId])
+  @@index([tenantId, sectionId, subjectId])
+  @@map("teacher_allocations")
+}
+
+// Period-wise attendance session (tracks submission/finalization state)
+model AttendanceSession {
+  id                String                  @id @default(uuid())
+  tenantId          String
+  timetableId       String
+  timetablePeriodId String
+  sectionId         String
+  subjectId         String
+  date              DateTime                @db.Date
+  periodNumber      Int
+  status            AttendanceSessionStatus @default(DRAFT)
+  submittedBy       String? // Teacher name or ID
+  submittedAt       DateTime?
+  finalizedBy       String?
+  finalizedAt       DateTime?
+  reopenedBy        String?
+  reopenedAt        DateTime?
+  reopenReason      String?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  section        Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  subject        Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  periodAttendances PeriodAttendance[]
+
+  @@unique([tenantId, sectionId, subjectId, date, periodNumber])
+  @@index([tenantId, date, status])
+  @@index([tenantId, sectionId, date])
+  @@map("attendance_sessions")
+}
+
+// Individual period attendance records
+model PeriodAttendance {
+  id                String                 @id @default(uuid())
+  tenantId          String
+  attendanceSessionId String
+  timetableId       String
+  timetablePeriodId String
+  studentId         String
+  sectionId         String
+  subjectId         String
+  date              DateTime               @db.Date
+  periodNumber      Int
+  status            AttendanceStatus       @default(PRESENT)
+  source            PeriodAttendanceSource @default(TEACHER_MANUAL)
+  markedBy          String? // Teacher/admin name
+  remarks           String?
+  isLate            Boolean                @default(false)
+  lateMinutes       Int?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attendanceSession AttendanceSession @relation(fields: [attendanceSessionId], references: [id], onDelete: Cascade)
+  timetable         Timetable         @relation(fields: [timetableId], references: [id], onDelete: Cascade)
+  timetablePeriod   TimetablePeriod   @relation(fields: [timetablePeriodId], references: [id], onDelete: Cascade)
+  student           Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  section           Section           @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  subject           Subject           @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, studentId, date, periodNumber, subjectId])
+  @@index([tenantId, studentId, date])
+  @@index([tenantId, sectionId, date, periodNumber])
+  @@index([attendanceSessionId])
+  @@map("period_attendances")
+}
+
+// Campus movement tracking (gate entry/exit)
+model StudentMovement {
+  id                   String              @id @default(uuid())
+  tenantId             String
+  studentId            String
+  deviceId             String?
+  movementType         StudentMovementType
+  timestamp            DateTime            @default(now())
+  gateLocation         String? // "Main Gate", "East Gate"
+  authorizedBy         String? // For early departures
+  authorizationReason  String?
+  guardianNotified     Boolean             @default(false)
+  guardianNotifiedAt   DateTime?
+  remarks              String?
+  createdAt            DateTime            @default(now())
+
+  tenant  Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  device  AttendanceDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, studentId, timestamp])
+  @@index([tenantId, timestamp, movementType])
+  @@map("student_movements")
+}
+
+// Enhanced daily attendance with finalization support
+// (Extends existing DailyAttendance through new fields - handled in migration)
+
+// Add relations to existing models
+model Section {
+  id        String   @id @default(uuid())
+  tenantId  String
+  classId   String
+  name      String // e.g. "A", "B", "Rose"
+  capacity  Int      @default(40)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  class             Class                 @relation(fields: [classId], references: [id], onDelete: Cascade)
+  students          Student[]
+  exams             Exam[]
+  timetablePeriods  TimetablePeriod[]
+  teacherAllocs     TeacherAllocation[]
+  attendanceSessions AttendanceSession[]
+  periodAttendances PeriodAttendance[]
+
+  @@unique([classId, name])
+  @@map("sections")
+}
+
+model Subject {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String // e.g. "Mathematics"
+  code        String // e.g. "MATH-09"
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant            Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exams             Exam[]
+  questions         Question[]
+  timetablePeriods  TimetablePeriod[]
+  teacherAllocs     TeacherAllocation[]
+  attendanceSessions AttendanceSession[]
+  periodAttendances PeriodAttendance[]
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, name])
+  @@index([tenantId, isActive])
+  @@map("subjects")
+}
+
+model Student {
+  id                 String            @id @default(uuid())
+  tenantId           String
+  sectionId          String
+  recordType         StudentRecordType @default(REGULAR)
+  expoCampaign       String?
+  externalSchoolName String?
+  admissionNo        String // Unique per school
+  rollNo             String?
+  firstName          String
+  lastName           String
+  gender             String // MALE, FEMALE, OTHER
+  dateOfBirth        DateTime          @db.Date
+  bloodGroup         String?
+  photoUrl           String?
+  admissionDate      DateTime?         @db.Date
+  category           String?
+  religion           String?
+  caste              String?
+  nationality        String?           @default("Indian")
+  aadhaarNo          String?
+  apaarId            String?
+  penNo              String?
+  srnNo              String?
+  familyId           String?
+  houseName          String?
+  houseRole          String?
+  board              String?
+  stream             String?
+  optionalSubject    String?
+  secondLanguage     String?
+  thirdLanguage      String?
+  transportOpted     Boolean           @default(false)
+  extendedProfile    Json? // Transport details, addresses, previous school, medical, siblingIds, referredBy, docs
+
+  // Cryptographic Revocable QR Token Security
+  qrTokenHash     String   @unique // SHA-256 of revocable random token
+  qrTokenIssuedAt DateTime @default(now())
+  qrTokenRevoked  Boolean  @default(false)
+
+  status    String   @default("ACTIVE") // ACTIVE, ALUMNI, TRANSFERRED
+  userId    String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant                Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  section               Section                       @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  guardians             Guardian[]
+  attendanceEvents      AttendanceEvent[]
+  dailyAttendances      DailyAttendance[]
+  periodAttendances     PeriodAttendance[]
+  movements             StudentMovement[]
+  leaveRequests         StudentLeaveRequest[]
+  attendanceCorrections AttendanceCorrectionRequest[]
+  application           AdmissionApplication?
+  studentExams          StudentExam[]
+  omrSheets             OmrSheet[]
+  omrScanPages          OmrScanPage[]
+  results               StudentExamResult[]
+
+  @@unique([tenantId, admissionNo])
+  @@index([tenantId, recordType, status])
+  @@index([tenantId, sectionId])
+  @@index([qrTokenHash])
+  @@map("students")
+}
+
+model TenantMembership {
+  id            String    @id @default(uuid())
+  userId        String
+  tenantId      String? // null for Platform Super Admins
+  role          RoleScope
+  designation   String?
+  assignedScope Json? // Optional { classIds?: string[]; subjectIds?: string[] } scope for TEACHER
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  staffAttendances      StaffAttendance[]
+  attendanceCorrections AttendanceCorrectionRequest[]
+  teacherAllocations    TeacherAllocation[]
+
+  // Non-unique per email globally; unique per school
+  @@unique([userId, tenantId, role])
+  @@index([tenantId, role])
+  @@map("tenant_memberships")
+}
+
+model Tenant {
+  id                  String           @id @default(uuid())
+  schoolCode          String           @unique // e.g. "ANVAYROBO-01", "DPS-RKP"
+  name                String
+  legalName           String?
+  trustSocietyName    String?
+  regNumber           String? // Statutory registration number
+  affiliationBoard    BoardAffiliation @default(CBSE)
+  affiliationNo       String?
+  udiseNumber         String?
+  schoolCategory      String           @default("Co-Educational")
+  schoolType          String           @default("Day School")
+  mediumOfInstruction String           @default("English")
+  status              OnboardingStatus @default(PENDING)
+
+  // Contacts & Stakeholders
+  principalName          String?
+  principalEmail         String?
+  principalPhone         String?
+  chairmanName           String?
+  chairmanContact        String?
+  chiefAccountantName    String?
+  chiefAccountantContact String?
+  contactEmail           String
+  contactPhone           String
+  schoolWebsite          String?
+
+  // Campus Address & Capacity
+  campusAddress     String
+  landmark          String?
+  villageOrSector   String?
+  city              String
+  district          String?
+  state             String
+  postalCode        String
+  country           String  @default("India")
+  latitude          String?
+  longitude         String?
+  totalClassrooms   Int     @default(30)
+  studentCapacity   Int     @default(1000)
+  staffCapacity     Int     @default(100)
+  totalBusFleet     Int     @default(0)
+  sessionStartMonth String  @default("April")
+  regType           String  @default("Enterprise Annual Contract")
+
+  // Branding & Physical Isolation Table Metadata
+  logoUrl                     String?
+  crestUrl                    String?
+  olympiadLogoUrl             String?
+  coordinatorSignatureUrl     String?
+  coordinatorName             String?
+  coordinatorDesignation      String?
+  resultCardTemplate          String    @default("OLYMPIAD_CLASSIC")
+  resultCardBrandingUpdatedAt DateTime?
+  primaryColor                String    @default("#051336")
+  secondaryColor              String    @default("#00BFA6")
+  tagline                     String?
+  subdomain                   String?   @unique
+  dedicatedTableName          String?   @unique
+  isDemo                      Boolean   @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relationships
+  memberships               TenantMembership[]
+  branches                  Branch[]
+  academicSessions          AcademicSession[]
+  subscriptions             TenantSubscription[]
+  modules                   TenantModule[]
+  students                  Student[]
+  devices                   AttendanceDevice[]
+  attendanceEvents          AttendanceEvent[]
+  dailyAttendances          DailyAttendance[]
+  timetables                Timetable[]
+  attendanceSessions        AttendanceSession[]
+  periodAttendances         PeriodAttendance[]
+  studentMovements          StudentMovement[]
+  hardwareConfig            HardwareConfig?
+  bankAccount               TenantBankAccount?
+  auditLogs                 AuditLog[]
+  enquiries                 Enquiry[]
+  enquiryFollowUps          EnquiryFollowUp[]
+  admissionApplications     AdmissionApplication[]
+  supportTickets            SupportTicket[]
+  subjects                  Subject[]
+  exams                     Exam[]
+  examSections              ExamSection[]
+  questions                 Question[]
+  questionOptions           QuestionOption[]
+  examQuestions             ExamQuestion[]
+  paperSets                 PaperSet[]
+  answerKeys                AnswerKey[]
+  studentExams              StudentExam[]
+  omrTemplates              OmrTemplate[]
+  omrGenerationJobs         OmrGenerationJob[]
+  omrSheets                 OmrSheet[]
+  omrScanJobs               OmrScanJob[]
+  omrScanPages              OmrScanPage[]
+  omrScanResponses          OmrScanResponse[]
+  examEvaluations           ExamEvaluation[]
+  studentResults            StudentExamResult[]
+  questionEvaluations       QuestionEvaluation[]
+  resultPublications        ResultPublication[]
+  resultRevisions           ResultRevision[]
+  notificationEvents        NotificationEvent[]
+  emailDeliveryLogs         EmailDeliveryLog[]
+  notificationPreferences   NotificationPreference[]
+  studentLeaveRequests      StudentLeaveRequest[]
+  attendanceCorrections     AttendanceCorrectionRequest[]
+  staffAttendances          StaffAttendance[]
+  attendancePolicy          AttendancePolicy?
+  attendanceHolidays        AttendanceHoliday[]
+  attendanceAlertAcks       AttendanceAlertAck[]
+  timetablePeriods          TimetablePeriod[]
+  teacherAllocations        TeacherAllocation[]
+
+  @@index([schoolCode])
+  @@index([status])
+  @@map("tenants")
+}
+
+model AttendanceDevice {
+  id            String    @id @default(uuid())
+  tenantId      String
+  branchId      String
+  name          String // e.g. "Main Gate Turnstile Scanner 1"
+  deviceType    String // "POSIFLOW_T6900_USB", "REALTIME_PRO_304_MINI", "RFID_BARRIER"
+  serialNumber  String?
+  ipAddress     String?
+  port          Int?      @default(8080)
+  location      String? // "Gate A Entrance", "Junior Block"
+  isActive      Boolean   @default(true)
+  lastHeartbeat DateTime?
+  createdAt     DateTime  @default(now())
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch   Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  events   AttendanceEvent[]
+  movements StudentMovement[]
+  syncLogs DeviceSyncLog[]
+
+  @@unique([tenantId, serialNumber])
+  @@map("attendance_devices")
 }

@@ -9,7 +9,6 @@ const tracingRoot = hasWorkspaceRootNodeModules ? monorepoRoot : path.resolve(__
 const nextConfig: NextConfig = {
   devIndicators: false,
   outputFileTracingRoot: tracingRoot,
-  serverExternalPackages: ["@aws-sdk/client-s3"],
   productionBrowserSourceMaps: false,
   enablePrerenderSourceMaps: false,
   experimental: {

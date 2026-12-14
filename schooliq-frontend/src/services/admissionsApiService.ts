@@ -63,6 +63,51 @@ export interface SchoolStudentDto {
   createdAt?: string;
 }
 
+export interface SchoolStudentDetailDto {
+  id: string;
+  admissionNo: string;
+  rollNo?: string | null;
+  firstName: string;
+  lastName?: string | null;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  bloodGroup?: string | null;
+  photoUrl?: string | null;
+  admissionDate?: string | null;
+  category?: string | null;
+  religion?: string | null;
+  caste?: string | null;
+  nationality?: string | null;
+  aadhaarNo?: string | null;
+  houseName?: string | null;
+  status?: string | null;
+  createdAt?: string | null;
+  section?: {
+    name?: string | null;
+    class?: { name?: string | null } | null;
+  } | null;
+  guardians?: DbGuardianDto[] | null;
+  application?: {
+    applicationNumber?: string | null;
+    residentialAddress?: string | null;
+    city?: string | null;
+    state?: string | null;
+    postalCode?: string | null;
+    fatherName?: string | null;
+    motherName?: string | null;
+    documents?: Array<{
+      id?: string;
+      type?: string;
+      label?: string;
+      fileName?: string;
+      fileUrl?: string;
+      previewUrl?: string;
+      status?: string;
+      verifiedAt?: string;
+    }> | null;
+  } | null;
+}
+
 interface DbEnquiryRow {
   id: string;
   enquiryNumber?: string;
@@ -976,6 +1021,35 @@ export async function apiFetchSchoolStudents(params?: {
       success: false,
       data: [],
       error: err instanceof Error ? err.message : "Network error fetching students.",
+    };
+  }
+}
+
+export async function apiFetchSchoolStudentById(
+  id: string
+): Promise<ApiResult<SchoolStudentDetailDto | null>> {
+  try {
+    const res = await fetch(`/api/school/students/${encodeURIComponent(id)}`, {
+      cache: "no-store",
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.success || !json?.student) {
+      return {
+        success: false,
+        data: null,
+        error:
+          json?.message ||
+          json?.error ||
+          `Unable to load student record (HTTP ${res.status}).`,
+      };
+    }
+    return { success: true, data: json.student as SchoolStudentDetailDto };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      data: null,
+      error:
+        err instanceof Error ? err.message : "Network error fetching student.",
     };
   }
 }

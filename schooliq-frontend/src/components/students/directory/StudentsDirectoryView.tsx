@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { BloodGroup, Student } from "@/types/students";
 import { apiFetchSchoolStudents, SchoolStudentDto } from "@/services/admissionsApiService";
+import { resolveStudentPhotoSrc } from "@/lib/studentMappers";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -60,7 +61,7 @@ export const StudentsDirectoryView: React.FC = () => {
         firstName: s.firstName || "",
         lastName: s.lastName === "-" ? "" : s.lastName || "",
         fullName: s.name || `${s.firstName || ""} ${s.lastName || ""}`.trim(),
-        avatarUrl: s.photoUrl || undefined,
+        avatarUrl: resolveStudentPhotoSrc(s.photoUrl) || undefined,
         dateOfBirth: s.dateOfBirth || "",
         gender:
           s.gender === "FEMALE" || s.gender === "Female"

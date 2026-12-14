@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { getActiveAuthSession, logoutAuthSession } from "@/services/masterAdminStore";
 import { getRolePolicy } from "@/lib/rbac";
+import { resolveMediaSrc } from "@/lib/studentMappers";
 
 export interface ProfileDropdownProps {
   name?: string;
@@ -52,7 +53,8 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
       .then((j) => {
         if (!active || !j?.success || !j?.adminProfile) return;
         if (j.adminProfile.name) setDisplayName(j.adminProfile.name);
-        if (j.adminProfile.image) setAvatarUrl(j.adminProfile.image);
+        const resolved = resolveMediaSrc(j.adminProfile.image);
+        if (resolved) setAvatarUrl(resolved);
       })
       .catch(() => {});
     return () => {
@@ -87,7 +89,11 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isOpen]);
 
-  const initials = name
+  useEffect(() => {
+    setImgError(false);
+  }, [avatarUrl]);
+
+  const initials = displayName
     .split(" ")
     .map((n) => n[0])
     .filter(Boolean)
@@ -119,7 +125,7 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
           {avatarUrl && !imgError ? (
             <img
               src={avatarUrl}
-              alt={name}
+              alt={displayName}
               onError={() => setImgError(true)}
               className="h-full w-full object-cover"
             />
@@ -140,7 +146,7 @@ export const ProfileDropdown: React.FC<ProfileDropdownProps> = ({
           {/* Header user identity */}
           <div className="px-3 py-2.5 border-b border-slate-100 bg-slate-50/60 rounded-xl mb-1">
             <div className="flex items-center justify-between gap-1">
-              <p className="font-bold text-slate-900 truncate">{name}</p>
+              <p className="font-bold text-slate-900 truncate">{displayName}</p>
               {id && (
                 <span className="text-[9px] font-mono text-slate-400">ID: {id}</span>
               )}
