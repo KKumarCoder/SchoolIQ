@@ -940,7 +940,7 @@ export class OmrScannerService {
           tenantId,
           OR: [
             { examId: targetExam.id },
-            { scanPages: { some: { examId: targetExam.id } } },
+            { pages: { some: { examId: targetExam.id } } },
           ],
         },
         orderBy: { createdAt: 'desc' },
