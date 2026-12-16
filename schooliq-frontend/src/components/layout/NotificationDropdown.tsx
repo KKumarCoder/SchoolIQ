@@ -5,10 +5,15 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   Bell,
+  CheckCheck,
   Clock,
   ExternalLink,
+  FileCheck2,
+  ScanLine,
+  Settings,
   ShieldCheck,
   UserCheck,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Modal } from "@/components/ui/Modal";
@@ -17,6 +22,7 @@ import { getActiveAuthSession } from "@/services/masterAdminStore";
 
 interface NotificationItem {
   id: string;
+  rawAction: string;
   title: string;
   desc: string;
   time: string;
@@ -27,6 +33,18 @@ interface NotificationItem {
   details?: Record<string, unknown> | null;
   unread: boolean;
 }
+
+const HIDDEN_DETAIL_KEYS = new Set([
+  "filesha256",
+  "scanjobid",
+  "examid",
+  "userid",
+  "tenantid",
+  "idempotencykey",
+  "omrsheetid",
+  "previoussheetid",
+  "studentexamid",
+]);
 
 function getSeenStorageKey(): string {
   const session = getActiveAuthSession();
@@ -50,7 +68,6 @@ function loadSeenSet(): Set<string> {
 function saveSeenIds(ids: Set<string>) {
   if (typeof window === "undefined") return;
   try {
-    // Keep most recent 200 seen IDs to avoid unbounded storage growth
     const trimmed = Array.from(ids).slice(-200);
     window.localStorage.setItem(getSeenStorageKey(), JSON.stringify(trimmed));
   } catch {
@@ -58,12 +75,94 @@ function saveSeenIds(ids: Set<string>) {
   }
 }
 
+function formatReadableTitle(raw: string): string {
+  const clean = String(raw || "")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .toLowerCase();
+  if (!clean) return "Activity Update";
+  return clean.replace(/\b([a-z])/g, (m) => m.toUpperCase()).replace(/\bOmr\b/g, "OMR").replace(/\bCrm\b/g, "CRM").replace(/\bOtp\b/g, "OTP");
+}
+
 function formatDetailLabel(key: string): string {
+  const k = key.toLowerCase();
+  if (k === "filename") return "Uploaded File";
+  if (k === "filesizebytes") return "File Size";
+  if (k === "mimetype") return "Format";
+  if (k === "updatedkeys") return "Updated Sections";
   return key
     .replace(/([A-Z])/g, " $1")
     .replace(/[_-]+/g, " ")
     .replace(/^\w/, (c) => c.toUpperCase())
     .trim();
+}
+
+function formatDetailValue(key: string, val: unknown): string {
+  const k = key.toLowerCase();
+  if (k === "filesizebytes") {
+    const bytes = Number(val);
+    if (Number.isFinite(bytes)) {
+      if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+      if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+      return `${bytes} B`;
+    }
+  }
+  if (k === "mimetype") {
+    const s = String(val).toLowerCase();
+    if (s.includes("jpeg") || s.includes("jpg")) return "JPEG Image";
+    if (s.includes("png")) return "PNG Image";
+    if (s.includes("pdf")) return "PDF Document";
+  }
+  if (Array.isArray(val)) {
+    return val.map((v) => String(v)).join(", ");
+  }
+  if (typeof val === "object" && val !== null) {
+    return JSON.stringify(val);
+  }
+  return String(val);
+}
+
+function getCategoryMeta(rawAction: string, resource?: string) {
+  const act = rawAction.toUpperCase();
+  const res = (resource || "").toLowerCase();
+  if (act.includes("OMR") || res.includes("omr")) {
+    return {
+      icon: ScanLine,
+      badge: "Examination · OMR",
+      boxCls: "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300",
+      pillCls: "bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300",
+    };
+  }
+  if (act.includes("EXAM") || act.includes("EVALUATION") || act.includes("RESULT")) {
+    return {
+      icon: FileCheck2,
+      badge: "Examinations",
+      boxCls: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+      pillCls: "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300",
+    };
+  }
+  if (act.includes("STUDENT") || act.includes("ENQUIRY") || act.includes("APPLICATION")) {
+    return {
+      icon: Users,
+      badge: "Students & Admissions",
+      boxCls: "bg-teal-50 dark:bg-teal-500/15 text-teal-600 dark:text-teal-300",
+      pillCls: "bg-teal-100 dark:bg-teal-500/20 text-teal-700 dark:text-teal-300",
+    };
+  }
+  if (act.includes("SETTINGS")) {
+    return {
+      icon: Settings,
+      badge: "System Settings",
+      boxCls: "bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300",
+      pillCls: "bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300",
+    };
+  }
+  return {
+    icon: Activity,
+    badge: "Account Activity",
+    boxCls: "bg-blue-50 dark:bg-sky-500/15 text-blue-600 dark:text-sky-300",
+    pillCls: "bg-blue-100 dark:bg-sky-500/20 text-blue-700 dark:text-sky-300",
+  };
 }
 
 export const NotificationDropdown: React.FC = () => {
@@ -93,6 +192,7 @@ export const NotificationDropdown: React.FC = () => {
       }>;
       recentActivities?: Array<{
         id: string;
+        action?: string;
         title: string;
         description: string;
         timeAgo: string;
@@ -105,65 +205,45 @@ export const NotificationDropdown: React.FC = () => {
     }): NotificationItem[] => {
       const seenSet = loadSeenSet();
       if (isMasterAdminRoute && Array.isArray(data.items)) {
-        return data.items.map(
-          (item: {
-            id: string;
-            action: string;
-            resource?: string;
-            schoolName?: string;
-            actorName?: string;
-            details?: Record<string, unknown> | null;
-            createdAt: string;
-          }) => ({
-            id: item.id,
-            title: item.action.replace(/_/g, " "),
-            desc: `${item.schoolName || "Platform"} · ${item.actorName || "Admin"}`,
-            time: new Date(item.createdAt).toLocaleDateString("en-IN", {
-              day: "2-digit",
-              month: "short",
-              hour: "2-digit",
-              minute: "2-digit",
-            }),
-            timestamp: item.createdAt,
-            actorName: item.actorName || "Admin",
-            resource: item.resource || "AuditLog",
-            href: "/master-admin/audit",
-            details:
-              item.details && typeof item.details === "object"
-                ? item.details
-                : null,
-            unread: !seenSet.has(item.id),
-          })
-        );
+        return data.items.map((item) => ({
+          id: item.id,
+          rawAction: item.action,
+          title: formatReadableTitle(item.action),
+          desc: `${item.schoolName || "Platform"} · ${item.actorName || "Admin"}`,
+          time: new Date(item.createdAt).toLocaleDateString("en-IN", {
+            day: "2-digit",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          timestamp: item.createdAt,
+          actorName: item.actorName || "Admin",
+          resource: item.resource || "AuditLog",
+          href: "/master-admin/audit",
+          details:
+            item.details && typeof item.details === "object"
+              ? item.details
+              : null,
+          unread: !seenSet.has(item.id),
+        }));
       }
       if (Array.isArray(data.recentActivities)) {
-        return data.recentActivities.map(
-          (act: {
-            id: string;
-            title: string;
-            description: string;
-            timeAgo: string;
-            timestamp?: string;
-            actorName?: string;
-            resource?: string;
-            href?: string;
-            details?: Record<string, unknown> | null;
-          }) => ({
-            id: act.id,
-            title: act.title,
-            desc: act.description,
-            time: act.timeAgo,
-            timestamp: act.timestamp,
-            actorName: act.actorName,
-            resource: act.resource,
-            href: act.href || "/",
-            details:
-              act.details && typeof act.details === "object"
-                ? act.details
-                : null,
-            unread: !seenSet.has(act.id),
-          })
-        );
+        return data.recentActivities.map((act) => ({
+          id: act.id,
+          rawAction: act.action || act.title,
+          title: formatReadableTitle(act.title),
+          desc: act.description,
+          time: act.timeAgo,
+          timestamp: act.timestamp,
+          actorName: act.actorName,
+          resource: act.resource,
+          href: act.href || "/",
+          details:
+            act.details && typeof act.details === "object"
+              ? act.details
+              : null,
+          unread: !seenSet.has(act.id),
+        }));
       }
       return [];
     },
@@ -237,10 +317,15 @@ export const NotificationDropdown: React.FC = () => {
   };
 
   const detailEntries = selectedNotification?.details
-    ? Object.entries(selectedNotification.details).filter(
-        ([, val]) => val !== null && val !== undefined && String(val).trim() !== ""
-      )
+    ? Object.entries(selectedNotification.details).filter(([key, val]) => {
+        if (HIDDEN_DETAIL_KEYS.has(key.toLowerCase())) return false;
+        return val !== null && val !== undefined && String(val).trim() !== "";
+      })
     : [];
+
+  const selectedMeta = selectedNotification
+    ? getCategoryMeta(selectedNotification.rawAction, selectedNotification.resource)
+    : null;
 
   return (
     <div ref={containerRef} className="relative">
@@ -260,15 +345,15 @@ export const NotificationDropdown: React.FC = () => {
       </button>
 
       {isOpen && (
-        <div className="absolute -right-10 sm:right-0 mt-2 w-[min(22rem,calc(100vw-1.5rem))] sm:w-96 rounded-2xl bg-white dark:bg-[#111B30] p-3 shadow-2xl border border-slate-100 dark:border-[#253456] z-50 animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96 rounded-2xl bg-white dark:bg-[#111B30] p-3 shadow-2xl border border-slate-200/80 dark:border-[#253456] z-50 animate-in fade-in zoom-in-95 duration-150">
           <div className="flex items-center justify-between px-2 py-1.5 border-b border-slate-100 dark:border-[#253456] pb-2.5">
             <div className="flex items-center gap-2">
-              <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                Activity &amp; Alerts
+              <h4 className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                Notifications
               </h4>
               {unreadCount > 0 && (
-                <span className="rounded-full bg-red-50 dark:bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-600 dark:text-red-300">
-                  {unreadCount} unread
+                <span className="rounded-full bg-red-100 dark:bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-600 dark:text-red-300">
+                  {unreadCount} new
                 </span>
               )}
             </div>
@@ -276,116 +361,143 @@ export const NotificationDropdown: React.FC = () => {
               <button
                 type="button"
                 onClick={markAllRead}
-                className="text-[11px] font-semibold text-[#2563EB] dark:text-sky-400 hover:text-[#081B4B] dark:hover:text-sky-300 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-sky-400 hover:underline cursor-pointer"
               >
+                <CheckCheck className="h-3.5 w-3.5" />
                 Mark all read
               </button>
             )}
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-[#253456] my-1 max-h-80 overflow-y-auto">
+          <div className="divide-y divide-slate-100 dark:divide-[#253456] my-1 max-h-[60vh] sm:max-h-80 overflow-y-auto">
             {loading ? (
               <div className="py-6 text-center text-xs text-slate-400">
-                Loading database events...
+                Loading alerts...
               </div>
             ) : notifications.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-400">
-                No recent backend alerts or activity logs.
+                No recent notifications yet.
               </div>
             ) : (
-              notifications.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleOpenNotification(item)}
-                  className={cn(
-                    "w-full text-left p-2.5 flex items-start gap-3 rounded-xl transition-colors hover:bg-slate-50 dark:hover:bg-[#182542] cursor-pointer",
-                    item.unread && "bg-red-50/40 dark:bg-red-500/10"
-                  )}
-                >
-                  <div className="relative mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-sky-400">
-                    {isMasterAdminRoute ? (
-                      <ShieldCheck className="h-4 w-4" />
-                    ) : (
-                      <Activity className="h-4 w-4" />
+              notifications.map((item) => {
+                const meta = getCategoryMeta(item.rawAction, item.resource);
+                const IconComp = isMasterAdminRoute ? ShieldCheck : meta.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleOpenNotification(item)}
+                    className={cn(
+                      "w-full text-left p-2.5 flex items-start gap-3 rounded-xl transition-colors hover:bg-slate-50 dark:hover:bg-[#182542] cursor-pointer",
+                      item.unread && "bg-red-50/40 dark:bg-red-500/10"
                     )}
-                    {item.unread ? (
-                      <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white dark:ring-[#111B30]" />
-                    ) : null}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                        {item.title}
-                      </p>
-                      <span className="text-[10px] text-slate-400 shrink-0">
-                        {item.time}
-                      </span>
+                  >
+                    <div
+                      className={cn(
+                        "relative mt-0.5 flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-xl",
+                        meta.boxCls
+                      )}
+                    >
+                      <IconComp className="h-4 w-4" />
+                      {item.unread ? (
+                        <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white dark:ring-[#111B30]" />
+                      ) : null}
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5 truncate">
-                      {item.desc}
-                    </p>
-                  </div>
-                </button>
-              ))
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {item.title}
+                        </p>
+                        <span className="text-[10px] text-slate-400 shrink-0">
+                          {item.time}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5 truncate">
+                        {item.desc}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })
             )}
           </div>
         </div>
       )}
 
-      {/* Notification Detail Modal */}
-      {selectedNotification ? (
+      {/* Centered, Responsive Notification Detail Modal */}
+      {selectedNotification && selectedMeta ? (
         <Modal
           isOpen={Boolean(selectedNotification)}
           onClose={() => setSelectedNotification(null)}
           size="md"
           title={selectedNotification.title}
-          description={selectedNotification.desc}
+          description="Real-time school activity notification details"
         >
-          <div className="space-y-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[#253456] bg-slate-50 dark:bg-[#0B1222] px-3.5 py-2.5">
-              <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-200">
-                <UserCheck className="h-4 w-4 text-blue-600 dark:text-sky-400" />
-                <span>{selectedNotification.actorName || "System"}</span>
-                {selectedNotification.resource ? (
-                  <span className="rounded bg-slate-200/70 dark:bg-[#182542] px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                    {selectedNotification.resource}
+          <div className="space-y-4">
+            {/* Attractive Identity Card */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-[#253456] bg-gradient-to-br from-slate-50 to-blue-50/60 dark:from-[#0B1222] dark:to-[#152444] p-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={cn(
+                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl shadow-2xs",
+                    selectedMeta.boxCls
+                  )}
+                >
+                  <selectedMeta.icon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold",
+                      selectedMeta.pillCls
+                    )}
+                  >
+                    {selectedMeta.badge}
                   </span>
-                ) : null}
+                  <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                    <UserCheck className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-sky-400" />
+                    <span className="truncate">
+                      {selectedNotification.actorName || "System"}
+                    </span>
+                  </div>
+                </div>
               </div>
-              <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                <Clock className="h-3.5 w-3.5" />
+
+              <div className="inline-flex items-center gap-1.5 self-start sm:self-center rounded-xl bg-white/80 dark:bg-[#111B30] border border-slate-200/70 dark:border-[#253456] px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 shrink-0">
+                <Clock className="h-3.5 w-3.5 text-slate-400" />
                 {selectedNotification.time}
-              </span>
+              </div>
             </div>
 
+            {/* Clean Info Tiles */}
             {detailEntries.length > 0 ? (
-              <div className="rounded-xl border border-slate-200 dark:border-[#253456] bg-white dark:bg-[#111B30] divide-y divide-slate-100 dark:divide-[#253456]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {detailEntries.map(([key, val]) => (
                   <div
                     key={key}
-                    className="flex items-start justify-between gap-3 px-3.5 py-2"
+                    className="rounded-xl border border-slate-200/80 dark:border-[#253456] bg-white dark:bg-[#0B1222] px-3.5 py-2.5"
                   >
-                    <span className="font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">
                       {formatDetailLabel(key)}
-                    </span>
-                    <span className="text-right font-medium text-slate-900 dark:text-slate-100 break-all">
-                      {typeof val === "object" ? JSON.stringify(val) : String(val)}
-                    </span>
+                    </div>
+                    <div className="mt-0.5 text-xs font-bold text-slate-900 dark:text-slate-100 break-words">
+                      {formatDetailValue(key, val)}
+                    </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="rounded-xl border border-dashed border-slate-200 dark:border-[#253456] p-4 text-center text-slate-500 dark:text-slate-400">
-                Activity logged cleanly in audit trail.
+              <div className="rounded-xl border border-dashed border-slate-200 dark:border-[#253456] bg-slate-50/50 dark:bg-[#0B1222] p-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                {selectedNotification.desc}
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 dark:border-[#253456] pt-3">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 border-t border-slate-100 dark:border-[#253456] pt-3">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
+                className="w-full sm:w-auto justify-center"
                 onClick={() => setSelectedNotification(null)}
               >
                 Close
@@ -395,6 +507,7 @@ export const NotificationDropdown: React.FC = () => {
                   type="button"
                   variant="primary"
                   size="sm"
+                  className="w-full sm:w-auto justify-center"
                   onClick={() => {
                     const target = selectedNotification.href!;
                     setSelectedNotification(null);
