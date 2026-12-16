@@ -12,6 +12,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { JwtPayload } from '../auth/jwt.util.js';
 import { EmailNotificationService } from '../notifications/email-notification.service.js';
@@ -57,11 +58,103 @@ const ALLOWED_VALID_OPTIONS = new Set(['A', 'B', 'C', 'D', 'E', 'BLANK', '']);
 @Injectable()
 export class OmrScannerService {
   private readonly storageRoot = path.resolve(process.cwd(), 'storage', 'omr-scans');
+  private cachedR2Client: S3Client | null | undefined;
 
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly notifications?: EmailNotificationService
   ) {}
+
+  private getR2Bucket(): string {
+    return (process.env.R2_BUCKET_NAME || 'schooliqcrm').trim();
+  }
+
+  private getR2Client(): S3Client | null {
+    if (this.cachedR2Client !== undefined) {
+      return this.cachedR2Client;
+    }
+    const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
+    const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim();
+    if (!accessKeyId || !secretAccessKey) {
+      this.cachedR2Client = null;
+      return null;
+    }
+    const endpoint = (
+      process.env.R2_ENDPOINT ||
+      'https://abcf07c0b804b76a85ee80be422efb89.r2.cloudflarestorage.com'
+    ).trim();
+
+    this.cachedR2Client = new S3Client({
+      region: 'auto',
+      endpoint,
+      credentials: { accessKeyId, secretAccessKey },
+      forcePathStyle: true,
+    });
+    return this.cachedR2Client;
+  }
+
+  private getScanPageR2Key(
+    tenantId: string,
+    scanJobId: string,
+    pageId: string,
+    kind: 'aligned' | 'raw'
+  ): string {
+    return `omr-scans/${tenantId}/${scanJobId}/${pageId}/${kind}`;
+  }
+
+  private inferImageMimeType(filePathOrType?: string | null): string {
+    const lower = (filePathOrType || '').toLowerCase();
+    if (lower.endsWith('.png') || lower.includes('png')) return 'image/png';
+    if (lower.endsWith('.webp') || lower.includes('webp')) return 'image/webp';
+    return 'image/jpeg';
+  }
+
+  private async syncScanPagesToR2(
+    tenantId: string,
+    scanJobId: string,
+    items: Array<{ pageId: string; rawPath: string | null; alignedPath: string | null }>
+  ): Promise<void> {
+    const r2 = this.getR2Client();
+    if (!r2 || items.length === 0) return;
+
+    const bucket = this.getR2Bucket();
+    const tasks: Array<() => Promise<void>> = [];
+
+    for (const item of items) {
+      const variants: Array<{ kind: 'aligned' | 'raw'; filePath: string | null }> = [
+        { kind: 'aligned', filePath: item.alignedPath },
+        { kind: 'raw', filePath: item.rawPath },
+      ];
+      for (const v of variants) {
+        if (!v.filePath) continue;
+        const resolved = path.resolve(v.filePath);
+        if (!fs.existsSync(resolved)) continue;
+        const key = this.getScanPageR2Key(tenantId, scanJobId, item.pageId, v.kind);
+        const mimeType = this.inferImageMimeType(resolved);
+        tasks.push(async () => {
+          try {
+            const body = await fsp.readFile(resolved);
+            await r2.send(
+              new PutObjectCommand({
+                Bucket: bucket,
+                Key: key,
+                Body: body,
+                ContentType: mimeType,
+                CacheControl: 'private, max-age=86400',
+              })
+            );
+          } catch (err: any) {
+            console.warn(`OMR R2 sync failed for ${key}:`, err?.message || err);
+          }
+        });
+      }
+    }
+
+    const batchSize = 4;
+    for (let i = 0; i < tasks.length; i += batchSize) {
+      await Promise.all(tasks.slice(i, i + batchSize).map((fn) => fn()));
+    }
+  }
 
   private getWorkerSecret(): string {
     return (
@@ -474,6 +567,11 @@ export class OmrScannerService {
       let flaggedCount = 0;
       let failedCount = 0;
       const affectedExamIds = new Set<string>([job.examId]);
+      const pagesToSyncR2: Array<{
+        pageId: string;
+        rawPath: string | null;
+        alignedPath: string | null;
+      }> = [];
 
       await this.prisma.$transaction(
         async (tx) => {
@@ -524,6 +622,12 @@ export class OmrScannerService {
                 markerDetails: p.markerDetails || null,
                 diagnostics: p.diagnostics || null,
               },
+            });
+
+            pagesToSyncR2.push({
+              pageId: createdPage.id,
+              rawPath: p.rawPageImagePath || null,
+              alignedPath: p.alignedPageImagePath || null,
             });
 
             const responses: any[] = Array.isArray(p.responses) ? p.responses : [];
@@ -586,6 +690,8 @@ export class OmrScannerService {
         },
         { timeout: 60000 }
       );
+
+      await this.syncScanPagesToR2(job.tenantId, job.id, pagesToSyncR2);
 
       const completedJobSummary = await this.prisma.omrScanJob.findUnique({
         where: { id: job.id },
@@ -1747,6 +1853,63 @@ export class OmrScannerService {
     }
 
     return resolved;
+  }
+
+  async getScanPageImageData(
+    tenantId: string,
+    scanJobId: string,
+    pageId: string,
+    kind: 'aligned' | 'raw' = 'aligned'
+  ): Promise<{ buffer: Buffer; mimeType: string }> {
+    await assertExaminationsModuleEnabled(this.prisma, tenantId);
+    const page = await this.prisma.omrScanPage.findFirst({
+      where: { id: pageId, scanJobId, tenantId },
+      select: { alignedPageImagePath: true, rawPageImagePath: true },
+    });
+    if (!page) {
+      throw new NotFoundException(`Scan page "${pageId}" not found for this school.`);
+    }
+
+    const chosen =
+      kind === 'raw'
+        ? page.rawPageImagePath || page.alignedPageImagePath
+        : page.alignedPageImagePath || page.rawPageImagePath;
+
+    if (chosen) {
+      const resolved = path.resolve(chosen);
+      const tenantRoot = path.resolve(this.storageRoot, tenantId);
+      if (resolved.startsWith(tenantRoot) && fs.existsSync(resolved)) {
+        const buffer = await fsp.readFile(resolved);
+        return { buffer, mimeType: this.inferImageMimeType(resolved) };
+      }
+    }
+
+    const r2 = this.getR2Client();
+    if (r2) {
+      const bucket = this.getR2Bucket();
+      const kindsToTry: Array<'aligned' | 'raw'> =
+        kind === 'raw' ? ['raw', 'aligned'] : ['aligned', 'raw'];
+      for (const candidateKind of kindsToTry) {
+        const key = this.getScanPageR2Key(tenantId, scanJobId, pageId, candidateKind);
+        try {
+          const obj = await r2.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+          if (obj.Body) {
+            const bytes = await obj.Body.transformToByteArray();
+            return {
+              buffer: Buffer.from(bytes),
+              mimeType: obj.ContentType || this.inferImageMimeType(chosen),
+            };
+          }
+        } catch (err: any) {
+          const status = err?.$metadata?.httpStatusCode;
+          if (status !== 404 && err?.name !== 'NoSuchKey') {
+            console.warn(`OMR R2 fetch failed for ${key}:`, err?.message || err);
+          }
+        }
+      }
+    }
+
+    throw new NotFoundException('Preview image file not found on storage.');
   }
 
   async getScanResponses(
