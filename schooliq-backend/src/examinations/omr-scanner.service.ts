@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
   Optional,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -12,7 +13,12 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { JwtPayload } from '../auth/jwt.util.js';
 import { EmailNotificationService } from '../notifications/email-notification.service.js';
@@ -56,7 +62,7 @@ const MAX_SCAN_SIZE_BYTES = 25 * 1024 * 1024;
 const ALLOWED_VALID_OPTIONS = new Set(['A', 'B', 'C', 'D', 'E', 'BLANK', '']);
 
 @Injectable()
-export class OmrScannerService {
+export class OmrScannerService implements OnModuleInit {
   private readonly storageRoot = path.resolve(process.cwd(), 'storage', 'omr-scans');
   private cachedR2Client: S3Client | null | undefined;
 
@@ -65,11 +71,22 @@ export class OmrScannerService {
     @Optional() private readonly notifications?: EmailNotificationService
   ) {}
 
+  onModuleInit() {
+    if (process.env.VITEST || process.env.NODE_ENV === 'test') return;
+    if (!this.getR2Client()) return;
+    void this.backfillLocalScansToR2().catch((err: any) => {
+      console.warn('OMR R2 startup backfill error:', err?.message || err);
+    });
+  }
+
   private getR2Bucket(): string {
     return (process.env.R2_BUCKET_NAME || 'schooliqcrm').trim();
   }
 
   private getR2Client(): S3Client | null {
+    if (process.env.VITEST || process.env.NODE_ENV === 'test') {
+      return null;
+    }
     if (this.cachedR2Client !== undefined) {
       return this.cachedR2Client;
     }
@@ -153,6 +170,116 @@ export class OmrScannerService {
     const batchSize = 4;
     for (let i = 0; i < tasks.length; i += batchSize) {
       await Promise.all(tasks.slice(i, i + batchSize).map((fn) => fn()));
+    }
+  }
+
+  private resolveLocalPageImagePath(
+    tenantId: string,
+    examId: string,
+    scanJobId: string,
+    storedPath: string | null | undefined,
+    pageIndex: number,
+    kind: 'aligned' | 'raw'
+  ): string | null {
+    const tenantRoot = path.resolve(this.storageRoot, tenantId);
+    const candidates: string[] = [];
+
+    if (storedPath) {
+      candidates.push(path.resolve(storedPath));
+      const baseName = path.basename(storedPath.replace(/\\/g, '/'));
+      if (baseName) {
+        candidates.push(path.resolve(tenantRoot, examId, scanJobId, 'pages', baseName));
+      }
+    }
+    candidates.push(
+      path.resolve(tenantRoot, examId, scanJobId, 'pages', `page_${pageIndex}_${kind}.png`)
+    );
+
+    for (const candidate of candidates) {
+      if (candidate.startsWith(tenantRoot) && fs.existsSync(candidate)) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  private async ensureVariantSyncedToR2(
+    tenantId: string,
+    scanJobId: string,
+    pageId: string,
+    kind: 'aligned' | 'raw',
+    filePath: string
+  ): Promise<void> {
+    const r2 = this.getR2Client();
+    if (!r2 || !fs.existsSync(filePath)) return;
+    const bucket = this.getR2Bucket();
+    const key = this.getScanPageR2Key(tenantId, scanJobId, pageId, kind);
+
+    try {
+      await r2.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+      return; // already stored in R2
+    } catch {
+      // missing -> upload now
+    }
+
+    try {
+      const body = await fsp.readFile(filePath);
+      await r2.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          Body: body,
+          ContentType: this.inferImageMimeType(filePath),
+          CacheControl: 'private, max-age=86400',
+        })
+      );
+    } catch (err: any) {
+      console.warn(`OMR R2 backfill upload failed for ${key}:`, err?.message || err);
+    }
+  }
+
+  private async backfillLocalScansToR2(): Promise<void> {
+    const r2 = this.getR2Client();
+    if (!r2) return;
+
+    const recentPages = await this.prisma.omrScanPage.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      select: {
+        id: true,
+        tenantId: true,
+        examId: true,
+        scanJobId: true,
+        pageIndex: true,
+        alignedPageImagePath: true,
+        rawPageImagePath: true,
+      },
+    });
+
+    for (const p of recentPages) {
+      const alignedLocal = this.resolveLocalPageImagePath(
+        p.tenantId,
+        p.examId,
+        p.scanJobId,
+        p.alignedPageImagePath,
+        p.pageIndex,
+        'aligned'
+      );
+      if (alignedLocal) {
+        await this.ensureVariantSyncedToR2(p.tenantId, p.scanJobId, p.id, 'aligned', alignedLocal);
+      }
+
+      const rawLocal = this.resolveLocalPageImagePath(
+        p.tenantId,
+        p.examId,
+        p.scanJobId,
+        p.rawPageImagePath,
+        p.pageIndex,
+        'raw'
+      );
+      if (rawLocal) {
+        await this.ensureVariantSyncedToR2(p.tenantId, p.scanJobId, p.id, 'raw', rawLocal);
+      }
     }
   }
 
@@ -1864,7 +1991,12 @@ export class OmrScannerService {
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const page = await this.prisma.omrScanPage.findFirst({
       where: { id: pageId, scanJobId, tenantId },
-      select: { alignedPageImagePath: true, rawPageImagePath: true },
+      select: {
+        examId: true,
+        pageIndex: true,
+        alignedPageImagePath: true,
+        rawPageImagePath: true,
+      },
     });
     if (!page) {
       throw new NotFoundException(`Scan page "${pageId}" not found for this school.`);
@@ -1875,13 +2007,28 @@ export class OmrScannerService {
         ? page.rawPageImagePath || page.alignedPageImagePath
         : page.alignedPageImagePath || page.rawPageImagePath;
 
-    if (chosen) {
-      const resolved = path.resolve(chosen);
-      const tenantRoot = path.resolve(this.storageRoot, tenantId);
-      if (resolved.startsWith(tenantRoot) && fs.existsSync(resolved)) {
-        const buffer = await fsp.readFile(resolved);
-        return { buffer, mimeType: this.inferImageMimeType(resolved) };
-      }
+    const resolvedLocal =
+      this.resolveLocalPageImagePath(
+        tenantId,
+        page.examId,
+        scanJobId,
+        chosen,
+        page.pageIndex,
+        kind
+      ) ||
+      this.resolveLocalPageImagePath(
+        tenantId,
+        page.examId,
+        scanJobId,
+        kind === 'raw' ? page.alignedPageImagePath : page.rawPageImagePath,
+        page.pageIndex,
+        kind === 'raw' ? 'aligned' : 'raw'
+      );
+
+    if (resolvedLocal) {
+      const buffer = await fsp.readFile(resolvedLocal);
+      void this.ensureVariantSyncedToR2(tenantId, scanJobId, pageId, kind, resolvedLocal);
+      return { buffer, mimeType: this.inferImageMimeType(resolvedLocal) };
     }
 
     const r2 = this.getR2Client();
