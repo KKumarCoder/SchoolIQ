@@ -216,7 +216,8 @@ export class AttendanceService {
   // -----------------------------------------------------------------------
 
   async getClassesAndSections(tenantId: string) {
-    const classes = await this.prisma.class.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const classes = await db.class.findMany({
       where: { tenantId },
       orderBy: [{ numericGrade: 'asc' }, { name: 'asc' }],
       select: {
@@ -236,12 +237,13 @@ export class AttendanceService {
   }
 
   async getRoster(tenantId: string, sectionId: string, dateStr?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const cleanSectionId = (sectionId || '').trim();
     if (!cleanSectionId) {
       throw new BadRequestException('sectionId is required.');
     }
 
-    const section = await this.prisma.section.findFirst({
+    const section = await db.section.findFirst({
       where: { id: cleanSectionId, class: { tenantId } },
       select: {
         id: true,
@@ -255,7 +257,7 @@ export class AttendanceService {
 
     const targetDate = parseDateOnly(dateStr);
 
-    const students = await this.prisma.student.findMany({
+    const students = await db.student.findMany({
       where: { tenantId, sectionId: cleanSectionId, status: 'ACTIVE' },
       orderBy: [{ rollNo: 'asc' }, { firstName: 'asc' }],
       select: {
@@ -271,7 +273,7 @@ export class AttendanceService {
     const studentIds = students.map((s) => s.id);
     const [existing, dailySession] = await Promise.all([
       studentIds.length
-        ? this.prisma.dailyAttendance.findMany({
+        ? db.dailyAttendance.findMany({
             where: {
               tenantId,
               date: targetDate,
@@ -286,7 +288,7 @@ export class AttendanceService {
             },
           })
         : Promise.resolve([]),
-      this.prisma.dailyAttendanceSession.findUnique({
+      db.dailyAttendanceSession.findUnique({
         where: {
           tenantId_sectionId_date: {
             tenantId,
@@ -340,6 +342,7 @@ export class AttendanceService {
       records?: Array<{ studentId: string; status: string; remarks?: string }>;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const cleanSectionId = (body?.sectionId || '').trim();
     if (!cleanSectionId) {
       throw new BadRequestException('sectionId is required.');
@@ -349,7 +352,7 @@ export class AttendanceService {
     }
 
     const targetDate = parseDateOnly(body?.date);
-    const existingSession = await this.prisma.dailyAttendanceSession.findUnique({
+    const existingSession = await db.dailyAttendanceSession.findUnique({
       where: {
         tenantId_sectionId_date: {
           tenantId,
@@ -382,7 +385,7 @@ export class AttendanceService {
       if (!allowedStatuses.has(status)) {
         throw new BadRequestException(`Invalid attendance status: ${rec.status}`);
       }
-      return this.prisma.dailyAttendance.upsert({
+      return db.dailyAttendance.upsert({
         where: {
           tenantId_studentId_date: {
             tenantId,
@@ -408,13 +411,13 @@ export class AttendanceService {
       });
     });
 
-    await this.prisma.$transaction(ops);
+    await db.$transaction(ops);
 
     const [totalStudents, markedCount] = await Promise.all([
-      this.prisma.student.count({
+      db.student.count({
         where: { tenantId, sectionId: cleanSectionId, status: 'ACTIVE', recordType: 'REGULAR' },
       }),
-      this.prisma.dailyAttendance.count({
+      db.dailyAttendance.count({
         where: {
           tenantId,
           date: targetDate,
@@ -423,7 +426,7 @@ export class AttendanceService {
       }),
     ]);
 
-    await this.prisma.dailyAttendanceSession.upsert({
+    await db.dailyAttendanceSession.upsert({
       where: {
         tenantId_sectionId_date: {
           tenantId,
@@ -442,7 +445,7 @@ export class AttendanceService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -464,10 +467,11 @@ export class AttendanceService {
   }
 
   async getSummary(tenantId: string, dateStr?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const targetDate = parseDateOnly(dateStr);
     const [totalStudents, records] = await Promise.all([
-      this.prisma.student.count({ where: { tenantId, status: 'ACTIVE' } }),
-      this.prisma.dailyAttendance.findMany({
+      db.student.count({ where: { tenantId, status: 'ACTIVE' } }),
+      db.dailyAttendance.findMany({
         where: { tenantId, date: targetDate },
         select: { status: true },
       }),
@@ -506,7 +510,8 @@ export class AttendanceService {
   }
 
   async getStudentHistory(tenantId: string, studentId: string) {
-    const records = await this.prisma.dailyAttendance.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const records = await db.dailyAttendance.findMany({
       where: { tenantId, studentId },
       orderBy: { date: 'desc' },
       take: 60,
@@ -542,11 +547,12 @@ export class AttendanceService {
   // -----------------------------------------------------------------------
 
   private async ensurePolicy(tenantId: string) {
-    const existing = await this.prisma.attendancePolicy.findUnique({
+    const db = await this.prisma.forTenant(tenantId);
+    const existing = await db.attendancePolicy.findUnique({
       where: { tenantId },
     });
     if (existing) return existing;
-    return this.prisma.attendancePolicy.create({ data: { tenantId } });
+    return db.attendancePolicy.create({ data: { tenantId } });
   }
 
   private policyToConfig(policy: {
@@ -627,6 +633,7 @@ export class AttendanceService {
   }
 
   async updateSettings(tenantId: string, body: Record<string, unknown>) {
+    const db = await this.prisma.forTenant(tenantId);
     await this.ensurePolicy(tenantId);
 
     const minimum = body?.minimumPercentageThreshold ?? body?.minimumPercentage;
@@ -734,7 +741,7 @@ export class AttendanceService {
       data.scannerRequiresEnter = Boolean(body.scannerRequiresEnter);
     }
 
-    const policy = await this.prisma.attendancePolicy.update({
+    const policy = await db.attendancePolicy.update({
       where: { tenantId },
       data: data as any,
     });
@@ -767,11 +774,12 @@ export class AttendanceService {
     tenantId: string,
     query: { date?: string; department?: string; search?: string; status?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const targetDate = parseDateOnly(query?.date);
     const memberships = await this.getStaffMemberships(tenantId);
     const ids = memberships.map((m) => m.id);
     const records = ids.length
-      ? await this.prisma.staffAttendance.findMany({
+      ? await db.staffAttendance.findMany({
           where: { tenantId, date: targetDate, membershipId: { in: ids } },
         })
       : [];
@@ -850,6 +858,7 @@ export class AttendanceService {
       }>;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!Array.isArray(body?.records) || body.records.length === 0) {
       throw new BadRequestException('records array is required.');
     }
@@ -870,7 +879,7 @@ export class AttendanceService {
         const b = toMin(checkOut);
         if (a !== null && b !== null && b >= a) workMinutes = b - a;
       }
-      return this.prisma.staffAttendance.upsert({
+      return db.staffAttendance.upsert({
         where: {
           tenantId_membershipId_date: {
             tenantId,
@@ -902,8 +911,8 @@ export class AttendanceService {
       });
     });
 
-    await this.prisma.$transaction(ops);
-    await this.prisma.auditLog?.create({
+    await db.$transaction(ops);
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -946,6 +955,7 @@ export class AttendanceService {
   }
 
   async getMyStaffAttendance(tenantId: string, actor: JwtPayload, monthParam?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const { year, month, start, end } = parseMonth(monthParam);
     const membership = await this.prisma.tenantMembership.findFirst({
       where: { tenantId, userId: actor.sub, isActive: true },
@@ -969,7 +979,7 @@ export class AttendanceService {
 
     const today = parseDateOnly(undefined);
     const [records, todayRecord] = await Promise.all([
-      this.prisma.staffAttendance.findMany({
+      db.staffAttendance.findMany({
         where: {
           tenantId,
           membershipId: membership.id,
@@ -977,7 +987,7 @@ export class AttendanceService {
         },
         orderBy: { date: 'desc' },
       }),
-      this.prisma.staffAttendance.findUnique({
+      db.staffAttendance.findUnique({
         where: {
           tenantId_membershipId_date: {
             tenantId,
@@ -1053,6 +1063,7 @@ export class AttendanceService {
     tenantId: string,
     query: { month?: string; role?: string; department?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const { year, month, start, end } = parseMonth(query?.month);
     const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
     const memberships = await this.getStaffMemberships(tenantId);
@@ -1060,7 +1071,7 @@ export class AttendanceService {
 
     const [monthRecords, todayRecords] = await Promise.all([
       ids.length
-        ? this.prisma.staffAttendance.findMany({
+        ? db.staffAttendance.findMany({
             where: {
               tenantId,
               membershipId: { in: ids },
@@ -1069,7 +1080,7 @@ export class AttendanceService {
           })
         : Promise.resolve([]),
       ids.length
-        ? this.prisma.staffAttendance.findMany({
+        ? db.staffAttendance.findMany({
             where: {
               tenantId,
               membershipId: { in: ids },
@@ -1160,8 +1171,9 @@ export class AttendanceService {
     tenantId: string,
     query: { date?: string; sectionId?: string; search?: string; status?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const targetDate = parseDateOnly(query?.date);
-    const students = await this.prisma.student.findMany({
+    const students = await db.student.findMany({
       where: {
         tenantId,
         status: 'ACTIVE',
@@ -1182,7 +1194,7 @@ export class AttendanceService {
 
     const ids = students.map((s) => s.id);
     const records = ids.length
-      ? await this.prisma.dailyAttendance.findMany({
+      ? await db.dailyAttendance.findMany({
           where: { tenantId, date: targetDate, studentId: { in: ids } },
         })
       : [];
@@ -1268,7 +1280,8 @@ export class AttendanceService {
     tenantId: string,
     query: { status?: string; search?: string; studentId?: string }
   ) {
-    const leaves = await this.prisma.studentLeaveRequest.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const leaves = await db.studentLeaveRequest.findMany({
       where: {
         tenantId,
         ...(query?.studentId ? { studentId: query.studentId } : {}),
@@ -1320,9 +1333,10 @@ export class AttendanceService {
   }
 
   async createLeave(tenantId: string, actor: JwtPayload, body: Record<string, any>) {
+    const db = await this.prisma.forTenant(tenantId);
     const studentId = String(body?.studentId || '').trim();
     if (!studentId) throw new BadRequestException('studentId is required.');
-    const student = await this.prisma.student.findFirst({
+    const student = await db.student.findFirst({
       where: { id: studentId, tenantId },
       select: { id: true },
     });
@@ -1337,7 +1351,7 @@ export class AttendanceService {
     if (!reason) throw new BadRequestException('reason is required.');
     const leaveType = String(body?.leaveType || 'Other').trim();
 
-    const overlap = await this.prisma.studentLeaveRequest.findFirst({
+    const overlap = await db.studentLeaveRequest.findFirst({
       where: {
         tenantId,
         studentId,
@@ -1354,7 +1368,7 @@ export class AttendanceService {
     const requestedStatus =
       String(body?.status || 'PENDING').toUpperCase() === 'APPROVED' ? 'APPROVED' : 'PENDING';
 
-    const leave = await this.prisma.studentLeaveRequest.create({
+    const leave = await db.studentLeaveRequest.create({
       data: {
         tenantId,
         studentId,
@@ -1398,7 +1412,7 @@ export class AttendanceService {
       await this.applyLeaveToRegister(tenantId, studentId, startDate, endDate, actor);
     }
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -1418,11 +1432,12 @@ export class AttendanceService {
     endDate: Date,
     actor: JwtPayload
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const ops = [];
     for (let d = startDate; d.getTime() <= endDate.getTime(); d = addDays(d, 1)) {
       if (isSunday(d)) continue;
       ops.push(
-        this.prisma.dailyAttendance.upsert({
+        db.dailyAttendance.upsert({
           where: {
             tenantId_studentId_date: { tenantId, studentId, date: d },
           },
@@ -1444,7 +1459,7 @@ export class AttendanceService {
         })
       );
     }
-    if (ops.length) await this.prisma.$transaction(ops);
+    if (ops.length) await db.$transaction(ops);
   }
 
   async reviewLeave(
@@ -1453,11 +1468,12 @@ export class AttendanceService {
     actor: JwtPayload,
     body: { action?: string; remarks?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const action = String(body?.action || '').toUpperCase();
     if (action !== 'APPROVE' && action !== 'REJECT') {
       throw new BadRequestException('action must be APPROVE or REJECT.');
     }
-    const leave = await this.prisma.studentLeaveRequest.findFirst({
+    const leave = await db.studentLeaveRequest.findFirst({
       where: { id: leaveId, tenantId },
     });
     if (!leave) throw new NotFoundException('Leave request not found.');
@@ -1465,7 +1481,7 @@ export class AttendanceService {
       throw new BadRequestException('Only pending leave requests can be reviewed.');
     }
 
-    const updated = await this.prisma.studentLeaveRequest.update({
+    const updated = await db.studentLeaveRequest.update({
       where: { id: leave.id },
       data: {
         status: (action === 'APPROVE' ? 'APPROVED' : 'REJECTED') as any,
@@ -1496,7 +1512,7 @@ export class AttendanceService {
       await this.applyLeaveToRegister(tenantId, leave.studentId, leave.startDate, leave.endDate, actor);
     }
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -1510,15 +1526,16 @@ export class AttendanceService {
   }
 
   async cancelLeave(tenantId: string, leaveId: string, actor: JwtPayload) {
-    const leave = await this.prisma.studentLeaveRequest.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const leave = await db.studentLeaveRequest.findFirst({
       where: { id: leaveId, tenantId },
     });
     if (!leave) throw new NotFoundException('Leave request not found.');
-    const updated = await this.prisma.studentLeaveRequest.update({
+    const updated = await db.studentLeaveRequest.update({
       where: { id: leave.id },
       data: { status: 'CANCELLED' },
     });
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -1599,7 +1616,8 @@ export class AttendanceService {
     tenantId: string,
     query: { status?: string; target?: string; search?: string }
   ) {
-    const rows = await this.prisma.attendanceCorrectionRequest.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const rows = await db.attendanceCorrectionRequest.findMany({
       where: {
         tenantId,
         ...(query?.status && query.status !== 'All'
@@ -1638,6 +1656,7 @@ export class AttendanceService {
   }
 
   async createCorrection(tenantId: string, actor: JwtPayload, body: Record<string, any>) {
+    const db = await this.prisma.forTenant(tenantId);
     const target = String(body?.target || body?.personType || 'STUDENT').toUpperCase() === 'STAFF'
       ? 'STAFF'
       : 'STUDENT';
@@ -1651,7 +1670,7 @@ export class AttendanceService {
     if (target === 'STUDENT') {
       studentId = String(body?.studentId || '').trim() || null;
       if (!studentId) throw new BadRequestException('studentId is required for student corrections.');
-      const student = await this.prisma.student.findFirst({
+      const student = await db.student.findFirst({
         where: { id: studentId, tenantId },
         select: { id: true },
       });
@@ -1669,7 +1688,7 @@ export class AttendanceService {
     const requestedStatus = statusEnum(body?.requestedStatus);
     const originalStatus = body?.originalStatus ? statusEnum(body.originalStatus) : null;
 
-    const row = await this.prisma.attendanceCorrectionRequest.create({
+    const row = await db.attendanceCorrectionRequest.create({
       data: {
         tenantId,
         target: target as any,
@@ -1686,7 +1705,7 @@ export class AttendanceService {
       include: this.correctionInclude(),
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -1705,11 +1724,12 @@ export class AttendanceService {
     actor: JwtPayload,
     body: { action?: string; remarks?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const action = String(body?.action || '').toUpperCase();
     if (action !== 'APPROVE' && action !== 'REJECT') {
       throw new BadRequestException('action must be APPROVE or REJECT.');
     }
-    const row = await this.prisma.attendanceCorrectionRequest.findFirst({
+    const row = await db.attendanceCorrectionRequest.findFirst({
       where: { id: correctionId, tenantId },
     });
     if (!row) throw new NotFoundException('Correction request not found.');
@@ -1720,7 +1740,7 @@ export class AttendanceService {
     if (action === 'APPROVE') {
       const editor = actor.email || 'Correction Workflow';
       if (row.target === 'STUDENT' && row.studentId) {
-        await this.prisma.dailyAttendance.upsert({
+        await db.dailyAttendance.upsert({
           where: {
             tenantId_studentId_date: {
               tenantId,
@@ -1745,7 +1765,7 @@ export class AttendanceService {
           },
         });
       } else if (row.target === 'STAFF' && row.membershipId) {
-        await this.prisma.staffAttendance.upsert({
+        await db.staffAttendance.upsert({
           where: {
             tenantId_membershipId_date: {
               tenantId,
@@ -1772,7 +1792,7 @@ export class AttendanceService {
       }
     }
 
-    const updated = await this.prisma.attendanceCorrectionRequest.update({
+    const updated = await db.attendanceCorrectionRequest.update({
       where: { id: row.id },
       data: {
         status: (action === 'APPROVE' ? 'APPROVED' : 'REJECTED') as any,
@@ -1784,7 +1804,7 @@ export class AttendanceService {
       include: this.correctionInclude(),
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -1805,6 +1825,7 @@ export class AttendanceService {
   // -----------------------------------------------------------------------
 
   async getAlerts(tenantId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const policy = await this.ensurePolicy(tenantId);
     const threshold = policy.minimumPercentage;
     const consecutiveTrigger = policy.consecutiveDaysAlertTrigger;
@@ -1812,7 +1833,7 @@ export class AttendanceService {
     const windowStart = addDays(today, -120);
 
     const [students, records, sections, ackRows] = await Promise.all([
-      this.prisma.student.findMany({
+      db.student.findMany({
         where: { tenantId, status: 'ACTIVE', recordType: 'REGULAR' },
         select: {
           id: true,
@@ -1823,16 +1844,16 @@ export class AttendanceService {
           section: { select: { id: true, name: true, class: { select: { name: true } } } },
         },
       }),
-      this.prisma.dailyAttendance.findMany({
+      db.dailyAttendance.findMany({
         where: { tenantId, date: { gte: windowStart, lte: today } },
         orderBy: { date: 'desc' },
         select: { studentId: true, status: true, date: true },
       }),
-      this.prisma.section.findMany({
+      db.section.findMany({
         where: { class: { tenantId } },
         select: { id: true, name: true, class: { select: { name: true } } },
       }),
-      this.prisma.attendanceAlertAck.findMany({ where: { tenantId } }),
+      db.attendanceAlertAck.findMany({ where: { tenantId } }),
     ]);
 
     const ackSet = new Set(ackRows.map((a) => a.alertKey));
@@ -1959,7 +1980,7 @@ export class AttendanceService {
 
     // 5. Staff absentees today
     const staff = await this.getStaffMemberships(tenantId);
-    const staffRecords = await this.prisma.staffAttendance.findMany({
+    const staffRecords = await db.staffAttendance.findMany({
       where: { tenantId, date: today, status: { in: ['ABSENT', 'ON_LEAVE'] } },
     });
     const staffById = new Map(staff.map((s) => [s.id, s]));
@@ -2003,9 +2024,10 @@ export class AttendanceService {
   }
 
   async acknowledgeAlert(tenantId: string, alertKey: string, actor: JwtPayload) {
+    const db = await this.prisma.forTenant(tenantId);
     const clean = String(alertKey || '').trim();
     if (!clean) throw new BadRequestException('alertKey is required.');
-    await this.prisma.attendanceAlertAck.upsert({
+    await db.attendanceAlertAck.upsert({
       where: { tenantId_alertKey: { tenantId, alertKey: clean } },
       update: { acknowledgedBy: actor.email || 'Reviewer', acknowledgedAt: new Date() },
       create: { tenantId, alertKey: clean, acknowledgedBy: actor.email || 'Reviewer' },
@@ -2018,9 +2040,10 @@ export class AttendanceService {
     actor: JwtPayload,
     body: { studentId?: string; message?: string; channel?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const studentId = String(body?.studentId || '').trim();
     if (!studentId) throw new BadRequestException('studentId is required.');
-    const student = await this.prisma.student.findFirst({
+    const student = await db.student.findFirst({
       where: { id: studentId, tenantId },
       select: {
         id: true,
@@ -2034,7 +2057,7 @@ export class AttendanceService {
     if (!guardian?.phone) {
       throw new BadRequestException('No primary guardian contact number is recorded for this student.');
     }
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -2062,26 +2085,27 @@ export class AttendanceService {
   // -----------------------------------------------------------------------
 
   async getDashboard(tenantId: string, dateStr?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const targetDate = parseDateOnly(dateStr);
     const policy = await this.ensurePolicy(tenantId);
 
     const [totalStudents, studentRecords, staff, staffRecords, pendingLeaves, pendingCorrections, sections, alertsResult] =
       await Promise.all([
-        this.prisma.student.count({
+        db.student.count({
           where: { tenantId, status: 'ACTIVE', recordType: 'REGULAR' },
         }),
-        this.prisma.dailyAttendance.findMany({
+        db.dailyAttendance.findMany({
           where: { tenantId, date: targetDate },
           select: { status: true },
         }),
         this.getStaffMemberships(tenantId),
-        this.prisma.staffAttendance.findMany({
+        db.staffAttendance.findMany({
           where: { tenantId, date: targetDate },
           select: { status: true },
         }),
-        this.prisma.studentLeaveRequest.count({ where: { tenantId, status: 'PENDING' } }),
-        this.prisma.attendanceCorrectionRequest.count({ where: { tenantId, status: 'PENDING' } }),
-        this.prisma.section.findMany({
+        db.studentLeaveRequest.count({ where: { tenantId, status: 'PENDING' } }),
+        db.attendanceCorrectionRequest.count({ where: { tenantId, status: 'PENDING' } }),
+        db.section.findMany({
           where: { class: { tenantId } },
           select: { id: true },
         }),
@@ -2109,7 +2133,7 @@ export class AttendanceService {
 
     const sectionsWithRecords = new Set(
       (
-        await this.prisma.dailyAttendance.findMany({
+        await db.dailyAttendance.findMany({
           where: { tenantId, date: targetDate },
           select: { student: { select: { sectionId: true } } },
         })
@@ -2119,11 +2143,11 @@ export class AttendanceService {
     // 7-day trend
     const trendStart = addDays(targetDate, -6);
     const [studentTrendRows, staffTrendRows] = await Promise.all([
-      this.prisma.dailyAttendance.findMany({
+      db.dailyAttendance.findMany({
         where: { tenantId, date: { gte: trendStart, lte: targetDate } },
         select: { date: true, status: true },
       }),
-      this.prisma.staffAttendance.findMany({
+      db.staffAttendance.findMany({
         where: { tenantId, date: { gte: trendStart, lte: targetDate } },
         select: { date: true, status: true },
       }),
@@ -2145,7 +2169,7 @@ export class AttendanceService {
     }
 
     // Class-wise rates for the selected date
-    const classRows = await this.prisma.dailyAttendance.findMany({
+    const classRows = await db.dailyAttendance.findMany({
       where: { tenantId, date: targetDate },
       select: {
         status: true,
@@ -2169,7 +2193,7 @@ export class AttendanceService {
       }))
       .sort((a, b) => a.class.localeCompare(b.class, undefined, { numeric: true }));
 
-    const pendingLeaveList = await this.prisma.studentLeaveRequest.findMany({
+    const pendingLeaveList = await db.studentLeaveRequest.findMany({
       where: { tenantId, status: 'PENDING' },
       orderBy: { createdAt: 'asc' },
       take: 5,
@@ -2191,7 +2215,7 @@ export class AttendanceService {
       },
     });
 
-    const todayHoliday = await this.prisma.attendanceHoliday.findFirst({
+    const todayHoliday = await db.attendanceHoliday.findFirst({
       where: { tenantId, date: targetDate },
     });
 
@@ -2249,10 +2273,11 @@ export class AttendanceService {
     tenantId: string,
     query: { month?: string; sectionId?: string; type?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const { year, month, start, end } = parseMonth(query?.month);
     const type = (query?.type || 'student').toLowerCase();
 
-    const holidays = await this.prisma.attendanceHoliday.findMany({
+    const holidays = await db.attendanceHoliday.findMany({
       where: { tenantId, date: { gte: start, lt: end } },
     });
     const holidayMap = new Map(holidays.map((h) => [isoDate(h.date), h]));
@@ -2275,7 +2300,7 @@ export class AttendanceService {
       const memberships = await this.getStaffMemberships(tenantId);
       const ids = memberships.map((m) => m.id);
       const records = ids.length
-        ? await this.prisma.staffAttendance.findMany({
+        ? await db.staffAttendance.findMany({
             where: { tenantId, date: { gte: start, lt: end }, membershipId: { in: ids } },
           })
         : [];
@@ -2321,7 +2346,7 @@ export class AttendanceService {
       };
     }
 
-    const students = await this.prisma.student.findMany({
+    const students = await db.student.findMany({
       where: {
         tenantId,
         status: 'ACTIVE',
@@ -2340,7 +2365,7 @@ export class AttendanceService {
     });
     const ids = students.map((s) => s.id);
     const records = ids.length
-      ? await this.prisma.dailyAttendance.findMany({
+      ? await db.dailyAttendance.findMany({
           where: { tenantId, date: { gte: start, lt: end }, studentId: { in: ids } },
         })
       : [];
@@ -2396,19 +2421,20 @@ export class AttendanceService {
   // -----------------------------------------------------------------------
 
   async getCalendar(tenantId: string, query: { month?: string; scope?: string }) {
+    const db = await this.prisma.forTenant(tenantId);
     const { year, month, start, end } = parseMonth(query?.month);
     const scope = (query?.scope || 'school').toLowerCase();
 
     const [holidays, studentRows, staffRows] = await Promise.all([
-      this.prisma.attendanceHoliday.findMany({
+      db.attendanceHoliday.findMany({
         where: { tenantId, date: { gte: start, lt: end } },
         orderBy: { date: 'asc' },
       }),
-      this.prisma.dailyAttendance.findMany({
+      db.dailyAttendance.findMany({
         where: { tenantId, date: { gte: start, lt: end } },
         select: { date: true, status: true },
       }),
-      this.prisma.staffAttendance.findMany({
+      db.staffAttendance.findMany({
         where: { tenantId, date: { gte: start, lt: end } },
         select: { date: true, status: true },
       }),
@@ -2470,6 +2496,7 @@ export class AttendanceService {
   }
 
   async addHoliday(tenantId: string, body: Record<string, any>, actor?: JwtPayload) {
+    const db = await this.prisma.forTenant(tenantId);
     const date = parseDateOnly(body?.date);
     const name = String(body?.name || '').trim();
     if (!name) throw new BadRequestException('name is required.');
@@ -2477,13 +2504,13 @@ export class AttendanceService {
     const allowed = new Set(['HOLIDAY', 'WEEKLY_OFF', 'EXAM', 'EVENT']);
     const type = allowed.has(typeRaw) ? typeRaw : 'HOLIDAY';
 
-    const holiday = await this.prisma.attendanceHoliday.upsert({
+    const holiday = await db.attendanceHoliday.upsert({
       where: { tenantId_date: { tenantId, date } },
       update: { name, type: type as any, description: body?.description || null },
       create: { tenantId, date, name, type: type as any, description: body?.description || null },
     });
 
-    await this.prisma.auditLog
+    await db.auditLog
       .create({
         data: {
           tenantId,
@@ -2515,11 +2542,12 @@ export class AttendanceService {
   }
 
   async deleteHoliday(tenantId: string, holidayId: string) {
-    const holiday = await this.prisma.attendanceHoliday.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const holiday = await db.attendanceHoliday.findFirst({
       where: { id: holidayId, tenantId },
     });
     if (!holiday) throw new NotFoundException('Holiday not found.');
-    await this.prisma.attendanceHoliday.delete({ where: { id: holiday.id } });
+    await db.attendanceHoliday.delete({ where: { id: holiday.id } });
     return { success: true, id: holiday.id };
   }
 
@@ -2531,11 +2559,12 @@ export class AttendanceService {
     tenantId: string,
     query: { type?: string; date?: string; month?: string; sectionId?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const type = (query?.type || 'daily-summary').toLowerCase();
 
     if (type === 'daily-summary') {
       const date = parseDateOnly(query?.date);
-      const sections = await this.prisma.section.findMany({
+      const sections = await db.section.findMany({
         where: { class: { tenantId } },
         orderBy: [{ class: { numericGrade: 'asc' } }, { name: 'asc' }],
         select: {
@@ -2548,7 +2577,7 @@ export class AttendanceService {
           },
         },
       });
-      const records = await this.prisma.dailyAttendance.findMany({
+      const records = await db.dailyAttendance.findMany({
         where: { tenantId, date },
         select: { student: { select: { sectionId: true } }, status: true },
       });
@@ -2581,7 +2610,7 @@ export class AttendanceService {
 
     if (type === 'chronic-absenteeism' || type === 'cbse-certificate') {
       const { start, end } = parseMonth(query?.month);
-      const students = await this.prisma.student.findMany({
+      const students = await db.student.findMany({
         where: {
           tenantId,
           status: 'ACTIVE',
@@ -2600,7 +2629,7 @@ export class AttendanceService {
       });
       const ids = students.map((s) => s.id);
       const records = ids.length
-        ? await this.prisma.dailyAttendance.findMany({
+        ? await db.dailyAttendance.findMany({
             where: { tenantId, date: { gte: start, lt: end }, studentId: { in: ids } },
             select: { studentId: true, status: true },
           })
@@ -2717,7 +2746,8 @@ export class AttendanceService {
   // -----------------------------------------------------------------------
 
   async getKioskStudents(tenantId: string, query: { search?: string }) {
-    const students = await this.prisma.student.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const students = await db.student.findMany({
       where: {
         tenantId,
         status: 'ACTIVE',
@@ -2758,11 +2788,12 @@ export class AttendanceService {
   }
 
   async getKioskLogs(tenantId: string, dateStr?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const targetDate = parseDateOnly(dateStr);
     const istOffsetMs = 5.5 * 60 * 60 * 1000;
     const istStart = new Date(targetDate.getTime() - istOffsetMs);
     const istEnd = new Date(addDays(targetDate, 1).getTime() - istOffsetMs);
-    const events = await this.prisma.attendanceEvent.findMany({
+    const events = await db.attendanceEvent.findMany({
       where: {
         tenantId,
         eventTimestamp: { gte: istStart, lt: istEnd },
@@ -2818,6 +2849,7 @@ export class AttendanceService {
   }
 
   async kioskPunch(tenantId: string, actor: JwtPayload, body: Record<string, any>) {
+    const db = await this.prisma.forTenant(tenantId);
     const rawCode = String(body?.code || body?.admissionNo || '')
       .replace(/[\r\n\t]+/g, '')
       .trim();
@@ -2830,7 +2862,7 @@ export class AttendanceService {
     const isQrToken = code.startsWith('sqiq1.');
     const qrTokenHash = isQrToken ? createHash('sha256').update(code).digest('hex') : null;
 
-    const student = await this.prisma.student.findFirst({
+    const student = await db.student.findFirst({
       where: {
         tenantId,
         status: 'ACTIVE',
@@ -2910,7 +2942,7 @@ export class AttendanceService {
         const mm = String(now.getMinutes()).padStart(2, '0');
         const nowTime = `${hh}:${mm}`;
 
-        const existingRec = await this.prisma.staffAttendance.findUnique({
+        const existingRec = await db.staffAttendance.findUnique({
           where: {
             tenantId_membershipId_date: {
               tenantId,
@@ -2926,7 +2958,7 @@ export class AttendanceService {
         let computedWorkMinutes: number | null = null;
 
         if (!existingRec) {
-          await this.prisma.staffAttendance.create({
+          await db.staffAttendance.create({
             data: {
               tenantId,
               membershipId: staffMember.id,
@@ -2945,7 +2977,7 @@ export class AttendanceService {
             Number.isFinite(inH) && Number.isFinite(inM)
               ? Math.max(0, now.getHours() * 60 + now.getMinutes() - (inH * 60 + inM))
               : existingRec.workMinutes;
-          await this.prisma.staffAttendance.update({
+          await db.staffAttendance.update({
             where: { id: existingRec.id },
             data: {
               checkOutTime: nowTime,
@@ -3022,12 +3054,12 @@ export class AttendanceService {
       .update(`${student.id}:${source}:${cooldownWindow}`)
       .digest('hex');
 
-    const existingEvent = await this.prisma.attendanceEvent.findUnique({
+    const existingEvent = await db.attendanceEvent.findUnique({
       where: { idempotencyKey },
     });
 
     const today = parseDateOnly();
-    const existingDaily = await this.prisma.dailyAttendance.findUnique({
+    const existingDaily = await db.dailyAttendance.findUnique({
       where: { tenantId_studentId_date: { tenantId, studentId: student.id, date: today } },
     });
 
@@ -3051,7 +3083,7 @@ export class AttendanceService {
     }
 
     if (!existingEvent && !isDuplicate) {
-      await this.prisma.attendanceEvent.create({
+      await db.attendanceEvent.create({
         data: {
           tenantId,
           studentId: student.id,
@@ -3093,7 +3125,7 @@ export class AttendanceService {
               : (nextStatus as string);
 
       if (existingDaily.finalizationStatus !== 'FINALIZED') {
-        await this.prisma.dailyAttendance.update({
+        await db.dailyAttendance.update({
           where: { id: existingDaily.id },
           data: {
             firstPunchIn: existingDaily.firstPunchIn || now,
@@ -3108,7 +3140,7 @@ export class AttendanceService {
         });
       }
     } else {
-      await this.prisma.dailyAttendance.create({
+      await db.dailyAttendance.create({
         data: {
           tenantId,
           studentId: student.id,
@@ -3124,10 +3156,10 @@ export class AttendanceService {
 
       if (student.sectionId) {
         const [totalStudents, markedCount] = await Promise.all([
-          this.prisma.student.count({
+          db.student.count({
             where: { tenantId, sectionId: student.sectionId, status: 'ACTIVE', recordType: 'REGULAR' },
           }),
-          this.prisma.dailyAttendance.count({
+          db.dailyAttendance.count({
             where: {
               tenantId,
               date: today,
@@ -3135,7 +3167,7 @@ export class AttendanceService {
             },
           }),
         ]);
-        await this.prisma.dailyAttendanceSession.upsert({
+        await db.dailyAttendanceSession.upsert({
           where: {
             tenantId_sectionId_date: {
               tenantId,
@@ -3267,13 +3299,14 @@ export class AttendanceService {
   }
 
   async getStaffPayroll(tenantId: string, monthParam?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const { year, month, start, end } = parseMonth(monthParam);
     const monthKey = `${year}-${String(month).padStart(2, '0')}`;
     const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
 
     const [memberships, holidays, state] = await Promise.all([
       this.getStaffMemberships(tenantId),
-      this.prisma.attendanceHoliday.findMany({
+      db.attendanceHoliday.findMany({
         where: {
           tenantId,
           date: { gte: start, lt: end },
@@ -3285,7 +3318,7 @@ export class AttendanceService {
 
     const ids = memberships.map((m) => m.id);
     const monthRecords = ids.length
-      ? await this.prisma.staffAttendance.findMany({
+      ? await db.staffAttendance.findMany({
           where: {
             tenantId,
             membershipId: { in: ids },
@@ -3778,6 +3811,7 @@ export class AttendanceService {
     actor: JwtPayload,
     body: { action?: 'Approve' | 'Reject'; reviewRemarks?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const existing = await this.getTenantStaffLeaves(tenantId);
     const target = existing.find((r) => r.id === id);
     if (!target) {
@@ -3814,7 +3848,7 @@ export class AttendanceService {
         cur.getTime() <= end.getTime();
         cur = new Date(cur.getTime() + 86_400_000)
       ) {
-        await this.prisma.staffAttendance
+        await db.staffAttendance
           .upsert({
             where: {
               tenantId_membershipId_date: {
@@ -3882,10 +3916,11 @@ export class AttendanceService {
   }
 
   async getStaffTimetable(tenantId: string, membershipId?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const [memberships, slots, classes, subjects] = await Promise.all([
       this.getStaffMemberships(tenantId),
       this.getTenantTimetableSlots(tenantId),
-      this.prisma.class.findMany({
+      db.class.findMany({
         where: { tenantId },
         orderBy: [{ numericGrade: 'asc' }, { name: 'asc' }],
         select: {
@@ -3894,7 +3929,7 @@ export class AttendanceService {
           sections: { orderBy: { name: 'asc' }, select: { id: true, name: true } },
         },
       }),
-      this.prisma.subject.findMany({
+      db.subject.findMany({
         where: { tenantId, isActive: true },
         orderBy: { name: 'asc' },
         select: { id: true, name: true, code: true },
@@ -4206,6 +4241,7 @@ export class AttendanceService {
       recommendation?: string;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const membershipId = String(body?.membershipId || '').trim();
     if (!membershipId) {
       throw new BadRequestException('membershipId is required.');
@@ -4255,7 +4291,7 @@ export class AttendanceService {
     const existing = await this.getTenantPerformanceReviews(tenantId);
     await this.saveTenantPerformanceReviews(tenantId, [newRev, ...existing]);
 
-    await this.prisma.auditLog
+    await db.auditLog
       .create({
         data: {
           tenantId,

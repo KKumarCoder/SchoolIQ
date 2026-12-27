@@ -88,7 +88,8 @@ export class ExamConfigEngineService {
   // ---- Grading Schemes ----
 
   async listGradingSchemes(tenantId: string, academicSessionId?: string) {
-    return this.prisma.gradingScheme.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    return db.gradingScheme.findMany({
       where: {
         tenantId,
         ...(academicSessionId ? { academicSessionId } : {}),
@@ -114,6 +115,7 @@ export class ExamConfigEngineService {
       slabs?: GradingSlabInput[];
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!input.academicSessionId || !input.name?.trim()) {
       throw new BadRequestException('academicSessionId and name are required.');
     }
@@ -124,13 +126,13 @@ export class ExamConfigEngineService {
         : BOARD_GRADING_PRESETS[presetKey] || BOARD_GRADING_PRESETS.CBSE;
 
     if (input.isDefault) {
-      await this.prisma.gradingScheme.updateMany({
+      await db.gradingScheme.updateMany({
         where: { tenantId, academicSessionId: input.academicSessionId },
         data: { isDefault: false },
       });
     }
 
-    return this.prisma.gradingScheme.create({
+    return db.gradingScheme.create({
       data: {
         tenantId,
         academicSessionId: input.academicSessionId,
@@ -175,7 +177,8 @@ export class ExamConfigEngineService {
       slabs?: GradingSlabInput[];
     }
   ) {
-    const existing = await this.prisma.gradingScheme.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const existing = await db.gradingScheme.findFirst({
       where: { id: schemeId, tenantId },
     });
     if (!existing) {
@@ -183,13 +186,13 @@ export class ExamConfigEngineService {
     }
 
     if (input.isDefault) {
-      await this.prisma.gradingScheme.updateMany({
+      await db.gradingScheme.updateMany({
         where: { tenantId, academicSessionId: existing.academicSessionId },
         data: { isDefault: false },
       });
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    return db.$transaction(async (tx) => {
       if (Array.isArray(input.slabs) && input.slabs.length > 0) {
         await tx.gradingSlab.deleteMany({ where: { gradingSchemeId: schemeId } });
         await tx.gradingSlab.createMany({
@@ -229,7 +232,8 @@ export class ExamConfigEngineService {
   // ---- Assessment Patterns ----
 
   async listPatterns(tenantId: string, academicSessionId?: string) {
-    return this.prisma.assessmentPattern.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    return db.assessmentPattern.findMany({
       where: {
         tenantId,
         ...(academicSessionId ? { academicSessionId } : {}),
@@ -243,7 +247,8 @@ export class ExamConfigEngineService {
   }
 
   async getPattern(tenantId: string, patternId: string) {
-    const pattern = await this.prisma.assessmentPattern.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const pattern = await db.assessmentPattern.findFirst({
       where: { id: patternId, tenantId },
       include: {
         rules: { orderBy: { orderIndex: 'asc' } },
@@ -273,12 +278,13 @@ export class ExamConfigEngineService {
       rules?: PatternRuleInput[];
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!input.academicSessionId || !input.name?.trim() || !input.code?.trim()) {
       throw new BadRequestException('academicSessionId, name, and code are required.');
     }
 
     const code = input.code.trim().toUpperCase();
-    return this.prisma.assessmentPattern.create({
+    return db.assessmentPattern.create({
       data: {
         tenantId,
         academicSessionId: input.academicSessionId,
@@ -343,6 +349,7 @@ export class ExamConfigEngineService {
       rules?: PatternRuleInput[];
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const existing = await this.getPattern(tenantId, patternId);
     if (existing.isLockedByPublish) {
       throw new ForbiddenException(
@@ -350,7 +357,7 @@ export class ExamConfigEngineService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    return db.$transaction(async (tx) => {
       if (Array.isArray(input.rules)) {
         await tx.assessmentPatternRule.deleteMany({ where: { patternId } });
         if (input.rules.length > 0) {
@@ -400,8 +407,9 @@ export class ExamConfigEngineService {
   }
 
   async duplicatePattern(tenantId: string, patternId: string, actorUserId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const src = await this.getPattern(tenantId, patternId);
-    const highest = await this.prisma.assessmentPattern.findFirst({
+    const highest = await db.assessmentPattern.findFirst({
       where: {
         tenantId,
         academicSessionId: src.academicSessionId,
@@ -412,7 +420,7 @@ export class ExamConfigEngineService {
     });
     const nextVersion = (highest?.version ?? 1) + 1;
 
-    return this.prisma.assessmentPattern.create({
+    return db.assessmentPattern.create({
       data: {
         tenantId,
         academicSessionId: src.academicSessionId,
@@ -464,8 +472,9 @@ export class ExamConfigEngineService {
     patternId: string,
     status: AssessmentConfigStatus
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await this.getPattern(tenantId, patternId);
-    return this.prisma.assessmentPattern.update({
+    return db.assessmentPattern.update({
       where: { id: patternId },
       data: {
         status,
@@ -478,7 +487,8 @@ export class ExamConfigEngineService {
   // ---- Report Card Config ----
 
   async listReportCardConfigs(tenantId: string, academicSessionId?: string) {
-    return this.prisma.reportCardConfig.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    return db.reportCardConfig.findMany({
       where: {
         tenantId,
         ...(academicSessionId ? { academicSessionId } : {}),
@@ -508,10 +518,11 @@ export class ExamConfigEngineService {
       minFeePercent?: number;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!input.academicSessionId || !input.name?.trim()) {
       throw new BadRequestException('academicSessionId and name are required.');
     }
-    return this.prisma.reportCardConfig.create({
+    return db.reportCardConfig.create({
       data: {
         tenantId,
         academicSessionId: input.academicSessionId,
@@ -537,7 +548,8 @@ export class ExamConfigEngineService {
   // ---- Exam Cycles ----
 
   async listExamCycles(tenantId: string, academicSessionId?: string) {
-    return this.prisma.examCycle.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    return db.examCycle.findMany({
       where: {
         tenantId,
         ...(academicSessionId ? { academicSessionId } : {}),
@@ -564,10 +576,11 @@ export class ExamConfigEngineService {
       instructions?: string;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!input.academicSessionId || !input.code?.trim() || !input.name?.trim()) {
       throw new BadRequestException('academicSessionId, code, and name are required.');
     }
-    return this.prisma.examCycle.create({
+    return db.examCycle.create({
       data: {
         tenantId,
         academicSessionId: input.academicSessionId,
@@ -665,6 +678,7 @@ export class ExamConfigEngineService {
       isDefault?: boolean;
     }>
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const results = [];
     for (const a of assignments) {
       const tpl = await this.prisma.masterExamTemplate.findUnique({
@@ -672,12 +686,12 @@ export class ExamConfigEngineService {
       });
       if (!tpl) continue;
       if (a.isDefault) {
-        await this.prisma.tenantExamTemplateAllocation.updateMany({
+        await db.tenantExamTemplateAllocation.updateMany({
           where: { tenantId, category: tpl.category },
           data: { isDefault: false },
         });
       }
-      const saved = await this.prisma.tenantExamTemplateAllocation.upsert({
+      const saved = await db.tenantExamTemplateAllocation.upsert({
         where: {
           tenantId_masterTemplateId: {
             tenantId,
@@ -705,7 +719,8 @@ export class ExamConfigEngineService {
   }
 
   async getTenantTemplates(tenantId: string, category?: ExamTemplateCategory) {
-    return this.prisma.tenantExamTemplateAllocation.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    return db.tenantExamTemplateAllocation.findMany({
       where: {
         tenantId,
         isEnabled: true,
@@ -719,7 +734,8 @@ export class ExamConfigEngineService {
   // ---- Encrypted School Exam Credentials Vault ----
 
   async getVaultSummary(tenantId: string) {
-    const vault = await this.prisma.schoolExamVault.findUnique({
+    const db = await this.prisma.forTenant(tenantId);
+    const vault = await db.schoolExamVault.findUnique({
       where: { tenantId },
     });
     if (!vault) {
@@ -770,7 +786,8 @@ export class ExamConfigEngineService {
     actorUserId: string,
     body: Record<string, unknown>
   ) {
-    const existing = await this.prisma.schoolExamVault.findUnique({
+    const db = await this.prisma.forTenant(tenantId);
+    const existing = await db.schoolExamVault.findUnique({
       where: { tenantId },
     });
     const currentLocked = new Set(existing?.lockedFields || []);
@@ -832,7 +849,7 @@ export class ExamConfigEngineService {
       data.lockedFields = body.lockedFields.map(String);
     }
 
-    await this.prisma.schoolExamVault.upsert({
+    await db.schoolExamVault.upsert({
       where: { tenantId },
       create: {
         tenantId,

@@ -13,28 +13,29 @@ export class AcademicsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async ensureDefaultBranchAndSession(tenantId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     let branch =
-      (await this.prisma.branch.findFirst({ where: { tenantId, isMain: true } })) ||
-      (await this.prisma.branch.findFirst({ where: { tenantId } }));
+      (await db.branch.findFirst({ where: { tenantId, isMain: true } })) ||
+      (await db.branch.findFirst({ where: { tenantId } }));
 
     if (!branch) {
-      branch = await this.prisma.branch.create({
+      branch = await db.branch.create({
         data: { tenantId, name: 'Main Campus', code: 'MAIN', isMain: true },
       });
     }
 
     let session =
-      (await this.prisma.academicSession.findFirst({
+      (await db.academicSession.findFirst({
         where: { tenantId, isCurrent: true },
       })) ||
-      (await this.prisma.academicSession.findFirst({
+      (await db.academicSession.findFirst({
         where: { tenantId },
         orderBy: { startDate: 'desc' },
       }));
 
     if (!session) {
       const yr = new Date().getUTCFullYear();
-      session = await this.prisma.academicSession.create({
+      session = await db.academicSession.create({
         data: {
           tenantId,
           name: `${yr}-${yr + 1}`,
@@ -49,15 +50,16 @@ export class AcademicsService {
   }
 
   async getOverview(tenantId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await this.ensureDefaultBranchAndSession(tenantId);
 
     const [branches, sessions, classesRes, subjectsRes, teachersRes] =
       await Promise.all([
-        this.prisma.branch.findMany({
+        db.branch.findMany({
           where: { tenantId },
           orderBy: [{ isMain: 'desc' }, { name: 'asc' }],
         }),
-        this.prisma.academicSession.findMany({
+        db.academicSession.findMany({
           where: { tenantId },
           orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
         }),
@@ -81,8 +83,9 @@ export class AcademicsService {
   // -----------------------------------------------------------------------
 
   async listSessions(tenantId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await this.ensureDefaultBranchAndSession(tenantId);
-    const sessions = await this.prisma.academicSession.findMany({
+    const sessions = await db.academicSession.findMany({
       where: { tenantId },
       orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
       include: { _count: { select: { classes: true, exams: true } } },
@@ -95,6 +98,7 @@ export class AcademicsService {
     actor: JwtPayload,
     body: { name?: string; startDate?: string; endDate?: string; isCurrent?: boolean }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const name = (body?.name || '').trim();
     if (!name) throw new BadRequestException('Academic session name is required.');
     if (!body?.startDate || !body?.endDate) {
@@ -110,7 +114,7 @@ export class AcademicsService {
       throw new BadRequestException('endDate must be after startDate.');
     }
 
-    const existing = await this.prisma.academicSession.findFirst({
+    const existing = await db.academicSession.findFirst({
       where: { tenantId, name },
       select: { id: true },
     });
@@ -120,13 +124,13 @@ export class AcademicsService {
 
     const makeCurrent = Boolean(body?.isCurrent);
     if (makeCurrent) {
-      await this.prisma.academicSession.updateMany({
+      await db.academicSession.updateMany({
         where: { tenantId, isCurrent: true },
         data: { isCurrent: false },
       });
     }
 
-    const session = await this.prisma.academicSession.create({
+    const session = await db.academicSession.create({
       data: {
         tenantId,
         name,
@@ -136,7 +140,7 @@ export class AcademicsService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -150,24 +154,25 @@ export class AcademicsService {
   }
 
   async setCurrentSession(tenantId: string, actor: JwtPayload, sessionId: string) {
-    const target = await this.prisma.academicSession.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const target = await db.academicSession.findFirst({
       where: { id: sessionId, tenantId },
       select: { id: true, name: true },
     });
     if (!target) throw new NotFoundException('Academic session not found.');
 
-    await this.prisma.$transaction([
-      this.prisma.academicSession.updateMany({
+    await db.$transaction([
+      db.academicSession.updateMany({
         where: { tenantId, isCurrent: true },
         data: { isCurrent: false },
       }),
-      this.prisma.academicSession.update({
+      db.academicSession.update({
         where: { id: target.id },
         data: { isCurrent: true },
       }),
     ]);
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -184,18 +189,19 @@ export class AcademicsService {
     tenantId: string,
     body: { name?: string; code?: string; address?: string; city?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const name = (body?.name || '').trim();
     const code = (body?.code || '').trim().toUpperCase();
     if (!name || !code) {
       throw new BadRequestException('Branch name and code are required.');
     }
-    const dup = await this.prisma.branch.findFirst({
+    const dup = await db.branch.findFirst({
       where: { tenantId, code },
       select: { id: true },
     });
     if (dup) throw new ConflictException(`Branch code "${code}" already exists.`);
 
-    const branch = await this.prisma.branch.create({
+    const branch = await db.branch.create({
       data: {
         tenantId,
         name,
@@ -213,12 +219,13 @@ export class AcademicsService {
   // -----------------------------------------------------------------------
 
   async listClasses(tenantId: string, academicSessionId?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const [tenant, classes] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: tenantId },
         select: { systemSettings: true },
       }),
-      this.prisma.class.findMany({
+      db.class.findMany({
         where: {
           tenantId,
           ...(academicSessionId ? { academicSessionId } : {}),
@@ -316,6 +323,7 @@ export class AcademicsService {
       sections?: Array<string | { name: string; capacity?: number; roomNumber?: string }>;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const name = (body?.name || '').trim();
     if (!name) throw new BadRequestException('Class name is required (e.g. "Class 5" or "Nursery").');
 
@@ -324,8 +332,8 @@ export class AcademicsService {
     const academicSessionId = body?.academicSessionId?.trim() || defaults.session.id;
 
     const [branch, session] = await Promise.all([
-      this.prisma.branch.findFirst({ where: { id: branchId, tenantId }, select: { id: true } }),
-      this.prisma.academicSession.findFirst({
+      db.branch.findFirst({ where: { id: branchId, tenantId }, select: { id: true } }),
+      db.academicSession.findFirst({
         where: { id: academicSessionId, tenantId },
         select: { id: true },
       }),
@@ -333,7 +341,7 @@ export class AcademicsService {
     if (!branch) throw new NotFoundException('Branch not found.');
     if (!session) throw new NotFoundException('Academic session not found.');
 
-    const existing = await this.prisma.class.findFirst({
+    const existing = await db.class.findFirst({
       where: {
         tenantId,
         branchId,
@@ -356,7 +364,7 @@ export class AcademicsService {
         ? body.sections
         : ['A'];
 
-    const created = await this.prisma.class.create({
+    const created = await db.class.create({
       data: {
         tenantId,
         branchId,
@@ -381,7 +389,7 @@ export class AcademicsService {
       include: { sections: true },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -395,7 +403,8 @@ export class AcademicsService {
   }
 
   async deleteClass(tenantId: string, classId: string) {
-    const cls = await this.prisma.class.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const cls = await db.class.findFirst({
       where: { id: classId, tenantId },
       include: {
         sections: {
@@ -412,7 +421,7 @@ export class AcademicsService {
       );
     }
 
-    await this.prisma.class.delete({ where: { id: cls.id } });
+    await db.class.delete({ where: { id: cls.id } });
     return { success: true, deletedId: cls.id };
   }
 
@@ -427,7 +436,8 @@ export class AcademicsService {
       classTeacherMembershipId?: string | null;
     }
   ) {
-    const cls = await this.prisma.class.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const cls = await db.class.findFirst({
       where: { id: classId, tenantId },
       select: { id: true, name: true },
     });
@@ -436,7 +446,7 @@ export class AcademicsService {
     const name = (body?.name || '').trim();
     if (!name) throw new BadRequestException('Section name is required.');
 
-    const dup = await this.prisma.section.findFirst({
+    const dup = await db.section.findFirst({
       where: { classId: cls.id, name: { equals: name, mode: 'insensitive' } },
       select: { id: true },
     });
@@ -453,7 +463,7 @@ export class AcademicsService {
       if (!member) throw new NotFoundException('Selected class teacher not found in school.');
     }
 
-    const section = await this.prisma.section.create({
+    const section = await db.section.create({
       data: {
         tenantId,
         classId: cls.id,
@@ -464,7 +474,7 @@ export class AcademicsService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -488,7 +498,8 @@ export class AcademicsService {
       classTeacherMembershipId?: string | null;
     }
   ) {
-    const section = await this.prisma.section.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const section = await db.section.findFirst({
       where: { id: sectionId, tenantId },
       select: { id: true, classId: true },
     });
@@ -506,7 +517,7 @@ export class AcademicsService {
       }
     }
 
-    const updated = await this.prisma.section.update({
+    const updated = await db.section.update({
       where: { id: section.id },
       data: {
         ...(body?.name?.trim() ? { name: body.name.trim() } : {}),
@@ -520,7 +531,7 @@ export class AcademicsService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -537,7 +548,8 @@ export class AcademicsService {
   }
 
   async deleteSection(tenantId: string, sectionId: string) {
-    const section = await this.prisma.section.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const section = await db.section.findFirst({
       where: { id: sectionId, tenantId },
       include: { _count: { select: { students: true } } },
     });
@@ -547,18 +559,19 @@ export class AcademicsService {
         `Cannot delete section "${section.name}" because ${section._count.students} student(s) are enrolled.`
       );
     }
-    await this.prisma.section.delete({ where: { id: section.id } });
+    await db.section.delete({ where: { id: section.id } });
     return { success: true, deletedId: section.id };
   }
 
   async getSectionStudents(tenantId: string, sectionId: string) {
-    const section = await this.prisma.section.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const section = await db.section.findFirst({
       where: { id: sectionId, tenantId },
       select: { id: true, name: true, class: { select: { name: true } } },
     });
     if (!section) throw new NotFoundException('Section not found.');
 
-    const students = await this.prisma.student.findMany({
+    const students = await db.student.findMany({
       where: { tenantId, sectionId: section.id, status: 'ACTIVE', recordType: 'REGULAR' },
       orderBy: [{ rollNo: 'asc' }, { firstName: 'asc' }],
       select: {
@@ -591,7 +604,8 @@ export class AcademicsService {
   // -----------------------------------------------------------------------
 
   async listSubjects(tenantId: string) {
-    const subjects = await this.prisma.subject.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const subjects = await db.subject.findMany({
       where: { tenantId, isActive: true },
       orderBy: { name: 'asc' },
       include: {
@@ -606,13 +620,14 @@ export class AcademicsService {
     actor: JwtPayload,
     body: { name?: string; code?: string; description?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const name = (body?.name || '').trim();
     const code = (body?.code || '').trim().toUpperCase();
     if (!name || !code) {
       throw new BadRequestException('Subject name and code are required.');
     }
 
-    const dup = await this.prisma.subject.findFirst({
+    const dup = await db.subject.findFirst({
       where: {
         tenantId,
         OR: [
@@ -624,7 +639,7 @@ export class AcademicsService {
     });
     if (dup) {
       if (!dup.isActive) {
-        const reactivated = await this.prisma.subject.update({
+        const reactivated = await db.subject.update({
           where: { id: dup.id },
           data: {
             isActive: true,
@@ -638,7 +653,7 @@ export class AcademicsService {
       throw new ConflictException(`Subject "${name}" (${code}) already exists.`);
     }
 
-    const subject = await this.prisma.subject.create({
+    const subject = await db.subject.create({
       data: {
         tenantId,
         name,
@@ -647,7 +662,7 @@ export class AcademicsService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -665,12 +680,13 @@ export class AcademicsService {
     subjectId: string,
     body: { name?: string; code?: string; description?: string; isActive?: boolean }
   ) {
-    const existing = await this.prisma.subject.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const existing = await db.subject.findFirst({
       where: { id: subjectId, tenantId },
     });
     if (!existing) throw new NotFoundException('Subject not found.');
 
-    const updated = await this.prisma.subject.update({
+    const updated = await db.subject.update({
       where: { id: existing.id },
       data: {
         ...(body?.name?.trim() ? { name: body.name.trim() } : {}),
@@ -685,13 +701,14 @@ export class AcademicsService {
   }
 
   async deleteSubject(tenantId: string, subjectId: string) {
-    const existing = await this.prisma.subject.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const existing = await db.subject.findFirst({
       where: { id: subjectId, tenantId },
       select: { id: true },
     });
     if (!existing) throw new NotFoundException('Subject not found.');
 
-    await this.prisma.subject.update({
+    await db.subject.update({
       where: { id: existing.id },
       data: { isActive: false },
     });

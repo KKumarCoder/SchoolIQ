@@ -33,17 +33,18 @@ export class FinalizationService {
     sectionId: string,
     targetDate: Date
   ) {
-    const section = await this.prisma.section.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const section = await db.section.findFirst({
       where: { id: sectionId, tenantId },
       select: { id: true },
     });
     if (!section) throw new NotFoundException('Section not found.');
 
     const [totalStudents, markedCount] = await Promise.all([
-      this.prisma.student.count({
+      db.student.count({
         where: { tenantId, sectionId, status: 'ACTIVE', recordType: 'REGULAR' },
       }),
-      this.prisma.dailyAttendance.count({
+      db.dailyAttendance.count({
         where: {
           tenantId,
           date: targetDate,
@@ -52,7 +53,7 @@ export class FinalizationService {
       }),
     ]);
 
-    const session = await this.prisma.dailyAttendanceSession.upsert({
+    const session = await db.dailyAttendanceSession.upsert({
       where: {
         tenantId_sectionId_date: { tenantId, sectionId, date: targetDate },
       },
@@ -71,10 +72,11 @@ export class FinalizationService {
   }
 
   async listSessionStatuses(tenantId: string, dateStr?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const targetDate = parseDateOnly(dateStr);
 
     const [sections, dailySessions, periodSessions, dailyCounts] = await Promise.all([
-      this.prisma.section.findMany({
+      db.section.findMany({
         where: { tenantId },
         orderBy: [{ class: { numericGrade: 'asc' } }, { name: 'asc' }],
         include: {
@@ -86,10 +88,10 @@ export class FinalizationService {
           },
         },
       }),
-      this.prisma.dailyAttendanceSession.findMany({
+      db.dailyAttendanceSession.findMany({
         where: { tenantId, date: targetDate },
       }),
-      this.prisma.attendanceSession.findMany({
+      db.attendanceSession.findMany({
         where: { tenantId, date: targetDate },
         include: {
           section: { select: { id: true, name: true, class: { select: { name: true } } } },
@@ -97,7 +99,7 @@ export class FinalizationService {
         },
         orderBy: { periodNumber: 'asc' },
       }),
-      this.prisma.dailyAttendance.findMany({
+      db.dailyAttendance.findMany({
         where: { tenantId, date: targetDate },
         select: {
           student: { select: { sectionId: true } },
@@ -150,6 +152,7 @@ export class FinalizationService {
     actor: JwtPayload,
     body: { sectionId: string; date?: string; adminOverride?: boolean }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!body?.sectionId?.trim()) {
       throw new BadRequestException('sectionId is required.');
     }
@@ -173,7 +176,7 @@ export class FinalizationService {
     const actorLabel = actor.name || actor.email || 'Teacher';
     const now = new Date();
 
-    const updated = await this.prisma.dailyAttendanceSession.update({
+    const updated = await db.dailyAttendanceSession.update({
       where: { id: session.id },
       data: {
         status: 'SUBMITTED',
@@ -184,7 +187,7 @@ export class FinalizationService {
       },
     });
 
-    await this.prisma.dailyAttendance.updateMany({
+    await db.dailyAttendance.updateMany({
       where: {
         tenantId,
         date: targetDate,
@@ -197,7 +200,7 @@ export class FinalizationService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -222,6 +225,7 @@ export class FinalizationService {
     actor: JwtPayload,
     body: { sectionId: string; date?: string; adminOverride?: boolean }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     this.assertAdmin(actor, 'finalize attendance sessions');
     if (!body?.sectionId?.trim()) {
       throw new BadRequestException('sectionId is required.');
@@ -244,7 +248,7 @@ export class FinalizationService {
     const actorLabel = actor.name || actor.email || 'Admin';
     const now = new Date();
 
-    const updated = await this.prisma.dailyAttendanceSession.update({
+    const updated = await db.dailyAttendanceSession.update({
       where: { id: session.id },
       data: {
         status: 'FINALIZED',
@@ -258,7 +262,7 @@ export class FinalizationService {
       },
     });
 
-    await this.prisma.dailyAttendance.updateMany({
+    await db.dailyAttendance.updateMany({
       where: {
         tenantId,
         date: targetDate,
@@ -271,7 +275,7 @@ export class FinalizationService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -296,6 +300,7 @@ export class FinalizationService {
     actor: JwtPayload,
     body: { sectionId: string; date?: string; reason: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     this.assertAdmin(actor, 'reopen finalized attendance sessions');
     if (!body?.sectionId?.trim()) {
       throw new BadRequestException('sectionId is required.');
@@ -306,7 +311,7 @@ export class FinalizationService {
     }
 
     const targetDate = parseDateOnly(body.date);
-    const session = await this.prisma.dailyAttendanceSession.findUnique({
+    const session = await db.dailyAttendanceSession.findUnique({
       where: {
         tenantId_sectionId_date: {
           tenantId,
@@ -327,7 +332,7 @@ export class FinalizationService {
     const actorLabel = actor.name || actor.email || 'Admin';
     const now = new Date();
 
-    const updated = await this.prisma.dailyAttendanceSession.update({
+    const updated = await db.dailyAttendanceSession.update({
       where: { id: session.id },
       data: {
         status: 'REOPENED',
@@ -337,7 +342,7 @@ export class FinalizationService {
       },
     });
 
-    await this.prisma.dailyAttendance.updateMany({
+    await db.dailyAttendance.updateMany({
       where: {
         tenantId,
         date: targetDate,
@@ -351,7 +356,7 @@ export class FinalizationService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -413,7 +418,8 @@ export class FinalizationService {
     action: 'SUBMIT' | 'FINALIZE' | 'REOPEN',
     reason?: string
   ) {
-    const session = await this.prisma.attendanceSession.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const session = await db.attendanceSession.findFirst({
       where: { id: sessionId, tenantId },
     });
     if (!session) throw new NotFoundException('Period attendance session not found.');
@@ -425,7 +431,7 @@ export class FinalizationService {
       if (session.status === 'FINALIZED') {
         throw new BadRequestException('Period session is FINALIZED.');
       }
-      const updated = await this.prisma.attendanceSession.update({
+      const updated = await db.attendanceSession.update({
         where: { id: session.id },
         data: { status: 'SUBMITTED', submittedBy: actorLabel, submittedAt: now },
       });
@@ -434,7 +440,7 @@ export class FinalizationService {
 
     if (action === 'FINALIZE') {
       this.assertAdmin(actor, 'finalize period attendance');
-      const updated = await this.prisma.attendanceSession.update({
+      const updated = await db.attendanceSession.update({
         where: { id: session.id },
         data: {
           status: 'FINALIZED',
@@ -452,7 +458,7 @@ export class FinalizationService {
     if (!cleanReason) {
       throw new BadRequestException('Reopen reason is required.');
     }
-    const updated = await this.prisma.attendanceSession.update({
+    const updated = await db.attendanceSession.update({
       where: { id: session.id },
       data: {
         status: 'REOPENED',
@@ -469,12 +475,13 @@ export class FinalizationService {
    * Finalizes all SUBMITTED daily & period sessions once the tenant's autoFinalizeTime has passed.
    */
   async autoFinalizePendingSessions(tenantId?: string, force = false) {
+    const db = await this.prisma.forTenant(tenantId ?? '');
     const now = new Date();
     const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
     const nowMinutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
     const today = parseDateOnly(isoDate(ist));
 
-    const policies = await this.prisma.attendancePolicy.findMany({
+    const policies = await db.attendancePolicy.findMany({
       where: tenantId ? { tenantId } : {},
       select: { tenantId: true, autoFinalizeTime: true },
     });
@@ -495,7 +502,7 @@ export class FinalizationService {
       }
 
       const [dailyRes, periodRes] = await Promise.all([
-        this.prisma.dailyAttendanceSession.updateMany({
+        db.dailyAttendanceSession.updateMany({
           where: {
             tenantId: policy.tenantId,
             date: today,
@@ -508,7 +515,7 @@ export class FinalizationService {
             autoFinalized: true,
           },
         }),
-        this.prisma.attendanceSession.updateMany({
+        db.attendanceSession.updateMany({
           where: {
             tenantId: policy.tenantId,
             date: today,
@@ -523,7 +530,7 @@ export class FinalizationService {
       ]);
 
       if (dailyRes.count > 0) {
-        await this.prisma.dailyAttendance.updateMany({
+        await db.dailyAttendance.updateMany({
           where: {
             tenantId: policy.tenantId,
             date: today,
@@ -538,7 +545,7 @@ export class FinalizationService {
       }
 
       if (dailyRes.count > 0 || periodRes.count > 0) {
-        await this.prisma.auditLog?.create({
+        await db.auditLog?.create({
           data: {
             tenantId: policy.tenantId,
             userId: null,

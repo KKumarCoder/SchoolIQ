@@ -117,8 +117,9 @@ export class EvaluationService {
   }
 
   private async resolveOwnedStudentIds(tenantId: string, actor: JwtPayload): Promise<string[]> {
+    const db = await this.prisma.forTenant(tenantId);
     const cleanEmail = (actor.email || '').trim().toLowerCase();
-    const students = await this.prisma.student.findMany({
+    const students = await db.student.findMany({
       where: {
         tenantId,
         OR: [
@@ -139,7 +140,7 @@ export class EvaluationService {
 
     // Fallback check against extendedProfile email for legacy enrolled records
     if (cleanEmail) {
-      const tenantStudents = await this.prisma.student.findMany({
+      const tenantStudents = await db.student.findMany({
         where: { tenantId },
         select: { id: true, extendedProfile: true },
       });
@@ -206,9 +207,10 @@ export class EvaluationService {
     examId: string,
     actor: JwtPayload
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
 
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       include: {
         subject: { select: { id: true, name: true, code: true } },
@@ -269,19 +271,19 @@ export class EvaluationService {
     await this.assertTeacherScope(tenantId, exam, actor);
 
     const [scanPages, scanJobs, evaluations, publications, revisions] = await Promise.all([
-      this.prisma.omrScanPage.findMany({
+      db.omrScanPage.findMany({
         where: { tenantId, examId },
         orderBy: [{ createdAt: 'desc' }, { pageIndex: 'asc' }],
         include: {
           responses: { orderBy: { printedQuestionNumber: 'asc' } },
         },
       }),
-      this.prisma.omrScanJob.findMany({
+      db.omrScanJob.findMany({
         where: { tenantId, examId },
         orderBy: { createdAt: 'desc' },
         take: 10,
       }),
-      this.prisma.examEvaluation.findMany({
+      db.examEvaluation.findMany({
         where: { tenantId, examId },
         orderBy: { version: 'desc' },
         include: {
@@ -306,11 +308,11 @@ export class EvaluationService {
           },
         },
       }),
-      this.prisma.resultPublication.findMany({
+      db.resultPublication.findMany({
         where: { tenantId, examId },
         orderBy: { version: 'desc' },
       }),
-      this.prisma.resultRevision.findMany({
+      db.resultRevision.findMany({
         where: { tenantId, examId },
         orderBy: { createdAt: 'desc' },
       }),
@@ -388,7 +390,7 @@ export class EvaluationService {
 
     const latestEvaluation = evaluations[0] || null;
     const pendingSubjectiveItems = latestEvaluation
-      ? await this.prisma.questionEvaluation.findMany({
+      ? await db.questionEvaluation.findMany({
           where: {
             tenantId,
             examEvaluationId: latestEvaluation.id,
@@ -493,9 +495,10 @@ export class EvaluationService {
       notes?: string;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
 
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       include: {
         sections: { orderBy: { orderIndex: 'asc' } },
@@ -568,7 +571,7 @@ export class EvaluationService {
     const anchorKey = masterFrozenKey || exam.answerKeys[0];
 
     // Prevent concurrent evaluation OR silent overwrite of published results
-    const activeLockOrDuplicate = await this.prisma.$transaction(async (tx) => {
+    const activeLockOrDuplicate = await db.$transaction(async (tx) => {
       const inFlight = await tx.examEvaluation.findFirst({
         where: {
           tenantId,
@@ -639,7 +642,7 @@ export class EvaluationService {
     });
 
     try {
-      const scanPages = await this.prisma.omrScanPage.findMany({
+      const scanPages = await db.omrScanPage.findMany({
         where: { tenantId, examId, status: { in: ['PROCESSED', 'ALIGNED'] } },
         orderBy: [{ createdAt: 'desc' }, { pageIndex: 'asc' }],
         include: { responses: { orderBy: { printedQuestionNumber: 'asc' } } },
@@ -848,7 +851,7 @@ export class EvaluationService {
         const studentStatus: EvaluationLifecycleStatus =
           aggregated.pendingSubjectiveCount > 0 ? 'RESULT_REVIEW' : 'EVALUATED';
 
-        await this.prisma.$transaction(async (tx) => {
+        await db.$transaction(async (tx) => {
           const createdStudentResult = await tx.studentExamResult.create({
             data: {
               tenantId,
@@ -961,7 +964,7 @@ export class EvaluationService {
           ? 'RESULT_REVIEW'
           : 'EVALUATED';
 
-      const completed = await this.prisma.examEvaluation.update({
+      const completed = await db.examEvaluation.update({
         where: { id: activeLockOrDuplicate.id },
         data: {
           status: finalStatus,
@@ -993,7 +996,7 @@ export class EvaluationService {
         },
       });
 
-      await this.prisma.auditLog?.create({
+      await db.auditLog?.create({
         data: {
           tenantId,
           userId: actor.sub || null,
@@ -1034,7 +1037,7 @@ export class EvaluationService {
 
       return { success: true, evaluation: completed, analytics };
     } catch (err: any) {
-      await this.prisma.examEvaluation
+      await db.examEvaluation
         .update({
           where: { id: activeLockOrDuplicate.id },
           data: {
@@ -1065,9 +1068,10 @@ export class EvaluationService {
       }>;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
 
-    const evaluation = await this.prisma.examEvaluation.findFirst({
+    const evaluation = await db.examEvaluation.findFirst({
       where: { id: evaluationId, tenantId },
       include: {
         exam: {
@@ -1095,7 +1099,7 @@ export class EvaluationService {
     }
 
     const ids = gradeInputs.map((g) => g.questionEvaluationId);
-    const existingRows = await this.prisma.questionEvaluation.findMany({
+    const existingRows = await db.questionEvaluation.findMany({
       where: {
         id: { in: ids },
         tenantId,
@@ -1106,7 +1110,7 @@ export class EvaluationService {
     const rowMap = new Map(existingRows.map((r) => [r.id, r]));
     const touchedResultIds = new Set<string>();
 
-    await this.prisma.$transaction(async (tx) => {
+    await db.$transaction(async (tx) => {
       for (const g of gradeInputs) {
         const qe = rowMap.get(g.questionEvaluationId);
         if (!qe) {
@@ -1286,10 +1290,10 @@ export class EvaluationService {
     });
 
     // Recompute parent ExamEvaluation summary & analytics
-    const refreshedResults = await this.prisma.studentExamResult.findMany({
+    const refreshedResults = await db.studentExamResult.findMany({
       where: { examEvaluationId: evaluationId },
     });
-    const refreshedQuestions = await this.prisma.questionEvaluation.findMany({
+    const refreshedQuestions = await db.questionEvaluation.findMany({
       where: { examEvaluationId: evaluationId },
     });
 
@@ -1314,7 +1318,7 @@ export class EvaluationService {
       }))
     );
 
-    const updatedEval = await this.prisma.examEvaluation.update({
+    const updatedEval = await db.examEvaluation.update({
       where: { id: evaluationId },
       data: {
         pendingSubjectiveCount: pendingSubjTotal,
@@ -1340,10 +1344,11 @@ export class EvaluationService {
     evaluationId: string,
     actor: JwtPayload
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     this.assertApprovalPermission(actor);
 
-    const evaluation = await this.prisma.examEvaluation.findFirst({
+    const evaluation = await db.examEvaluation.findFirst({
       where: { id: evaluationId, tenantId },
     });
     if (!evaluation) {
@@ -1362,7 +1367,7 @@ export class EvaluationService {
     }
 
     const now = new Date();
-    const approved = await this.prisma.$transaction(async (tx) => {
+    const approved = await db.$transaction(async (tx) => {
       await tx.studentExamResult.updateMany({
         where: { examEvaluationId: evaluationId, tenantId },
         data: {
@@ -1431,10 +1436,11 @@ export class EvaluationService {
     actor: JwtPayload,
     body?: { notes?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     this.assertApprovalPermission(actor);
 
-    const evaluation = await this.prisma.examEvaluation.findFirst({
+    const evaluation = await db.examEvaluation.findFirst({
       where: { id: evaluationId, tenantId },
       include: {
         studentResults: true,
@@ -1457,7 +1463,7 @@ export class EvaluationService {
       );
     }
 
-    const questionEvals = await this.prisma.questionEvaluation.findMany({
+    const questionEvals = await db.questionEvaluation.findMany({
       where: { examEvaluationId: evaluationId },
     });
     const analytics = computeExamAnalytics(
@@ -1478,7 +1484,7 @@ export class EvaluationService {
     );
 
     const now = new Date();
-    const result = await this.prisma.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       const priorPub = await tx.resultPublication.findFirst({
         where: { tenantId, examId: evaluation.examId, isActive: true },
         orderBy: { version: 'desc' },
@@ -1615,6 +1621,7 @@ export class EvaluationService {
       directResponses?: Record<string, Record<string, string>>;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     this.assertApprovalPermission(actor);
 
@@ -1625,7 +1632,7 @@ export class EvaluationService {
       );
     }
 
-    const latestPub = await this.prisma.resultPublication.findFirst({
+    const latestPub = await db.resultPublication.findFirst({
       where: { tenantId, examId, isActive: true },
       orderBy: { version: 'desc' },
     });
@@ -1642,7 +1649,7 @@ export class EvaluationService {
       notes: reason,
     });
 
-    const revision = await this.prisma.$transaction(async (tx) => {
+    const revision = await db.$transaction(async (tx) => {
       const rev = await tx.resultRevision.create({
         data: {
           tenantId,
@@ -1718,8 +1725,9 @@ export class EvaluationService {
     resultId: string,
     actor: JwtPayload
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const result = await this.prisma.studentExamResult.findFirst({
+    const result = await db.studentExamResult.findFirst({
       where: { id: resultId, tenantId },
       include: {
         exam: {
@@ -1762,8 +1770,9 @@ export class EvaluationService {
   }
 
   async getExamAnalytics(tenantId: string, examId: string, actor: JwtPayload, evaluationId?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       include: {
         subject: { select: { id: true, name: true, code: true } },
@@ -1774,8 +1783,8 @@ export class EvaluationService {
     await this.assertTeacherScope(tenantId, exam, actor);
 
     const targetEval = evaluationId
-      ? await this.prisma.examEvaluation.findFirst({ where: { id: evaluationId, examId, tenantId } })
-      : await this.prisma.examEvaluation.findFirst({
+      ? await db.examEvaluation.findFirst({ where: { id: evaluationId, examId, tenantId } })
+      : await db.examEvaluation.findFirst({
           where: { examId, tenantId },
           orderBy: { version: 'desc' },
         });
@@ -1790,8 +1799,8 @@ export class EvaluationService {
     }
 
     const [results, questionEvals] = await Promise.all([
-      this.prisma.studentExamResult.findMany({ where: { examEvaluationId: targetEval.id } }),
-      this.prisma.questionEvaluation.findMany({ where: { examEvaluationId: targetEval.id } }),
+      db.studentExamResult.findMany({ where: { examEvaluationId: targetEval.id } }),
+      db.questionEvaluation.findMany({ where: { examEvaluationId: targetEval.id } }),
     ]);
 
     const analytics = computeExamAnalytics(
@@ -1828,6 +1837,7 @@ export class EvaluationService {
     actor: JwtPayload,
     query?: { page?: string; limit?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const normalizedRole = String(actor.role || '').toUpperCase();
     const isStudentOrParent = normalizedRole === 'STUDENT' || normalizedRole === 'PARENT';
@@ -1857,8 +1867,8 @@ export class EvaluationService {
     }
 
     const [total, rows] = await Promise.all([
-      this.prisma.studentExamResult.count({ where }),
-      this.prisma.studentExamResult.findMany({
+      db.studentExamResult.count({ where }),
+      db.studentExamResult.findMany({
         where,
         orderBy: [{ percentage: 'desc' }, { obtainedMarks: 'desc' }, { publishedAt: 'desc' }],
         skip,
@@ -1947,10 +1957,11 @@ export class EvaluationService {
     resultId: string,
     actor: JwtPayload
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const ownedStudentIds = await this.resolveOwnedStudentIds(tenantId, actor);
 
-    const result = await this.prisma.studentExamResult.findFirst({
+    const result = await db.studentExamResult.findFirst({
       where: {
         id: resultId,
         tenantId,
@@ -2072,13 +2083,14 @@ export class EvaluationService {
     resultId: string,
     actor: JwtPayload
   ): Promise<{ filename: string; buffer: Buffer }> {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const isStudentOrParent = actor.role === 'STUDENT' || actor.role === 'PARENT';
     const ownedIds = isStudentOrParent
       ? await this.resolveOwnedStudentIds(tenantId, actor)
       : [];
 
-    const row = await this.prisma.studentExamResult.findFirst({
+    const row = await db.studentExamResult.findFirst({
       where: {
         id: resultId,
         tenantId,
@@ -2194,8 +2206,9 @@ export class EvaluationService {
     actor: JwtPayload,
     evaluationId?: string
   ): Promise<{ filename: string; buffer: Buffer }> {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       include: {
         tenant: { select: { name: true } },
@@ -2207,8 +2220,8 @@ export class EvaluationService {
     await this.assertTeacherScope(tenantId, exam, actor);
 
     const evaluation = evaluationId
-      ? await this.prisma.examEvaluation.findFirst({ where: { id: evaluationId, examId, tenantId } })
-      : await this.prisma.examEvaluation.findFirst({
+      ? await db.examEvaluation.findFirst({ where: { id: evaluationId, examId, tenantId } })
+      : await db.examEvaluation.findFirst({
           where: { examId, tenantId },
           orderBy: { version: 'desc' },
         });
@@ -2218,14 +2231,14 @@ export class EvaluationService {
     }
 
     const [results, questionEvals] = await Promise.all([
-      this.prisma.studentExamResult.findMany({
+      db.studentExamResult.findMany({
         where: { examEvaluationId: evaluation.id },
         orderBy: [{ obtainedMarks: 'desc' }],
         include: {
           student: { select: { firstName: true, lastName: true, admissionNo: true, rollNo: true } },
         },
       }),
-      this.prisma.questionEvaluation.findMany({
+      db.questionEvaluation.findMany({
         where: { examEvaluationId: evaluation.id },
       }),
     ]);

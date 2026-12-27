@@ -2,7 +2,7 @@ import {
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, type StudentRecordType } from '@prisma/client';
+import { Prisma, type PrismaClient, type StudentRecordType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EmailNotificationService } from '../notifications/email-notification.service.js';
 import {
@@ -162,7 +162,7 @@ function toOptionalNumber(raw?: string | number | null): number | null {
 }
 
 export async function executeStudentBulkImport(
-  prisma: PrismaService,
+  prisma: PrismaClient,
   notifications: EmailNotificationService | undefined,
   tenantId: string,
   body: BulkImportStudentsDto,

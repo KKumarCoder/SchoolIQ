@@ -140,7 +140,8 @@ export class MarksCalculationEngineService {
       teacherUserId?: string;
     }
   ) {
-    return this.prisma.studentMarkEntry.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    return db.studentMarkEntry.findMany({
       where: {
         tenantId,
         ...(filters.examCycleId ? { examCycleId: filters.examCycleId } : {}),
@@ -172,7 +173,8 @@ export class MarksCalculationEngineService {
     actorUserId: string,
     input: MarkEntryInput
   ) {
-    const cycle = await this.prisma.examCycle.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const cycle = await db.examCycle.findFirst({
       where: { id: input.examCycleId, tenantId },
       include: { pattern: true },
     });
@@ -217,7 +219,7 @@ export class MarksCalculationEngineService {
       }
     }
 
-    const existing = await this.prisma.studentMarkEntry.findUnique({
+    const existing = await db.studentMarkEntry.findUnique({
       where: {
         tenantId_examCycleId_studentId_subjectId: {
           tenantId,
@@ -241,7 +243,7 @@ export class MarksCalculationEngineService {
         ? roundMark((computed.value * weightPercent) / 100, 'ROUND_HALF_UP')
         : null;
 
-    const saved = await this.prisma.studentMarkEntry.upsert({
+    const saved = await db.studentMarkEntry.upsert({
       where: {
         tenantId_examCycleId_studentId_subjectId: {
           tenantId,
@@ -295,7 +297,7 @@ export class MarksCalculationEngineService {
       },
     });
 
-    await this.prisma.studentMarkCalculationAudit.create({
+    await db.studentMarkCalculationAudit.create({
       data: {
         tenantId,
         markEntryId: saved.id,
@@ -366,8 +368,9 @@ export class MarksCalculationEngineService {
     studentId: string,
     termKey = 'ANNUAL'
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const normalizedTerm = termKey.toUpperCase();
-    const student = await this.prisma.student.findFirst({
+    const student = await db.student.findFirst({
       where: { id: studentId, tenantId },
       select: {
         id: true,
@@ -379,7 +382,7 @@ export class MarksCalculationEngineService {
       return null;
     }
 
-    const entries = await this.prisma.studentMarkEntry.findMany({
+    const entries = await db.studentMarkEntry.findMany({
       where: {
         tenantId,
         academicSessionId,
@@ -394,7 +397,7 @@ export class MarksCalculationEngineService {
       },
     });
 
-    const gradingScheme = await this.prisma.gradingScheme.findFirst({
+    const gradingScheme = await db.gradingScheme.findFirst({
       where: { tenantId, academicSessionId, status: 'ACTIVE' },
       include: { slabs: { orderBy: { orderIndex: 'asc' } } },
       orderBy: [{ isDefault: 'desc' }, { updatedAt: 'desc' }],
@@ -514,14 +517,14 @@ export class MarksCalculationEngineService {
 
     // Auto-calculate attendance from DailyAttendance
     const [presentCount, totalAttendanceRows] = await Promise.all([
-      this.prisma.dailyAttendance.count({
+      db.dailyAttendance.count({
         where: {
           tenantId,
           studentId,
           status: { in: ['PRESENT', 'LATE', 'HALF_DAY'] },
         },
       }),
-      this.prisma.dailyAttendance.count({
+      db.dailyAttendance.count({
         where: { tenantId, studentId },
       }),
     ]);
@@ -531,7 +534,7 @@ export class MarksCalculationEngineService {
         ? roundMark((presentCount / totalAttendanceRows) * 100, 'ROUND_HALF_UP')
         : null;
 
-    const existingCard = await this.prisma.studentReportCard.findUnique({
+    const existingCard = await db.studentReportCard.findUnique({
       where: {
         tenantId_academicSessionId_studentId_termKey: {
           tenantId,
@@ -552,7 +555,7 @@ export class MarksCalculationEngineService {
       return existingCard;
     }
 
-    return this.prisma.studentReportCard.upsert({
+    return db.studentReportCard.upsert({
       where: {
         tenantId_academicSessionId_studentId_termKey: {
           tenantId,

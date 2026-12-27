@@ -66,6 +66,7 @@ export class ExamsService {
   ) { }
 
   async getCreationContext(tenantId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const [tenant, sessions, classes, subjects, studentCount] = await Promise.all([
       this.prisma.tenant.findUnique({
@@ -81,12 +82,12 @@ export class ExamsService {
           logoUrl: true,
         },
       }),
-      this.prisma.academicSession.findMany({
+      db.academicSession.findMany({
         where: { tenantId },
         orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
         select: { id: true, name: true, isCurrent: true },
       }),
-      this.prisma.class.findMany({
+      db.class.findMany({
         where: { tenantId },
         orderBy: [{ numericGrade: 'asc' }, { name: 'asc' }],
         include: {
@@ -96,12 +97,12 @@ export class ExamsService {
           },
         },
       }),
-      this.prisma.subject.findMany({
+      db.subject.findMany({
         where: { tenantId, isActive: true },
         orderBy: { name: 'asc' },
         select: { id: true, name: true, code: true },
       }),
-      this.prisma.student.count({ where: { tenantId, status: 'ACTIVE', recordType: 'REGULAR' } }),
+      db.student.count({ where: { tenantId, status: 'ACTIVE', recordType: 'REGULAR' } }),
     ]);
 
     if (!tenant) {
@@ -132,6 +133,7 @@ export class ExamsService {
     actor: JwtPayload,
     body: { className?: string; sectionName?: string; sessionName?: string; academicSessionId?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const className = (body?.className || '').trim();
     if (!className) {
@@ -139,7 +141,7 @@ export class ExamsService {
     }
     const sectionName = (body?.sectionName || 'A').trim() || 'A';
 
-    const created = await this.prisma.$transaction(async (tx) => {
+    const created = await db.$transaction(async (tx) => {
       const { branch, session } = await resolveOrCreateBranchAndSession(tx, tenantId, {
         academicSessionId: body?.academicSessionId,
         sessionName: body?.sessionName,
@@ -193,6 +195,7 @@ export class ExamsService {
       studentOnlyPublished?: boolean;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const { page, limit, skip } = sanitizePagination(query?.page, query?.limit);
     const where: any = { tenantId };
@@ -221,8 +224,8 @@ export class ExamsService {
     }
 
     const [total, exams] = await Promise.all([
-      this.prisma.exam.count({ where }),
-      this.prisma.exam.findMany({
+      db.exam.count({ where }),
+      db.exam.findMany({
         where,
         orderBy: [{ examDate: 'desc' }, { createdAt: 'desc' }],
         skip,
@@ -255,8 +258,9 @@ export class ExamsService {
   }
 
   async findByIdForStaff(tenantId: string, examId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       include: {
         academicSession: { select: { id: true, name: true } },
@@ -285,6 +289,7 @@ export class ExamsService {
   }
 
   async create(tenantId: string, actor: JwtPayload, body: any) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const title = (body?.title || '').trim();
     const academicSessionId = (body?.academicSessionId || '').trim();
@@ -328,20 +333,20 @@ export class ExamsService {
     }
 
     const [sessionRow, classRow, subjectRow, sectionRow] = await Promise.all([
-      this.prisma.academicSession.findFirst({
+      db.academicSession.findFirst({
         where: { id: academicSessionId, tenantId },
         select: { id: true },
       }),
-      this.prisma.class.findFirst({
+      db.class.findFirst({
         where: { id: classId, tenantId },
         select: { id: true },
       }),
-      this.prisma.subject.findFirst({
+      db.subject.findFirst({
         where: { id: subjectId, tenantId },
         select: { id: true },
       }),
       sectionId
-        ? this.prisma.section.findFirst({
+        ? db.section.findFirst({
           where: { id: sectionId, tenantId, classId },
           select: { id: true },
         })
@@ -363,7 +368,7 @@ export class ExamsService {
 
     const initialSections = Array.isArray(body?.sections) ? body.sections : [];
 
-    const created = await this.prisma.$transaction(async (tx) => {
+    const created = await db.$transaction(async (tx) => {
       const exam = await tx.exam.create({
         data: {
           tenantId,
@@ -450,8 +455,9 @@ export class ExamsService {
     actor: JwtPayload,
     body: any
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
     });
     if (!exam) {
@@ -507,7 +513,7 @@ export class ExamsService {
       nextType = candidate;
     }
 
-    const updated = await this.prisma.exam.update({
+    const updated = await db.exam.update({
       where: { id: examId },
       data: {
         title: nextTitle,
@@ -549,7 +555,7 @@ export class ExamsService {
       });
     }
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -568,6 +574,7 @@ export class ExamsService {
     actor: JwtPayload,
     body: { status?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const nextStatus = (body?.status || '').trim().toUpperCase() as ExamStatus;
     if (!VALID_EXAM_STATUSES.includes(nextStatus)) {
@@ -576,7 +583,7 @@ export class ExamsService {
       );
     }
 
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
     });
     if (!exam) {
@@ -601,7 +608,7 @@ export class ExamsService {
 
     const shouldLockAndFreeze = nextStatus === 'FINALIZED' || nextStatus === 'PUBLISHED';
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const updated = await db.$transaction(async (tx) => {
       if (nextStatus === 'DRAFT') {
         await tx.paperSet.updateMany({
           where: { examId, tenantId },
@@ -676,8 +683,9 @@ export class ExamsService {
   }
 
   async addSection(tenantId: string, examId: string, actor: JwtPayload, body: any) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({ where: { id: examId, tenantId } });
+    const exam = await db.exam.findFirst({ where: { id: examId, tenantId } });
     if (!exam) throw new NotFoundException(`Exam "${examId}" not found for this school.`);
     if (exam.status !== 'DRAFT') {
       throw new ConflictException('Sections can only be added while exam is in DRAFT status.');
@@ -689,7 +697,7 @@ export class ExamsService {
       throw new BadRequestException('Section code and title are required.');
     }
 
-    const existing = await this.prisma.examSection.findUnique({
+    const existing = await db.examSection.findUnique({
       where: { examId_code: { examId, code } },
       select: { id: true },
     });
@@ -697,7 +705,7 @@ export class ExamsService {
       throw new ConflictException(`Section "${code}" already exists in this exam.`);
     }
 
-    const section = await this.prisma.examSection.create({
+    const section = await db.examSection.create({
       data: {
         tenantId,
         examId,
@@ -723,7 +731,7 @@ export class ExamsService {
       });
     }
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -737,8 +745,9 @@ export class ExamsService {
   }
 
   async addQuestionToExam(tenantId: string, examId: string, actor: JwtPayload, body: any) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({ where: { id: examId, tenantId } });
+    const exam = await db.exam.findFirst({ where: { id: examId, tenantId } });
     if (!exam) throw new NotFoundException(`Exam "${examId}" not found for this school.`);
     if (exam.status !== 'DRAFT') {
       throw new ConflictException('Questions can only be added while exam is in DRAFT status.');
@@ -751,8 +760,8 @@ export class ExamsService {
     }
 
     const [section, question] = await Promise.all([
-      this.prisma.examSection.findFirst({ where: { id: sectionId, examId, tenantId } }),
-      this.prisma.question.findFirst({ where: { id: questionId, tenantId } }),
+      db.examSection.findFirst({ where: { id: sectionId, examId, tenantId } }),
+      db.question.findFirst({ where: { id: questionId, tenantId } }),
     ]);
 
     if (!section) {
@@ -769,7 +778,7 @@ export class ExamsService {
       true
     );
 
-    const mapped = await this.prisma.$transaction(async (tx) => {
+    const mapped = await db.$transaction(async (tx) => {
       const existingCount = await tx.examQuestion.count({ where: { examId } });
       const questionNumber = body?.questionNumber
         ? Math.floor(assertPositiveNumber(body.questionNumber, 'questionNumber'))
@@ -835,14 +844,15 @@ export class ExamsService {
     actor: JwtPayload,
     body: { marks?: number; negativeMarks?: number; isOptional?: boolean; sectionId?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({ where: { id: examId, tenantId } });
+    const exam = await db.exam.findFirst({ where: { id: examId, tenantId } });
     if (!exam) throw new NotFoundException(`Exam "${examId}" not found for this school.`);
     if (exam.status !== 'DRAFT') {
       throw new ConflictException('Questions can only be edited while exam is in DRAFT status.');
     }
 
-    const existing = await this.prisma.examQuestion.findFirst({
+    const existing = await db.examQuestion.findFirst({
       where: { id: examQuestionId, examId, tenantId },
     });
     if (!existing) {
@@ -851,14 +861,14 @@ export class ExamsService {
 
     const nextSectionId = body?.sectionId?.trim() || existing.sectionId;
     if (nextSectionId !== existing.sectionId) {
-      const targetSec = await this.prisma.examSection.findFirst({
+      const targetSec = await db.examSection.findFirst({
         where: { id: nextSectionId, examId, tenantId },
         select: { id: true },
       });
       if (!targetSec) throw new NotFoundException(`Section "${nextSectionId}" not found.`);
     }
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const updated = await db.$transaction(async (tx) => {
       const row = await tx.examQuestion.update({
         where: { id: examQuestionId },
         data: {
@@ -910,8 +920,9 @@ export class ExamsService {
     actor: JwtPayload,
     body: { items?: Array<{ examQuestionId: string; sectionId?: string }> }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({ where: { id: examId, tenantId } });
+    const exam = await db.exam.findFirst({ where: { id: examId, tenantId } });
     if (!exam) throw new NotFoundException(`Exam "${examId}" not found for this school.`);
     if (exam.status !== 'DRAFT') {
       throw new ConflictException('Questions can only be reordered while exam is in DRAFT status.');
@@ -922,7 +933,7 @@ export class ExamsService {
       throw new BadRequestException('items array is required to reorder exam questions.');
     }
 
-    const existingQuestions = await this.prisma.examQuestion.findMany({
+    const existingQuestions = await db.examQuestion.findMany({
       where: { examId, tenantId },
       select: { id: true, sectionId: true },
     });
@@ -935,7 +946,7 @@ export class ExamsService {
       }
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    await db.$transaction(async (tx) => {
       // Shift questionNumber temporarily to negative offsets to avoid unique constraint collisions
       for (let i = 0; i < items.length; i += 1) {
         await tx.examQuestion.update({
@@ -991,21 +1002,22 @@ export class ExamsService {
     examQuestionId: string,
     actor: JwtPayload
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({ where: { id: examId, tenantId } });
+    const exam = await db.exam.findFirst({ where: { id: examId, tenantId } });
     if (!exam) throw new NotFoundException(`Exam "${examId}" not found for this school.`);
     if (exam.status !== 'DRAFT') {
       throw new ConflictException('Questions can only be removed while exam is in DRAFT status.');
     }
 
-    const target = await this.prisma.examQuestion.findFirst({
+    const target = await db.examQuestion.findFirst({
       where: { id: examQuestionId, examId, tenantId },
     });
     if (!target) {
       throw new NotFoundException(`ExamQuestion "${examQuestionId}" not found in this exam.`);
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    await db.$transaction(async (tx) => {
       await tx.examQuestion.delete({ where: { id: examQuestionId } });
 
       const remaining = await tx.examQuestion.findMany({
@@ -1054,8 +1066,9 @@ export class ExamsService {
     actor: JwtPayload,
     body: { setCodes?: string[]; shuffleQuestions?: boolean; shuffleOptions?: boolean }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       include: {
         examQuestions: {
@@ -1082,7 +1095,7 @@ export class ExamsService {
         ? body.setCodes.map((s) => s.trim().toUpperCase()).filter(Boolean)
         : ['A', 'B', 'C', 'D'];
 
-    const results = await this.prisma.$transaction(async (tx) => {
+    const results = await db.$transaction(async (tx) => {
       const saved: any[] = [];
       for (let idx = 0; idx < setCodes.length; idx += 1) {
         const setCode = setCodes[idx];
@@ -1147,14 +1160,15 @@ export class ExamsService {
   }
 
   async getAnswerKeys(tenantId: string, examId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       select: { id: true, title: true, isAnswerKeyFrozen: true },
     });
     if (!exam) throw new NotFoundException(`Exam "${examId}" not found for this school.`);
 
-    const answerKeys = await this.prisma.answerKey.findMany({
+    const answerKeys = await db.answerKey.findMany({
       where: { examId, tenantId },
       orderBy: [{ isActive: 'desc' }, { version: 'desc' }],
       include: {
@@ -1186,8 +1200,9 @@ export class ExamsService {
       }>;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       include: { examQuestions: true },
     });
@@ -1195,7 +1210,7 @@ export class ExamsService {
 
     const paperSetId = body?.paperSetId?.trim() || null;
     if (paperSetId) {
-      const ps = await this.prisma.paperSet.findFirst({
+      const ps = await db.paperSet.findFirst({
         where: { id: paperSetId, examId, tenantId },
         select: { id: true },
       });
@@ -1218,7 +1233,7 @@ export class ExamsService {
       }
     }
 
-    const activeExisting = await this.prisma.answerKey.findFirst({
+    const activeExisting = await db.answerKey.findFirst({
       where: { examId, tenantId, paperSetId, isActive: true },
       orderBy: { version: 'desc' },
     });
@@ -1241,7 +1256,7 @@ export class ExamsService {
       }
     }
 
-    const savedKey = await this.prisma.$transaction(async (tx) => {
+    const savedKey = await db.$transaction(async (tx) => {
       if (activeExisting && !activeExisting.isFrozen && !body?.createRevision) {
         await tx.answerKeyEntry.deleteMany({ where: { answerKeyId: activeExisting.id } });
         const updated = await tx.answerKey.update({
@@ -1375,15 +1390,16 @@ export class ExamsService {
     answerKeyId: string,
     actor: JwtPayload
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const key = await this.prisma.answerKey.findFirst({
+    const key = await db.answerKey.findFirst({
       where: { id: answerKeyId, examId, tenantId },
     });
     if (!key) {
       throw new NotFoundException(`AnswerKey "${answerKeyId}" not found for this exam.`);
     }
 
-    const frozen = await this.prisma.$transaction(async (tx) => {
+    const frozen = await db.$transaction(async (tx) => {
       const updated = await tx.answerKey.update({
         where: { id: answerKeyId },
         data: {
@@ -1435,8 +1451,9 @@ export class ExamsService {
     examId: string,
     query: { page?: string; limit?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       select: { id: true },
     });
@@ -1445,8 +1462,8 @@ export class ExamsService {
     const { page, limit, skip } = sanitizePagination(query?.page, query?.limit);
     const where = { tenantId, examId };
     const [total, assignments] = await Promise.all([
-      this.prisma.studentExam.count({ where }),
-      this.prisma.studentExam.findMany({
+      db.studentExam.count({ where }),
+      db.studentExam.findMany({
         where,
         orderBy: { assignedAt: 'desc' },
         skip,
@@ -1505,8 +1522,9 @@ export class ExamsService {
     sectionId?: string,
     scope?: string
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       include: {
         class: {
@@ -1531,7 +1549,7 @@ export class ExamsService {
 
     const students =
       showExpoOnly || showAllSchool || targetSectionIds.length > 0
-        ? await this.prisma.student.findMany({
+        ? await db.student.findMany({
           where: {
             tenantId,
             recordType: showExpoOnly ? 'EXAM_CANDIDATE' : 'REGULAR',
@@ -1576,8 +1594,9 @@ export class ExamsService {
       seatPrefix?: string;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       include: {
         class: { select: { sections: { select: { id: true } } } },
@@ -1588,7 +1607,7 @@ export class ExamsService {
 
     const paperSetId = body?.paperSetId?.trim() || null;
     if (paperSetId) {
-      const ps = await this.prisma.paperSet.findFirst({
+      const ps = await db.paperSet.findFirst({
         where: { id: paperSetId, examId, tenantId },
         select: { id: true },
       });
@@ -1598,7 +1617,7 @@ export class ExamsService {
     let targetStudents: Array<{ id: string }> = [];
     if (Array.isArray(body?.studentIds) && body.studentIds.length > 0) {
       const requestedIds = Array.from(new Set(body.studentIds.map((s) => s.trim()).filter(Boolean)));
-      targetStudents = await this.prisma.student.findMany({
+      targetStudents = await db.student.findMany({
         where: { tenantId, id: { in: requestedIds } },
         orderBy: [{ rollNo: 'asc' }, { admissionNo: 'asc' }],
         select: { id: true },
@@ -1607,7 +1626,7 @@ export class ExamsService {
         throw new NotFoundException('One or more selected students do not belong to this school.');
       }
     } else if (body?.sectionId?.trim()) {
-      targetStudents = await this.prisma.student.findMany({
+      targetStudents = await db.student.findMany({
         where: {
           tenantId,
           sectionId: body.sectionId.trim(),
@@ -1621,7 +1640,7 @@ export class ExamsService {
       const secIds = exam.sectionId
         ? [exam.sectionId]
         : (exam.class?.sections || []).map((s) => s.id);
-      targetStudents = await this.prisma.student.findMany({
+      targetStudents = await db.student.findMany({
         where: {
           tenantId,
           sectionId: { in: secIds },
@@ -1642,7 +1661,7 @@ export class ExamsService {
     const availableSets = exam.paperSets || [];
     const useDistribution = Boolean(body?.distributePaperSets) && !paperSetId && availableSets.length > 0;
 
-    const assigned = await this.prisma.$transaction(async (tx) => {
+    const assigned = await db.$transaction(async (tx) => {
       const rows = [];
       for (let i = 0; i < targetStudents.length; i += 1) {
         const student = targetStudents[i];
@@ -1727,6 +1746,7 @@ export class ExamsService {
     tenantId: string,
     query: { campaign?: string; search?: string } = {}
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const where: any = {
       tenantId,
@@ -1747,7 +1767,7 @@ export class ExamsService {
       ];
     }
 
-    const candidates = await this.prisma.student.findMany({
+    const candidates = await db.student.findMany({
       where,
       orderBy: [{ createdAt: 'desc' }, { admissionNo: 'asc' }],
       take: 500,
@@ -1828,8 +1848,9 @@ export class ExamsService {
     actor: JwtPayload,
     body?: { className?: string; sectionName?: string; admissionNo?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const existing = await this.prisma.student.findFirst({
+    const existing = await db.student.findFirst({
       where: { id: studentId, tenantId },
       include: { section: { include: { class: true } } },
     });
@@ -1840,7 +1861,7 @@ export class ExamsService {
       throw new ConflictException('Student is already an enrolled REGULAR student.');
     }
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const updated = await db.$transaction(async (tx) => {
       let targetSectionId = existing.sectionId;
       let resolvedClassName = existing.section?.class?.name || '';
       let resolvedSectionName = existing.section?.name || 'A';
@@ -1930,8 +1951,9 @@ export class ExamsService {
    * NEVER selects or exposes AnswerKey, AnswerKeyEntry, QuestionOption.isCorrect, or Question.explanation.
    */
   async getStudentSafePaper(tenantId: string, examId: string, actor: JwtPayload) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: {
         id: examId,
         tenantId,
@@ -2003,7 +2025,7 @@ export class ExamsService {
       );
     }
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -2077,6 +2099,7 @@ export class ExamsService {
       resultCardTemplate?: string | null;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
 
     const updateData: Record<string, any> = {
@@ -2119,7 +2142,7 @@ export class ExamsService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -2239,6 +2262,7 @@ export class ExamsService {
       adminImage?: string | null;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const existing = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
       select: { id: true, systemSettings: true },
@@ -2380,7 +2404,7 @@ export class ExamsService {
       });
     }
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -2474,6 +2498,7 @@ export class ExamsService {
       classes: Array<{ classId: string; className: string }>;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const email = String(body.email || '').trim().toLowerCase();
     const teacherName = String(body.teacherName || '').trim();
     const password = String(body.password || '');
@@ -2493,7 +2518,7 @@ export class ExamsService {
 
     const [tenant, exam] = await Promise.all([
       this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true, schoolCode: true } }),
-      this.prisma.exam.findFirst({ where: { id: body.examId, tenantId }, select: { id: true, title: true, examDate: true } }),
+      db.exam.findFirst({ where: { id: body.examId, tenantId }, select: { id: true, title: true, examDate: true } }),
     ]);
     if (!exam) throw new NotFoundException('Selected exam not found.');
 
@@ -2544,7 +2569,7 @@ export class ExamsService {
     });
 
     for (const cls of body.classes) {
-      await this.prisma.omrTeacherDuty.upsert({
+      await db.omrTeacherDuty.upsert({
         where: {
           tenantId_examId_classId_teacherId: {
             tenantId,
@@ -2637,7 +2662,8 @@ export class ExamsService {
   }
 
   async getMyOmrDuties(tenantId: string, actor: JwtPayload) {
-    const duties = await this.prisma.omrTeacherDuty.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const duties = await db.omrTeacherDuty.findMany({
       where: { tenantId, teacherId: actor.sub },
       orderBy: { createdAt: 'desc' },
     });
@@ -2647,11 +2673,11 @@ export class ExamsService {
 
     const examIds = Array.from(new Set(duties.map((d) => d.examId)));
     const [exams, studentExams, scanPages] = await Promise.all([
-      this.prisma.exam.findMany({
+      db.exam.findMany({
         where: { id: { in: examIds }, tenantId },
         select: { id: true, title: true, examDate: true },
       }),
-      this.prisma.studentExam.findMany({
+      db.studentExam.findMany({
         where: { tenantId, examId: { in: examIds } },
         select: {
           examId: true,
@@ -2659,7 +2685,7 @@ export class ExamsService {
           student: { select: { section: { select: { classId: true } } } },
         },
       }),
-      this.prisma.omrScanPage.findMany({
+      db.omrScanPage.findMany({
         where: {
           tenantId,
           examId: { in: examIds },
@@ -2713,19 +2739,20 @@ export class ExamsService {
   }
 
   async getAdminOmrDutyTracker(tenantId: string, examId?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const where: any = { tenantId };
     if (examId) where.examId = examId;
     const [duties, classes, studentExams, scanPages] = await Promise.all([
-      this.prisma.omrTeacherDuty.findMany({
+      db.omrTeacherDuty.findMany({
         where,
         orderBy: [{ className: 'asc' }, { createdAt: 'desc' }],
       }),
-      this.prisma.class.findMany({
+      db.class.findMany({
         where: { tenantId },
         orderBy: { name: 'asc' },
         select: { id: true, name: true },
       }),
-      this.prisma.studentExam.findMany({
+      db.studentExam.findMany({
         where: { tenantId, ...(examId ? { examId } : {}) },
         select: {
           examId: true,
@@ -2739,7 +2766,7 @@ export class ExamsService {
           },
         },
       }),
-      this.prisma.omrScanPage.findMany({
+      db.omrScanPage.findMany({
         where: {
           tenantId,
           ...(examId ? { examId } : {}),
@@ -2830,12 +2857,13 @@ export class ExamsService {
     dutyId: string,
     body: { classId?: string; className?: string; teacherName?: string }
   ) {
-    const existing = await this.prisma.omrTeacherDuty.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const existing = await db.omrTeacherDuty.findFirst({
       where: { id: dutyId, tenantId },
     });
     if (!existing) throw new NotFoundException('Duty record not found.');
 
-    const updated = await this.prisma.omrTeacherDuty.update({
+    const updated = await db.omrTeacherDuty.update({
       where: { id: dutyId },
       data: {
         ...(body.classId ? { classId: body.classId } : {}),
@@ -2847,7 +2875,8 @@ export class ExamsService {
   }
 
   async toggleTeacherActive(tenantId: string, teacherId: string, isActive: boolean) {
-    const duty = await this.prisma.omrTeacherDuty.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const duty = await db.omrTeacherDuty.findFirst({
       where: { tenantId, teacherId },
     });
     if (!duty) throw new NotFoundException('Teacher not found in this school.');
@@ -2860,10 +2889,11 @@ export class ExamsService {
   }
 
   async resetTeacherPassword(tenantId: string, teacherId: string, newPassword: string) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!newPassword || newPassword.length < 4) {
       throw new BadRequestException('Password must be at least 4 characters.');
     }
-    const duty = await this.prisma.omrTeacherDuty.findFirst({
+    const duty = await db.omrTeacherDuty.findFirst({
       where: { tenantId, teacherId },
     });
     if (!duty) throw new NotFoundException('Teacher not found in this school.');
@@ -2953,11 +2983,12 @@ Ensure exactly one option has isCorrect: true per question.`;
   }
 
   async deleteExamSection(tenantId: string, sectionId: string) {
-    const sec = await this.prisma.examSection.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const sec = await db.examSection.findFirst({
       where: { id: sectionId, tenantId },
     });
     if (!sec) throw new NotFoundException('Section not found.');
-    await this.prisma.examSection.delete({ where: { id: sectionId } });
+    await db.examSection.delete({ where: { id: sectionId } });
     return { success: true };
   }
 }

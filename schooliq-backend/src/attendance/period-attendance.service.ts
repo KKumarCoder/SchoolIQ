@@ -54,8 +54,9 @@ export class PeriodAttendanceService {
       date: Date;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (params.timetablePeriodId?.trim()) {
-      const period = await this.prisma.timetablePeriod.findFirst({
+      const period = await db.timetablePeriod.findFirst({
         where: { id: params.timetablePeriodId.trim(), tenantId },
         include: {
           subject: { select: { id: true, name: true, code: true } },
@@ -68,7 +69,7 @@ export class PeriodAttendanceService {
     }
 
     const dayOfWeek = isoDayOfWeek(params.date);
-    const activeTimetable = await this.prisma.timetable.findFirst({
+    const activeTimetable = await db.timetable.findFirst({
       where: { tenantId, isActive: true },
       orderBy: { validFrom: 'desc' },
       select: { id: true },
@@ -78,7 +79,7 @@ export class PeriodAttendanceService {
       throw new NotFoundException('No active timetable found for this school.');
     }
 
-    const period = await this.prisma.timetablePeriod.findFirst({
+    const period = await db.timetablePeriod.findFirst({
       where: {
         tenantId,
         timetableId: activeTimetable.id,
@@ -111,9 +112,10 @@ export class PeriodAttendanceService {
     sectionId: string,
     subjectId: string
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (ADMIN_ROLES.has((actor.role || '').toUpperCase())) return;
 
-    const totalAllocs = await this.prisma.teacherAllocation.count({
+    const totalAllocs = await db.teacherAllocation.count({
       where: { tenantId, timetableId },
     });
     if (totalAllocs === 0) return; // No allocations configured yet for this timetable
@@ -126,7 +128,7 @@ export class PeriodAttendanceService {
       throw new ForbiddenException('Active school staff membership is required.');
     }
 
-    const alloc = await this.prisma.teacherAllocation.findFirst({
+    const alloc = await db.teacherAllocation.findFirst({
       where: {
         tenantId,
         timetableId,
@@ -153,6 +155,7 @@ export class PeriodAttendanceService {
       subjectId?: string;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!query.sectionId?.trim()) {
       throw new BadRequestException('sectionId is required.');
     }
@@ -160,14 +163,14 @@ export class PeriodAttendanceService {
     const dayOfWeek = isoDayOfWeek(targetDate);
 
     // Fetch all periods for the section on that day so the UI can show a period selector
-    const activeTimetable = await this.prisma.timetable.findFirst({
+    const activeTimetable = await db.timetable.findFirst({
       where: { tenantId, isActive: true },
       orderBy: { validFrom: 'desc' },
       select: { id: true, name: true },
     });
 
     const dayPeriods = activeTimetable
-      ? await this.prisma.timetablePeriod.findMany({
+      ? await db.timetablePeriod.findMany({
           where: {
             tenantId,
             timetableId: activeTimetable.id,
@@ -179,7 +182,7 @@ export class PeriodAttendanceService {
         })
       : [];
 
-    const students = await this.prisma.student.findMany({
+    const students = await db.student.findMany({
       where: {
         tenantId,
         sectionId: query.sectionId.trim(),
@@ -202,7 +205,7 @@ export class PeriodAttendanceService {
       selectedPeriod =
         dayPeriods.find((p) => p.id === query.timetablePeriodId?.trim()) || null;
       if (!selectedPeriod) {
-        selectedPeriod = await this.prisma.timetablePeriod.findFirst({
+        selectedPeriod = await db.timetablePeriod.findFirst({
           where: { id: query.timetablePeriodId.trim(), tenantId },
           include: { subject: { select: { id: true, name: true, code: true } } },
         });
@@ -238,7 +241,7 @@ export class PeriodAttendanceService {
     }
 
     const [session, existingMarks] = await Promise.all([
-      this.prisma.attendanceSession.findUnique({
+      db.attendanceSession.findUnique({
         where: {
           tenantId_sectionId_subjectId_date_periodNumber: {
             tenantId,
@@ -249,7 +252,7 @@ export class PeriodAttendanceService {
           },
         },
       }),
-      this.prisma.periodAttendance.findMany({
+      db.periodAttendance.findMany({
         where: {
           tenantId,
           sectionId: selectedPeriod.sectionId,
@@ -292,6 +295,7 @@ export class PeriodAttendanceService {
     actor: JwtPayload,
     dto: MarkPeriodAttendanceDto
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!dto.sectionId?.trim()) {
       throw new BadRequestException('sectionId is required.');
     }
@@ -316,7 +320,7 @@ export class PeriodAttendanceService {
       period.subjectId
     );
 
-    const existingSession = await this.prisma.attendanceSession.findUnique({
+    const existingSession = await db.attendanceSession.findUnique({
       where: {
         tenantId_sectionId_subjectId_date_periodNumber: {
           tenantId,
@@ -340,7 +344,7 @@ export class PeriodAttendanceService {
 
     // Verify all studentIds belong to this tenant & section
     const studentIds = dto.records.map((r) => r.studentId);
-    const validStudents = await this.prisma.student.findMany({
+    const validStudents = await db.student.findMany({
       where: {
         tenantId,
         sectionId: period.sectionId,
@@ -359,7 +363,7 @@ export class PeriodAttendanceService {
     const nextStatus = dto.submitSession ? 'SUBMITTED' : existingSession?.status === 'FINALIZED' ? 'FINALIZED' : 'DRAFT';
     const actorLabel = actor.name || actor.email || 'Teacher';
 
-    const session = await this.prisma.attendanceSession.upsert({
+    const session = await db.attendanceSession.upsert({
       where: {
         tenantId_sectionId_subjectId_date_periodNumber: {
           tenantId,
@@ -391,10 +395,10 @@ export class PeriodAttendanceService {
     });
 
     const source = isAdmin ? 'ADMIN_ENTRY' : 'TEACHER_MANUAL';
-    await this.prisma.$transaction(
+    await db.$transaction(
       dto.records.map((rec) => {
         const normalized = normalizeAttendanceStatus(rec.status);
-        return this.prisma.periodAttendance.upsert({
+        return db.periodAttendance.upsert({
           where: {
             tenantId_studentId_date_periodNumber_subjectId: {
               tenantId,
@@ -442,7 +446,7 @@ export class PeriodAttendanceService {
       });
     }
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -477,8 +481,9 @@ export class PeriodAttendanceService {
     actor: JwtPayload,
     params: { sectionId: string; date?: string; overwriteManual?: boolean }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const targetDate = parseDateOnly(params.date);
-    const periodRows = await this.prisma.periodAttendance.findMany({
+    const periodRows = await db.periodAttendance.findMany({
       where: {
         tenantId,
         sectionId: params.sectionId,
@@ -498,7 +503,7 @@ export class PeriodAttendanceService {
       byStudent.set(row.studentId, list);
     }
 
-    const existingDaily = await this.prisma.dailyAttendance.findMany({
+    const existingDaily = await db.dailyAttendance.findMany({
       where: {
         tenantId,
         date: targetDate,
@@ -545,7 +550,7 @@ export class PeriodAttendanceService {
         computedStatus = 'LATE';
       }
 
-      await this.prisma.dailyAttendance.upsert({
+      await db.dailyAttendance.upsert({
         where: {
           tenantId_studentId_date: {
             tenantId,
@@ -578,20 +583,21 @@ export class PeriodAttendanceService {
     tenantId: string,
     query: { sectionId: string; date?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!query.sectionId?.trim()) {
       throw new BadRequestException('sectionId is required.');
     }
     const targetDate = parseDateOnly(query.date);
     const dayOfWeek = isoDayOfWeek(targetDate);
 
-    const activeTimetable = await this.prisma.timetable.findFirst({
+    const activeTimetable = await db.timetable.findFirst({
       where: { tenantId, isActive: true },
       orderBy: { validFrom: 'desc' },
       select: { id: true, name: true },
     });
 
     const [students, periods, sessions, records] = await Promise.all([
-      this.prisma.student.findMany({
+      db.student.findMany({
         where: {
           tenantId,
           sectionId: query.sectionId.trim(),
@@ -608,7 +614,7 @@ export class PeriodAttendanceService {
         },
       }),
       activeTimetable
-        ? this.prisma.timetablePeriod.findMany({
+        ? db.timetablePeriod.findMany({
             where: {
               tenantId,
               timetableId: activeTimetable.id,
@@ -619,14 +625,14 @@ export class PeriodAttendanceService {
             include: { subject: { select: { id: true, name: true, code: true } } },
           })
         : Promise.resolve([]),
-      this.prisma.attendanceSession.findMany({
+      db.attendanceSession.findMany({
         where: {
           tenantId,
           sectionId: query.sectionId.trim(),
           date: targetDate,
         },
       }),
-      this.prisma.periodAttendance.findMany({
+      db.periodAttendance.findMany({
         where: {
           tenantId,
           sectionId: query.sectionId.trim(),
@@ -678,10 +684,11 @@ export class PeriodAttendanceService {
     tenantId: string,
     query: { sectionId?: string; subjectId?: string; startDate?: string; endDate?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const start = parseDateOnly(query.startDate || isoDate(new Date(Date.now() - 30 * 86400000)));
     const end = parseDateOnly(query.endDate);
 
-    const rows = await this.prisma.periodAttendance.findMany({
+    const rows = await db.periodAttendance.findMany({
       where: {
         tenantId,
         date: { gte: start, lte: end },

@@ -10,6 +10,7 @@ export class AttendanceAnalyticsService {
     tenantId: string,
     query: { days?: number; date?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const endDate = parseDateOnly(query.date);
     const days = Math.min(90, Math.max(7, Number(query.days) || 30));
     const startDate = addDays(endDate, -(days - 1));
@@ -17,8 +18,8 @@ export class AttendanceAnalyticsService {
 
     const [policy, sections, records, dailySessions, periodSessions, students] =
       await Promise.all([
-        this.prisma.attendancePolicy.findUnique({ where: { tenantId } }),
-        this.prisma.section.findMany({
+        db.attendancePolicy.findUnique({ where: { tenantId } }),
+        db.section.findMany({
           where: { tenantId },
           orderBy: [{ class: { numericGrade: 'asc' } }, { name: 'asc' }],
           include: {
@@ -30,7 +31,7 @@ export class AttendanceAnalyticsService {
             },
           },
         }),
-        this.prisma.dailyAttendance.findMany({
+        db.dailyAttendance.findMany({
           where: {
             tenantId,
             date: { gte: startDate, lte: endDate },
@@ -42,17 +43,17 @@ export class AttendanceAnalyticsService {
             student: { select: { sectionId: true } },
           },
         }),
-        this.prisma.dailyAttendanceSession.findMany({
+        db.dailyAttendanceSession.findMany({
           where: { tenantId, date: endDate },
         }),
-        this.prisma.attendanceSession.findMany({
+        db.attendanceSession.findMany({
           where: { tenantId, date: endDate },
           include: {
             subject: { select: { name: true, code: true } },
             section: { select: { name: true, class: { select: { name: true } } } },
           },
         }),
-        this.prisma.student.findMany({
+        db.student.findMany({
           where: { tenantId, status: 'ACTIVE', recordType: 'REGULAR' },
           select: {
             id: true,

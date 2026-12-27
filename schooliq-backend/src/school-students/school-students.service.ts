@@ -56,6 +56,7 @@ export class SchoolStudentsService {
   ) { }
 
   async getRegistrationMeta(tenantId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const [tenant, branches, sessions, classes, students, sectionRecordCounts] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: tenantId },
@@ -69,17 +70,17 @@ export class SchoolStudentsService {
           systemSettings: true,
         },
       }),
-      this.prisma.branch.findMany({
+      db.branch.findMany({
         where: { tenantId },
         orderBy: [{ isMain: 'desc' }, { name: 'asc' }],
         select: { id: true, name: true, code: true, isMain: true },
       }),
-      this.prisma.academicSession.findMany({
+      db.academicSession.findMany({
         where: { tenantId },
         orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
         select: { id: true, name: true, isCurrent: true },
       }),
-      this.prisma.class.findMany({
+      db.class.findMany({
         where: { tenantId },
         orderBy: [{ numericGrade: 'asc' }, { name: 'asc' }],
         include: {
@@ -89,7 +90,7 @@ export class SchoolStudentsService {
           },
         },
       }),
-      this.prisma.student.findMany({
+      db.student.findMany({
         where: { tenantId, recordType: 'REGULAR' },
         orderBy: { createdAt: 'desc' },
         select: {
@@ -99,12 +100,12 @@ export class SchoolStudentsService {
           extendedProfile: true,
         },
       }),
-      typeof this.prisma.student?.groupBy === 'function'
-        ? this.prisma.student.groupBy({
-            by: ['sectionId', 'recordType'],
-            where: { tenantId },
-            _count: { _all: true },
-          })
+      typeof db.student?.groupBy === 'function'
+        ? db.student.groupBy({
+          by: ['sectionId', 'recordType'],
+          where: { tenantId },
+          _count: { _all: true },
+        })
         : Promise.resolve([]),
     ]);
 
@@ -249,6 +250,7 @@ export class SchoolStudentsService {
   }
 
   async directAdmission(tenantId: string, body: any, actorName: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const studentName = (body?.studentName || body?.name || '').trim();
     const fatherName = (body?.fatherName || body?.fName || '').trim();
     const guardianMobile = (body?.guardianMobile || body?.guardianMob || '').trim();
@@ -278,7 +280,7 @@ export class SchoolStudentsService {
     const preferredAdmNo = (body?.admissionNo || '').trim();
     const enquiryIdInput = (body?.enquiryId || '').trim() || null;
 
-    const enrolled = await this.prisma.$transaction(
+    const enrolled = await db.$transaction(
       async (tx) => {
         if (preferredAdmNo) {
           const duplicate = await tx.student.findUnique({
@@ -544,11 +546,11 @@ export class SchoolStudentsService {
 
     const guardianEmail = String(
       body?.parentPortalEmail ||
-        body?.email ||
-        body?.fatherEmail ||
-        body?.guardianEmail ||
-        body?.motherEmail ||
-        ''
+      body?.email ||
+      body?.fatherEmail ||
+      body?.guardianEmail ||
+      body?.motherEmail ||
+      ''
     )
       .trim()
       .toLowerCase();
@@ -696,13 +698,13 @@ export class SchoolStudentsService {
         : ['SCHOOL_ADMIN'],
       extraRecipients: guardianEmail
         ? [
-            {
-              audience: 'STUDENT_PARENT',
-              email: guardianEmail,
-              name: fatherName || 'Parent / Guardian',
-              roleLabel: 'GUARDIAN',
-            },
-          ]
+          {
+            audience: 'STUDENT_PARENT',
+            email: guardianEmail,
+            name: fatherName || 'Parent / Guardian',
+            roleLabel: 'GUARDIAN',
+          },
+        ]
         : [],
       details: [
         { label: 'Admission No.', value: enrolled.student.admissionNo },
@@ -727,8 +729,9 @@ export class SchoolStudentsService {
    * scoped to the calling school tenant. Never mixes in Expo / external exam candidates.
    */
   async bulkImport(tenantId: string, body: BulkImportStudentsDto, actorName: string) {
+    const db = await this.prisma.forTenant(tenantId);
     return executeStudentBulkImport(
-      this.prisma,
+      db,
       this.notifications,
       tenantId,
       {
@@ -743,6 +746,7 @@ export class SchoolStudentsService {
     tenantId: string,
     query: { search?: string; className?: string; status?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const where: any = { tenantId, recordType: 'REGULAR' };
 
     if (query.status && query.status !== 'all') {
@@ -768,7 +772,7 @@ export class SchoolStudentsService {
       ];
     }
 
-    const students = await this.prisma.student.findMany({
+    const students = await db.student.findMany({
       where,
       orderBy: { createdAt: 'desc' },
       include: {
@@ -858,7 +862,8 @@ export class SchoolStudentsService {
   }
 
   async findById(tenantId: string, id: string) {
-    const student = await this.prisma.student.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const student = await db.student.findFirst({
       where: { id, tenantId },
       include: {
         section: { include: { class: true } },
@@ -881,7 +886,8 @@ export class SchoolStudentsService {
     tenantId: string,
     body: { studentIds?: string[]; defaultPassword?: string; sendEmail?: boolean }
   ) {
-    const students = await this.prisma.student.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const students = await db.student.findMany({
       where: {
         tenantId,
         recordType: 'REGULAR',
@@ -987,9 +993,10 @@ export class SchoolStudentsService {
   }
 
   async updateStudentStatus(tenantId: string, id: string, status: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const allowed = new Set(['ACTIVE', 'INACTIVE', 'ALUMNI', 'TRANSFERRED']);
     const next = allowed.has(status.toUpperCase()) ? status.toUpperCase() : 'INACTIVE';
-    await this.prisma.student.updateMany({
+    await db.student.updateMany({
       where: { id, tenantId },
       data: { status: next as any },
     });
@@ -1014,7 +1021,8 @@ export class SchoolStudentsService {
       address?: string;
     }
   ) {
-    const existing = await this.prisma.student.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const existing = await db.student.findFirst({
       where: { id, tenantId },
       select: { id: true, extendedProfile: true },
     });
@@ -1063,7 +1071,7 @@ export class SchoolStudentsService {
     }
 
     if (Object.keys(data).length > 0) {
-      await this.prisma.student.update({ where: { id: existing.id }, data });
+      await db.student.update({ where: { id: existing.id }, data });
     }
     const guardianPatch: Record<string, string> = {};
     if (typeof body?.guardianName === 'string' && body.guardianName.trim()) {
@@ -1076,7 +1084,7 @@ export class SchoolStudentsService {
       guardianPatch.email = body.guardianEmail.trim();
     }
     if (Object.keys(guardianPatch).length > 0) {
-      await this.prisma.guardian.updateMany({
+      await db.guardian.updateMany({
         where: { studentId: existing.id, tenantId, isPrimary: true },
         data: guardianPatch,
       });
@@ -1086,15 +1094,16 @@ export class SchoolStudentsService {
   }
 
   async bulkDeleteOrDisable(tenantId: string, ids: string[], permanent = false) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!Array.isArray(ids) || ids.length === 0) {
       throw new BadRequestException('Select at least one student.');
     }
     if (permanent) {
-      await this.prisma.student.deleteMany({
+      await db.student.deleteMany({
         where: { id: { in: ids }, tenantId },
       });
     } else {
-      await this.prisma.student.updateMany({
+      await db.student.updateMany({
         where: { id: { in: ids }, tenantId },
         data: { status: 'INACTIVE' as any },
       });
@@ -1111,6 +1120,7 @@ export class SchoolStudentsService {
       targetSessionName?: string;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const ids = Array.isArray(body?.studentIds) ? body.studentIds.filter(Boolean) : [];
     const targetClassName = String(body?.targetClassName || '').trim();
     const targetSectionName = String(body?.targetSectionName || 'A').trim() || 'A';
@@ -1133,7 +1143,7 @@ export class SchoolStudentsService {
       null
     );
 
-    const res = await this.prisma.student.updateMany({
+    const res = await db.student.updateMany({
       where: { id: { in: ids }, tenantId },
       data: {
         sectionId: sectionRow.id,
@@ -1151,7 +1161,8 @@ export class SchoolStudentsService {
   }
 
   async getStudentCredentials(tenantId: string, studentId: string) {
-    const student = await this.prisma.student.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const student = await db.student.findFirst({
       where: { id: studentId, tenantId },
       include: { guardians: { orderBy: { isPrimary: 'desc' }, take: 1 } },
     });
@@ -1181,12 +1192,13 @@ export class SchoolStudentsService {
     studentId: string,
     body: { email?: string; password?: string; sendEmail?: boolean }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const email = String(body?.email || '').trim().toLowerCase();
     if (!email || !email.includes('@')) {
       throw new BadRequestException('Valid Parent/Student login email is required.');
     }
 
-    const student = await this.prisma.student.findFirst({
+    const student = await db.student.findFirst({
       where: { id: studentId, tenantId },
       include: {
         section: { include: { class: true } },
@@ -1245,7 +1257,7 @@ export class SchoolStudentsService {
     }
 
     if (student.guardians[0]) {
-      await this.prisma.guardian.update({
+      await db.guardian.update({
         where: { id: student.guardians[0].id },
         data: { email },
       });
@@ -1272,7 +1284,8 @@ export class SchoolStudentsService {
   }
 
   async listHouses(tenantId: string) {
-    const students = await this.prisma.student.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const students = await db.student.findMany({
       where: { tenantId, recordType: 'REGULAR', status: 'ACTIVE' },
       select: {
         id: true,
@@ -1302,6 +1315,7 @@ export class SchoolStudentsService {
     tenantId: string,
     body: { studentId?: string; houseName?: string; houseRole?: string; newHouseName?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (body?.newHouseName?.trim()) {
       const tenant = await this.prisma.tenant.findUnique({
         where: { id: tenantId },
@@ -1320,7 +1334,7 @@ export class SchoolStudentsService {
     }
 
     if (!body?.studentId) throw new BadRequestException('studentId is required.');
-    await this.prisma.student.updateMany({
+    await db.student.updateMany({
       where: { id: body.studentId, tenantId },
       data: {
         houseName: body.houseName?.trim() || null,
@@ -1331,12 +1345,13 @@ export class SchoolStudentsService {
   }
 
   async getStudentFees(tenantId: string, studentId?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const [tenant, students] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: tenantId },
         select: { systemSettings: true },
       }),
-      this.prisma.student.findMany({
+      db.student.findMany({
         where: {
           tenantId,
           recordType: 'REGULAR',
@@ -1390,6 +1405,7 @@ export class SchoolStudentsService {
       paymentMode?: string;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
       select: { systemSettings: true },
@@ -1405,15 +1421,15 @@ export class SchoolStudentsService {
       const next = ledger.map((f) =>
         f.id === body.id
           ? {
-              ...f,
-              status: nextStatus,
-              paidAt: nextStatus === 'Paid' ? new Date().toISOString() : null,
-              paymentMode: body.paymentMode || f.paymentMode || 'UPI / Online',
-              receiptNo:
-                nextStatus === 'Paid'
-                  ? f.receiptNo || `RCP-${Date.now().toString().slice(-6)}`
-                  : null,
-            }
+            ...f,
+            status: nextStatus,
+            paidAt: nextStatus === 'Paid' ? new Date().toISOString() : null,
+            paymentMode: body.paymentMode || f.paymentMode || 'UPI / Online',
+            receiptNo:
+              nextStatus === 'Paid'
+                ? f.receiptNo || `RCP-${Date.now().toString().slice(-6)}`
+                : null,
+          }
           : f
       );
       await this.prisma.tenant.update({
@@ -1422,7 +1438,7 @@ export class SchoolStudentsService {
       });
 
       if (target && nextStatus === 'Paid') {
-        await this.prisma.auditLog
+        await db.auditLog
           .create({
             data: {
               tenantId,
@@ -1437,12 +1453,12 @@ export class SchoolStudentsService {
               },
             },
           })
-          .catch(() => {});
+          .catch(() => { });
       }
       return { success: true };
     }
 
-    const student = await this.prisma.student.findFirst({
+    const student = await db.student.findFirst({
       where: { id: body?.studentId, tenantId },
       include: { section: { include: { class: true } } },
     });
@@ -1470,7 +1486,7 @@ export class SchoolStudentsService {
       data: { systemSettings: { ...settings, studentFeeLedger: [newFee, ...ledger] } as any },
     });
 
-    await this.prisma.auditLog
+    await db.auditLog
       .create({
         data: {
           tenantId,
@@ -1486,7 +1502,7 @@ export class SchoolStudentsService {
           },
         },
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return { success: true, fee: newFee };
   }
@@ -1502,13 +1518,14 @@ export class SchoolStudentsService {
       sendEmail?: boolean;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const title = String(body?.title || '').trim();
     const message = String(body?.message || '').trim();
     if (!title || !message) {
       throw new BadRequestException('Title and message are required.');
     }
 
-    const students = await this.prisma.student.findMany({
+    const students = await db.student.findMany({
       where: {
         tenantId,
         recordType: 'REGULAR',
@@ -1548,7 +1565,7 @@ export class SchoolStudentsService {
       },
     });
 
-    await this.prisma.auditLog
+    await db.auditLog
       .create({
         data: {
           tenantId,
@@ -1563,7 +1580,7 @@ export class SchoolStudentsService {
           },
         },
       })
-      .catch(() => {});
+      .catch(() => { });
 
     let emailsSent = 0;
     if (body?.sendEmail && this.emailProvider) {
@@ -1601,6 +1618,7 @@ export class SchoolStudentsService {
   }
 
   async getMyParentPortal(tenantId: string, userId: string, email?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const membership = await this.prisma.tenantMembership.findFirst({
       where: {
         tenantId,
@@ -1614,7 +1632,7 @@ export class SchoolStudentsService {
     let studentId = String(scope.studentId || '').trim();
 
     if (!studentId && email) {
-      const byGuardian = await this.prisma.student.findFirst({
+      const byGuardian = await db.student.findFirst({
         where: {
           tenantId,
           recordType: 'REGULAR',
@@ -1632,24 +1650,24 @@ export class SchoolStudentsService {
     const [studentRes, attendances, holidays, leaves, feesRes, msgsRes, examResults] =
       await Promise.all([
         this.findById(tenantId, studentId),
-        this.prisma.dailyAttendance.findMany({
+        db.dailyAttendance.findMany({
           where: { tenantId, studentId },
           orderBy: { date: 'desc' },
           take: 60,
         }),
-        this.prisma.attendanceHoliday.findMany({
+        db.attendanceHoliday.findMany({
           where: { tenantId },
           orderBy: { date: 'desc' },
           take: 20,
         }),
-        this.prisma.studentLeaveRequest.findMany({
+        db.studentLeaveRequest.findMany({
           where: { tenantId, studentId },
           orderBy: { createdAt: 'desc' },
           take: 20,
         }),
         this.getStudentFees(tenantId, studentId),
         this.listParentMessages(tenantId, studentId),
-        this.prisma.studentExamResult
+        db.studentExamResult
           .findMany({
             where: { tenantId, studentId },
             orderBy: { evaluatedAt: 'desc' },
@@ -1705,6 +1723,7 @@ export class SchoolStudentsService {
     body: { updates?: Array<{ studentId?: string; photoUrl?: string }> },
     actorName: string
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const rawUpdates = Array.isArray(body?.updates) ? body.updates : [];
     if (rawUpdates.length === 0) {
       throw new BadRequestException('Provide at least one student photo update.');
@@ -1727,7 +1746,7 @@ export class SchoolStudentsService {
     }
 
     const uniqueStudentIds = Array.from(new Set(sanitizedPairs.map((p) => p.studentId)));
-    const validStudents = await this.prisma.student.findMany({
+    const validStudents = await db.student.findMany({
       where: { tenantId, id: { in: uniqueStudentIds } },
       select: { id: true },
     });
@@ -1736,7 +1755,7 @@ export class SchoolStudentsService {
     const validUpdates = sanitizedPairs.filter((p) => validIdSet.has(p.studentId));
     const skippedCount = sanitizedPairs.length - validUpdates.length;
 
-    await this.prisma.$transaction(
+    await db.$transaction(
       async (tx) => {
         for (const entry of validUpdates) {
           await tx.student.update({

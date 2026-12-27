@@ -38,7 +38,8 @@ export class ApprovalVersionEngineService {
     actorUserId: string,
     actorName?: string
   ) {
-    const card = await this.prisma.studentReportCard.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const card = await db.studentReportCard.findFirst({
       where: { id: reportCardId, tenantId },
     });
     if (!card) {
@@ -50,7 +51,7 @@ export class ApprovalVersionEngineService {
       );
     }
 
-    const updated = await this.prisma.studentReportCard.update({
+    const updated = await db.studentReportCard.update({
       where: { id: card.id },
       data: {
         workflowState: 'SUBMITTED',
@@ -60,7 +61,7 @@ export class ApprovalVersionEngineService {
       },
     });
 
-    await this.prisma.academicLockAuditLog.create({
+    await db.academicLockAuditLog.create({
       data: {
         tenantId,
         scopeType: 'STUDENT',
@@ -86,7 +87,8 @@ export class ApprovalVersionEngineService {
     actorName?: string,
     principalRemark?: string
   ) {
-    const card = await this.prisma.studentReportCard.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const card = await db.studentReportCard.findFirst({
       where: { id: reportCardId, tenantId },
       include: {
         student: {
@@ -133,8 +135,8 @@ export class ApprovalVersionEngineService {
     };
     const integrityHash = buildCanonicalIntegrityHash(snapshot);
 
-    const [updatedCard, versionRow] = await this.prisma.$transaction([
-      this.prisma.studentReportCard.update({
+    const [updatedCard, versionRow] = await db.$transaction([
+      db.studentReportCard.update({
         where: { id: card.id },
         data: {
           workflowState: 'APPROVED',
@@ -146,7 +148,7 @@ export class ApprovalVersionEngineService {
           rejectedReason: null,
         },
       }),
-      this.prisma.studentReportCardVersion.create({
+      db.studentReportCardVersion.create({
         data: {
           tenantId,
           reportCardId: card.id,
@@ -160,7 +162,7 @@ export class ApprovalVersionEngineService {
           approvedAt: new Date(),
         },
       }),
-      this.prisma.academicLockAuditLog.create({
+      db.academicLockAuditLog.create({
         data: {
           tenantId,
           scopeType: 'STUDENT',
@@ -188,10 +190,11 @@ export class ApprovalVersionEngineService {
     reason: string,
     actorName?: string
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!reason?.trim()) {
       throw new BadRequestException('Rejection reason is mandatory.');
     }
-    const card = await this.prisma.studentReportCard.findFirst({
+    const card = await db.studentReportCard.findFirst({
       where: { id: reportCardId, tenantId },
     });
     if (!card) {
@@ -199,7 +202,7 @@ export class ApprovalVersionEngineService {
     }
 
     // Strict PRD rule: stays LOCKED even after rejection; teacher cannot self-unlock!
-    const updated = await this.prisma.studentReportCard.update({
+    const updated = await db.studentReportCard.update({
       where: { id: card.id },
       data: {
         workflowState: 'REJECTED_LOCKED',
@@ -208,7 +211,7 @@ export class ApprovalVersionEngineService {
       },
     });
 
-    await this.prisma.academicLockAuditLog.create({
+    await db.academicLockAuditLog.create({
       data: {
         tenantId,
         scopeType: 'STUDENT',
@@ -233,7 +236,8 @@ export class ApprovalVersionEngineService {
     actorUserId: string,
     actorName?: string
   ) {
-    const card = await this.prisma.studentReportCard.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const card = await db.studentReportCard.findFirst({
       where: { id: reportCardId, tenantId },
     });
     if (!card) {
@@ -245,7 +249,7 @@ export class ApprovalVersionEngineService {
       );
     }
 
-    const updated = await this.prisma.studentReportCard.update({
+    const updated = await db.studentReportCard.update({
       where: { id: card.id },
       data: {
         workflowState: 'PUBLISHED',
@@ -255,7 +259,7 @@ export class ApprovalVersionEngineService {
       },
     });
 
-    await this.prisma.studentReportCardVersion.updateMany({
+    await db.studentReportCardVersion.updateMany({
       where: {
         tenantId,
         reportCardId: card.id,
@@ -267,7 +271,7 @@ export class ApprovalVersionEngineService {
       },
     });
 
-    await this.prisma.academicLockAuditLog.create({
+    await db.academicLockAuditLog.create({
       data: {
         tenantId,
         scopeType: 'STUDENT',
@@ -300,6 +304,7 @@ export class ApprovalVersionEngineService {
       actorName?: string;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!input.reason?.trim()) {
       throw new BadRequestException('Reason is mandatory for every unlock operation.');
     }
@@ -308,11 +313,11 @@ export class ApprovalVersionEngineService {
     let affectedCards = 0;
 
     if (input.scopeType === 'STUDENT') {
-      const cards = await this.prisma.studentReportCard.findMany({
+      const cards = await db.studentReportCard.findMany({
         where: { tenantId, studentId: input.scopeId },
       });
       for (const card of cards) {
-        await this.prisma.studentReportCardVersion.updateMany({
+        await db.studentReportCardVersion.updateMany({
           where: {
             tenantId,
             reportCardId: card.id,
@@ -324,7 +329,7 @@ export class ApprovalVersionEngineService {
             revokedAt: new Date(),
           },
         });
-        await this.prisma.studentReportCard.update({
+        await db.studentReportCard.update({
           where: { id: card.id },
           data: {
             isLocked: false,
@@ -334,30 +339,30 @@ export class ApprovalVersionEngineService {
         });
         affectedCards += 1;
       }
-      const markRes = await this.prisma.studentMarkEntry.updateMany({
+      const markRes = await db.studentMarkEntry.updateMany({
         where: { tenantId, studentId: input.scopeId },
         data: { isLocked: false, workflowState: 'DRAFT' },
       });
       affectedMarks = markRes.count;
     } else if (input.scopeType === 'TEACHER') {
-      const markRes = await this.prisma.studentMarkEntry.updateMany({
+      const markRes = await db.studentMarkEntry.updateMany({
         where: { tenantId, teacherUserId: input.scopeId },
         data: { isLocked: false, workflowState: 'DRAFT' },
       });
       affectedMarks = markRes.count;
     } else if (input.scopeType === 'SUBJECT') {
-      const markRes = await this.prisma.studentMarkEntry.updateMany({
+      const markRes = await db.studentMarkEntry.updateMany({
         where: { tenantId, subjectId: input.scopeId },
         data: { isLocked: false, workflowState: 'DRAFT' },
       });
       affectedMarks = markRes.count;
     } else if (input.scopeType === 'CLASS') {
       const [markRes, cardRes] = await Promise.all([
-        this.prisma.studentMarkEntry.updateMany({
+        db.studentMarkEntry.updateMany({
           where: { tenantId, classId: input.scopeId },
           data: { isLocked: false, workflowState: 'DRAFT' },
         }),
-        this.prisma.studentReportCard.updateMany({
+        db.studentReportCard.updateMany({
           where: { tenantId, classId: input.scopeId },
           data: {
             isLocked: false,
@@ -370,11 +375,11 @@ export class ApprovalVersionEngineService {
       affectedCards = cardRes.count;
     } else if (input.scopeType === 'SECTION') {
       const [markRes, cardRes] = await Promise.all([
-        this.prisma.studentMarkEntry.updateMany({
+        db.studentMarkEntry.updateMany({
           where: { tenantId, sectionId: input.scopeId },
           data: { isLocked: false, workflowState: 'DRAFT' },
         }),
-        this.prisma.studentReportCard.updateMany({
+        db.studentReportCard.updateMany({
           where: { tenantId, sectionId: input.scopeId },
           data: {
             isLocked: false,
@@ -386,14 +391,14 @@ export class ApprovalVersionEngineService {
       affectedMarks = markRes.count;
       affectedCards = cardRes.count;
     } else if (input.scopeType === 'EXAM_CYCLE') {
-      const markRes = await this.prisma.studentMarkEntry.updateMany({
+      const markRes = await db.studentMarkEntry.updateMany({
         where: { tenantId, examCycleId: input.scopeId },
         data: { isLocked: false, workflowState: 'DRAFT' },
       });
       affectedMarks = markRes.count;
     }
 
-    const log = await this.prisma.academicLockAuditLog.create({
+    const log = await db.academicLockAuditLog.create({
       data: {
         tenantId,
         scopeType: input.scopeType,
@@ -460,7 +465,8 @@ export class ApprovalVersionEngineService {
     tenantId: string,
     filters?: { scopeType?: LockScopeType; scopeId?: string; limit?: number }
   ) {
-    return this.prisma.academicLockAuditLog.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    return db.academicLockAuditLog.findMany({
       where: {
         tenantId,
         ...(filters?.scopeType ? { scopeType: filters.scopeType } : {}),

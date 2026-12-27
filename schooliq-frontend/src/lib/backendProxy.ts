@@ -10,6 +10,7 @@ export async function proxyToBackend(
     method?: HttpMethod;
     body?: unknown;
     searchParams?: URLSearchParams;
+    timeoutMs?: number;
   } = {}
 ) {
   const token = getTokenFromRequest(req);
@@ -36,8 +37,11 @@ export async function proxyToBackend(
     }
   }
 
+  const timeoutMs =
+    options.timeoutMs ??
+    (endpointPath.startsWith("/api/school/database/") ? 180_000 : 25_000);
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 25_000);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   const fetchInit: RequestInit = {
     method,
@@ -80,7 +84,7 @@ export async function proxyToBackend(
   } catch (error: unknown) {
     const isTimeout = error instanceof Error && error.name === "AbortError";
     const msg = isTimeout
-      ? "Backend request timed out after 25s"
+      ? `Backend request timed out after ${Math.round(timeoutMs / 1000)}s`
       : error instanceof Error
         ? error.message
         : "Failed to connect to backend server";

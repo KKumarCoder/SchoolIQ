@@ -500,13 +500,14 @@ export class OmrScannerService implements OnModuleInit {
       calibrationConfig?: string | Record<string, unknown>;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const examId = (body?.examId || '').trim();
     if (!examId) {
       throw new BadRequestException('examId is required when uploading OMR scans.');
     }
 
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       select: { id: true, title: true, status: true },
     });
@@ -523,9 +524,9 @@ export class OmrScannerService implements OnModuleInit {
     let resolvedClassId = requestedClassId;
     let resolvedDutyId = requestedDutyId;
 
-    if (this.prisma.omrTeacherDuty) {
+    if (db.omrTeacherDuty) {
       if (resolvedDutyId) {
-        const duty = await this.prisma.omrTeacherDuty.findFirst({
+        const duty = await db.omrTeacherDuty.findFirst({
           where: { id: resolvedDutyId, tenantId, examId },
         });
         if (!duty) {
@@ -536,7 +537,7 @@ export class OmrScannerService implements OnModuleInit {
         }
         resolvedClassId = duty.classId;
       } else if (actorRole === 'TEACHER') {
-        const teacherDuties = await this.prisma.omrTeacherDuty.findMany({
+        const teacherDuties = await db.omrTeacherDuty.findMany({
           where: {
             tenantId,
             examId,
@@ -558,7 +559,7 @@ export class OmrScannerService implements OnModuleInit {
       body?.allowDuplicate === true || body?.allowDuplicate === 'true';
 
     if (!allowDuplicate) {
-      const existingDup = await this.prisma.omrScanJob.findFirst({
+      const existingDup = await db.omrScanJob.findFirst({
         where: {
           tenantId,
           examId,
@@ -584,7 +585,7 @@ export class OmrScannerService implements OnModuleInit {
     }
     const calibration = this.sanitizeCalibration(parsedCalib);
 
-    const scanJob = await this.prisma.omrScanJob.create({
+    const scanJob = await db.omrScanJob.create({
       data: {
         tenantId,
         examId,
@@ -606,12 +607,12 @@ export class OmrScannerService implements OnModuleInit {
     const scanFilePath = path.join(jobDir, `original${ext}`);
     await fsp.writeFile(scanFilePath, file!.buffer);
 
-    const updatedJob = await this.prisma.omrScanJob.update({
+    const updatedJob = await db.omrScanJob.update({
       where: { id: scanJob.id },
       data: { originalStoragePath: scanFilePath },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -631,7 +632,7 @@ export class OmrScannerService implements OnModuleInit {
     const runSync = body?.synchronous === true || body?.synchronous === 'true';
     if (runSync) {
       await this.executeWorkerForScanJob(scanJob.id);
-      const finished = await this.prisma.omrScanJob.findUnique({
+      const finished = await db.omrScanJob.findUnique({
         where: { id: scanJob.id },
       });
       return { success: true, scanJob: finished };
@@ -958,15 +959,16 @@ export class OmrScannerService implements OnModuleInit {
   }
 
   async deleteScanJob(tenantId: string, scanJobId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const existing = await this.prisma.omrScanJob.findFirst({
+    const existing = await db.omrScanJob.findFirst({
       where: { id: scanJobId, tenantId },
       select: { id: true, examId: true, classId: true, dutyId: true, uploadedByUserId: true },
     });
     if (!existing) {
       throw new NotFoundException(`OMR scan job "${scanJobId}" not found.`);
     }
-    await this.prisma.omrScanJob.delete({
+    await db.omrScanJob.delete({
       where: { id: scanJobId },
     });
     await this.syncTeacherDutyCountsForScanJob(tenantId, existing.examId, {
@@ -997,14 +999,15 @@ export class OmrScannerService implements OnModuleInit {
       processedPages: number;
     }
   ) {
-    if (!this.prisma.omrTeacherDuty) return;
-    const duties = await this.prisma.omrTeacherDuty.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    if (!db.omrTeacherDuty) return;
+    const duties = await db.omrTeacherDuty.findMany({
       where: { tenantId, examId },
     });
     if (duties.length === 0) return;
 
     // Inspect processed/aligned pages across the whole exam to get accurate unique student counts per class
-    const pages = await this.prisma.omrScanPage.findMany({
+    const pages = await db.omrScanPage.findMany({
       where: {
         tenantId,
         examId,
@@ -1052,7 +1055,7 @@ export class OmrScannerService implements OnModuleInit {
           ? 'UPLOADED'
           : 'PENDING';
 
-      await this.prisma.omrTeacherDuty.update({
+      await db.omrTeacherDuty.update({
         where: { id: duty.id },
         data: {
           uploadedCount: computedCount,
@@ -1071,6 +1074,7 @@ export class OmrScannerService implements OnModuleInit {
    * boys/girls split, scan metadata (no heavy blobs/images), and evaluation readiness.
    */
   async getCentralOmrHub(tenantId: string, requestedExamId?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
 
     const [tenant, exams] = await Promise.all([
@@ -1078,7 +1082,7 @@ export class OmrScannerService implements OnModuleInit {
         where: { id: tenantId },
         select: { id: true, name: true, schoolCode: true },
       }),
-      this.prisma.exam.findMany({
+      db.exam.findMany({
         where: { tenantId },
         orderBy: [{ createdAt: 'desc' }],
         select: {
@@ -1135,7 +1139,7 @@ export class OmrScannerService implements OnModuleInit {
       latestEvaluation,
       publishedResults,
     ] = await Promise.all([
-      this.prisma.studentExam.findMany({
+      db.studentExam.findMany({
         where: { tenantId, examId: targetExam.id },
         select: {
           id: true,
@@ -1164,11 +1168,11 @@ export class OmrScannerService implements OnModuleInit {
           },
         },
       }),
-      this.prisma.omrTeacherDuty.findMany({
+      db.omrTeacherDuty.findMany({
         where: { tenantId, examId: targetExam.id },
         orderBy: [{ className: 'asc' }, { createdAt: 'desc' }],
       }),
-      this.prisma.omrScanJob.findMany({
+      db.omrScanJob.findMany({
         where: {
           tenantId,
           OR: [
@@ -1192,7 +1196,7 @@ export class OmrScannerService implements OnModuleInit {
           completedAt: true,
         },
       }),
-      this.prisma.omrScanPage.findMany({
+      db.omrScanPage.findMany({
         where: { tenantId, examId: targetExam.id },
         select: {
           id: true,
@@ -1222,12 +1226,12 @@ export class OmrScannerService implements OnModuleInit {
           },
         },
       }),
-      this.prisma.examEvaluation.findFirst({
+      db.examEvaluation.findFirst({
         where: { tenantId, examId: targetExam.id },
         orderBy: { version: 'desc' },
         select: { id: true, version: true, status: true, publishedAt: true },
       }),
-      this.prisma.studentExamResult.findMany({
+      db.studentExamResult.findMany({
         where: { tenantId, examId: targetExam.id, isPublished: true },
         orderBy: { evaluationVersion: 'desc' },
         select: {
@@ -1678,6 +1682,7 @@ export class OmrScannerService implements OnModuleInit {
       clearExternalSchool?: boolean;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const ids = Array.from(
       new Set(
@@ -1711,12 +1716,12 @@ export class OmrScannerService implements OnModuleInit {
       throw new BadRequestException('Provide gender or externalSchoolName to update.');
     }
 
-    const updated = await this.prisma.student.updateMany({
+    const updated = await db.student.updateMany({
       where: { tenantId, id: { in: ids } },
       data,
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -1744,6 +1749,7 @@ export class OmrScannerService implements OnModuleInit {
       limit?: string;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const { page, limit, skip } = sanitizePagination(query?.page, query?.limit);
     const where: any = { tenantId };
@@ -1765,8 +1771,8 @@ export class OmrScannerService implements OnModuleInit {
     }
 
     const [total, scans] = await Promise.all([
-      this.prisma.omrScanJob.count({ where }),
-      this.prisma.omrScanJob.findMany({
+      db.omrScanJob.count({ where }),
+      db.omrScanJob.findMany({
         where,
         orderBy: { createdAt: 'desc' },
         skip,
@@ -1800,7 +1806,7 @@ export class OmrScannerService implements OnModuleInit {
           })
         : [],
       userIds.length
-        ? this.prisma.omrTeacherDuty.findMany({
+        ? db.omrTeacherDuty.findMany({
             where: { tenantId, teacherId: { in: userIds } },
             select: {
               id: true,
@@ -1813,7 +1819,7 @@ export class OmrScannerService implements OnModuleInit {
           })
         : [],
       classIds.length
-        ? this.prisma.class.findMany({
+        ? db.class.findMany({
             where: { tenantId, id: { in: classIds } },
             select: { id: true, name: true },
           })
@@ -1858,8 +1864,9 @@ export class OmrScannerService implements OnModuleInit {
   }
 
   async getScanDetail(tenantId: string, scanJobId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const scanJob = await this.prisma.omrScanJob.findFirst({
+    const scanJob = await db.omrScanJob.findFirst({
       where: { id: scanJobId, tenantId },
       include: {
         exam: {
@@ -1912,8 +1919,9 @@ export class OmrScannerService implements OnModuleInit {
   }
 
   async getScanPages(tenantId: string, scanJobId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exists = await this.prisma.omrScanJob.findFirst({
+    const exists = await db.omrScanJob.findFirst({
       where: { id: scanJobId, tenantId },
       select: { id: true },
     });
@@ -1921,7 +1929,7 @@ export class OmrScannerService implements OnModuleInit {
       throw new NotFoundException(`OMR scan job "${scanJobId}" not found for this school.`);
     }
 
-    const pages = await this.prisma.omrScanPage.findMany({
+    const pages = await db.omrScanPage.findMany({
       where: { scanJobId, tenantId },
       orderBy: { pageIndex: 'asc' },
       include: {
@@ -1956,8 +1964,9 @@ export class OmrScannerService implements OnModuleInit {
     pageId: string,
     kind: 'aligned' | 'raw' = 'aligned'
   ): Promise<string> {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const page = await this.prisma.omrScanPage.findFirst({
+    const page = await db.omrScanPage.findFirst({
       where: { id: pageId, scanJobId, tenantId },
       select: { alignedPageImagePath: true, rawPageImagePath: true },
     });
@@ -1988,8 +1997,9 @@ export class OmrScannerService implements OnModuleInit {
     pageId: string,
     kind: 'aligned' | 'raw' = 'aligned'
   ): Promise<{ buffer: Buffer; mimeType: string }> {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const page = await this.prisma.omrScanPage.findFirst({
+    const page = await db.omrScanPage.findFirst({
       where: { id: pageId, scanJobId, tenantId },
       select: {
         examId: true,
@@ -2064,8 +2074,9 @@ export class OmrScannerService implements OnModuleInit {
     scanJobId: string,
     query: { scanPageId?: string; needsReview?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const exists = await this.prisma.omrScanJob.findFirst({
+    const exists = await db.omrScanJob.findFirst({
       where: { id: scanJobId, tenantId },
       select: { id: true },
     });
@@ -2077,7 +2088,7 @@ export class OmrScannerService implements OnModuleInit {
     if (query?.scanPageId?.trim()) where.scanPageId = query.scanPageId.trim();
     if (query?.needsReview === 'true') where.needsReview = true;
 
-    const responses = await this.prisma.omrScanResponse.findMany({
+    const responses = await db.omrScanResponse.findMany({
       where,
       orderBy: [{ omrPageNumber: 'asc' }, { printedQuestionNumber: 'asc' }],
       include: {
@@ -2096,8 +2107,9 @@ export class OmrScannerService implements OnModuleInit {
     actor: JwtPayload,
     body?: { calibrationConfig?: any; synchronous?: boolean }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const job = await this.prisma.omrScanJob.findFirst({
+    const job = await db.omrScanJob.findFirst({
       where: { id: scanJobId, tenantId },
     });
     if (!job) {
@@ -2111,7 +2123,7 @@ export class OmrScannerService implements OnModuleInit {
       ? this.sanitizeCalibration(body.calibrationConfig)
       : (job.calibrationConfig as any);
 
-    const resetJob = await this.prisma.omrScanJob.update({
+    const resetJob = await db.omrScanJob.update({
       where: { id: job.id },
       data: {
         status: 'QUEUED',
@@ -2123,7 +2135,7 @@ export class OmrScannerService implements OnModuleInit {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -2135,7 +2147,7 @@ export class OmrScannerService implements OnModuleInit {
 
     if (body?.synchronous) {
       await this.executeWorkerForScanJob(job.id);
-      const finished = await this.prisma.omrScanJob.findUnique({ where: { id: job.id } });
+      const finished = await db.omrScanJob.findUnique({ where: { id: job.id } });
       return { success: true, scanJob: finished };
     }
 
@@ -2158,8 +2170,9 @@ export class OmrScannerService implements OnModuleInit {
       }>;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const job = await this.prisma.omrScanJob.findFirst({
+    const job = await db.omrScanJob.findFirst({
       where: { id: scanJobId, tenantId },
       select: { id: true, examId: true },
     });
@@ -2172,7 +2185,7 @@ export class OmrScannerService implements OnModuleInit {
       throw new BadRequestException('At least one correction entry is required.');
     }
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       const updatedResponses = [];
 
       for (const item of items) {
@@ -2295,8 +2308,9 @@ export class OmrScannerService implements OnModuleInit {
     pageId: string,
     actor: JwtPayload
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const page = await this.prisma.omrScanPage.findFirst({
+    const page = await db.omrScanPage.findFirst({
       where: { id: pageId, scanJobId, tenantId },
       include: {
         student: { select: { firstName: true, lastName: true, admissionNo: true, rollNo: true } },
@@ -2308,7 +2322,7 @@ export class OmrScannerService implements OnModuleInit {
       throw new NotFoundException('Scanned OMR page not found for this school.');
     }
 
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: page.scanJob.examId, tenantId },
       include: {
         examQuestions: {
@@ -2334,7 +2348,7 @@ export class OmrScannerService implements OnModuleInit {
     // Auto-clear any pending review flags using detected options so workflow isn't blocked
     const pendingIds = page.responses.filter((r) => r.needsReview).map((r) => r.id);
     if (pendingIds.length > 0) {
-      await this.prisma.omrScanResponse.updateMany({
+      await db.omrScanResponse.updateMany({
         where: { id: { in: pendingIds }, tenantId },
         data: { needsReview: false },
       });
@@ -2400,7 +2414,7 @@ export class OmrScannerService implements OnModuleInit {
     const percentage =
       maxMarks > 0 ? Number(((obtainedMarks / maxMarks) * 100).toFixed(2)) : 0;
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -2472,7 +2486,8 @@ export class OmrScannerService implements OnModuleInit {
     actor: JwtPayload,
     options: { publish?: boolean; classLabel?: string; publishSource?: string } = {}
   ) {
-    const exam = await this.prisma.exam.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       include: {
         tenant: { select: { name: true, schoolCode: true, city: true, state: true, logoUrl: true } },
@@ -2509,7 +2524,7 @@ export class OmrScannerService implements OnModuleInit {
     if (allPendingIds.length > 0) {
       for (let i = 0; i < allPendingIds.length; i += 500) {
         const chunk = allPendingIds.slice(i, i + 500);
-        await this.prisma.omrScanResponse.updateMany({
+        await db.omrScanResponse.updateMany({
           where: { id: { in: chunk }, tenantId },
           data: { needsReview: false },
         });
@@ -2658,7 +2673,7 @@ export class OmrScannerService implements OnModuleInit {
       const validStudents = students.filter((s) => s.studentId && s.studentExamId);
       if (validStudents.length > 0) {
         const now = new Date();
-        await this.prisma.$transaction(
+        await db.$transaction(
           async (tx) => {
             const latestEval = await tx.examEvaluation.findFirst({
               where: { tenantId, examId: exam.id },
@@ -2786,8 +2801,9 @@ export class OmrScannerService implements OnModuleInit {
     actor: JwtPayload,
     options: { publish?: boolean } = {}
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const job = await this.prisma.omrScanJob.findFirst({
+    const job = await db.omrScanJob.findFirst({
       where: { id: scanJobId, tenantId },
       include: {
         pages: {
@@ -2833,17 +2849,18 @@ export class OmrScannerService implements OnModuleInit {
     actor: JwtPayload,
     options: { publish?: boolean } = {}
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     if (!examId?.trim() || !classId?.trim()) {
       throw new BadRequestException('Both examId and classId are required.');
     }
 
     const [cls, pages] = await Promise.all([
-      this.prisma.class.findFirst({
+      db.class.findFirst({
         where: { id: classId, tenantId },
         select: { id: true, name: true },
       }),
-      this.prisma.omrScanPage.findMany({
+      db.omrScanPage.findMany({
         where: {
           tenantId,
           examId,
@@ -2896,7 +2913,7 @@ export class OmrScannerService implements OnModuleInit {
     );
 
     if (options.publish && result.publishedCount > 0) {
-      await this.prisma.omrTeacherDuty.updateMany({
+      await db.omrTeacherDuty.updateMany({
         where: { tenantId, examId, classId },
         data: { status: 'EVALUATED' },
       });
@@ -2919,6 +2936,7 @@ export class OmrScannerService implements OnModuleInit {
     actor: JwtPayload,
     body: { examIds?: string[]; publish?: boolean } = {}
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
 
     const requestedIds = Array.isArray(body?.examIds)
@@ -2932,7 +2950,7 @@ export class OmrScannerService implements OnModuleInit {
       examWhere.status = { in: ['PUBLISHED', 'COMPLETED'] };
     }
 
-    const targetExams = await this.prisma.exam.findMany({
+    const targetExams = await db.exam.findMany({
       where: examWhere,
       orderBy: [{ createdAt: 'desc' }],
       select: {
@@ -2988,7 +3006,7 @@ export class OmrScannerService implements OnModuleInit {
     let totalPublishedCount = 0;
 
     for (const ex of targetExams) {
-      const pages = await this.prisma.omrScanPage.findMany({
+      const pages = await db.omrScanPage.findMany({
         where: {
           tenantId,
           examId: ex.id,
@@ -3052,7 +3070,7 @@ export class OmrScannerService implements OnModuleInit {
       );
 
       if (body?.publish && examResult.publishedCount > 0) {
-        await this.prisma.omrTeacherDuty.updateMany({
+        await db.omrTeacherDuty.updateMany({
           where: { tenantId, examId: ex.id },
           data: { status: 'EVALUATED' },
         });
@@ -3202,6 +3220,7 @@ export class OmrScannerService implements OnModuleInit {
     pageId: string,
     actor: JwtPayload
   ): Promise<{ buffer: Buffer; filename: string }> {
+    const db = await this.prisma.forTenant(tenantId);
     const graded = await this.instantGradeScanPage(tenantId, scanId, pageId, actor);
     const r = graded.result;
 
@@ -3221,7 +3240,7 @@ export class OmrScannerService implements OnModuleInit {
           coordinatorDesignation: true,
         },
       }),
-      this.prisma.omrScanPage.findUnique({
+      db.omrScanPage.findUnique({
         where: { id: pageId },
         select: {
           student: {

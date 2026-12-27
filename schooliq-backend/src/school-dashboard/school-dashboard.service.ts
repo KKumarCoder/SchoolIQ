@@ -60,6 +60,7 @@ export class SchoolDashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getOverview(tenantId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     // Use IST (Asia/Kolkata) calendar day so midnight IST matches school local date
     const now = new Date();
     const istOffsetMs = 5.5 * 60 * 60 * 1000;
@@ -94,24 +95,24 @@ export class SchoolDashboardService {
       activeExam,
       activeExamsCount,
     ] = await Promise.all([
-      this.prisma.student.count({ where: { tenantId, recordType: 'REGULAR' } }),
-      this.prisma.tenantMembership.count({
+      db.student.count({ where: { tenantId, recordType: 'REGULAR' } }),
+      db.tenantMembership.count({
         where: {
           tenantId,
           isActive: true,
           role: { in: ['TEACHER', 'PRINCIPAL', 'VICE_PRINCIPAL'] },
         },
       }),
-      this.prisma.tenantMembership.count({
+      db.tenantMembership.count({
         where: {
           tenantId,
           isActive: true,
           role: { notIn: ['STUDENT', 'PARENT', 'PLATFORM_SUPER_ADMIN'] },
         },
       }),
-      this.prisma.enquiry.count({ where: { tenantId } }),
-      this.prisma.admissionApplication.count({ where: { tenantId } }),
-      this.prisma.dailyAttendance.findMany({
+      db.enquiry.count({ where: { tenantId } }),
+      db.admissionApplication.count({ where: { tenantId } }),
+      db.dailyAttendance.findMany({
         where: {
           tenantId,
           date: istToday,
@@ -121,11 +122,11 @@ export class SchoolDashboardService {
           student: { select: { sectionId: true } },
         },
       }),
-      this.prisma.staffAttendance.findMany({
+      db.staffAttendance.findMany({
         where: { tenantId, date: istToday },
         select: { status: true },
       }),
-      this.prisma.section.findMany({
+      db.section.findMany({
         where: { tenantId },
         select: {
           id: true,
@@ -135,17 +136,17 @@ export class SchoolDashboardService {
         },
         orderBy: [{ class: { numericGrade: 'asc' } }, { name: 'asc' }],
       }),
-      this.prisma.enquiry.findMany({
+      db.enquiry.findMany({
         where: { tenantId },
         select: { createdAt: true },
         orderBy: { createdAt: 'asc' },
       }),
-      this.prisma.admissionApplication.findMany({
+      db.admissionApplication.findMany({
         where: { tenantId },
         select: { createdAt: true },
         orderBy: { createdAt: 'asc' },
       }),
-      this.prisma.auditLog.findMany({
+      db.auditLog.findMany({
         where: { tenantId },
         take: 10,
         orderBy: { createdAt: 'desc' },
@@ -158,7 +159,7 @@ export class SchoolDashboardService {
           user: { select: { name: true, email: true } },
         },
       }),
-      this.prisma.gatePass.findMany({
+      db.gatePass.findMany({
         where: { tenantId, deletedAt: null, requestDate: istDateStr },
         orderBy: { createdAt: 'desc' },
         select: {
@@ -174,31 +175,31 @@ export class SchoolDashboardService {
           status: true,
         },
       }),
-      this.prisma.gateExitTransaction.count({
+      db.gateExitTransaction.count({
         where: {
           tenantId,
           actualExitAt: { gte: istDayStartUtc, lte: istDayEndUtc },
         },
       }),
-      this.prisma.studentLeaveRequest.count({
+      db.studentLeaveRequest.count({
         where: { tenantId, status: 'PENDING' },
       }),
-      this.prisma.attendanceCorrectionRequest.count({
+      db.attendanceCorrectionRequest.count({
         where: { tenantId, status: 'PENDING' },
       }),
-      this.prisma.enquiryFollowUp.count({
+      db.enquiryFollowUp.count({
         where: {
           tenantId,
           status: 'SCHEDULED',
           scheduledAt: { lte: istDayEndUtc },
         },
       }),
-      this.prisma.exam.findFirst({
+      db.exam.findFirst({
         where: { tenantId, status: { not: 'ARCHIVED' } },
         orderBy: { updatedAt: 'desc' },
         select: { id: true, title: true },
       }),
-      this.prisma.exam.count({
+      db.exam.count({
         where: { tenantId, status: { not: 'ARCHIVED' } },
       }),
     ]);
@@ -206,7 +207,7 @@ export class SchoolDashboardService {
     const todayAttendanceRows =
       istAttendanceRows.length > 0 || istToday.getTime() === utcToday.getTime()
         ? istAttendanceRows
-        : await this.prisma.dailyAttendance.findMany({
+        : await db.dailyAttendance.findMany({
             where: { tenantId, date: utcToday },
             select: {
               status: true,
@@ -298,13 +299,13 @@ export class SchoolDashboardService {
 
     if (activeExam) {
       const [totalSheets, scannedPages, flaggedPages] = await Promise.all([
-        this.prisma.omrSheet.count({
+        db.omrSheet.count({
           where: { tenantId, examId: activeExam.id, isRevoked: false },
         }),
-        this.prisma.omrScanPage.count({
+        db.omrScanPage.count({
           where: { tenantId, examId: activeExam.id, status: 'PROCESSED' },
         }),
-        this.prisma.omrScanPage.count({
+        db.omrScanPage.count({
           where: {
             tenantId,
             examId: activeExam.id,

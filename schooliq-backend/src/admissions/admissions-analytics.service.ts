@@ -26,6 +26,7 @@ export class AdmissionsAnalyticsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getOverview(tenantId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const now = new Date();
     const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const sixMonthsAgo = new Date(
@@ -43,28 +44,28 @@ export class AdmissionsAnalyticsService {
       upcomingFollowUps,
       enquiryDates,
     ] = await Promise.all([
-      this.prisma.enquiry.count({ where: { tenantId } }),
-      this.prisma.enquiry.count({
+      db.enquiry.count({ where: { tenantId } }),
+      db.enquiry.count({
         where: { tenantId, createdAt: { gte: weekAgo } },
       }),
-      this.prisma.admissionApplication.findMany({
+      db.admissionApplication.findMany({
         where: { tenantId },
         select: { id: true, status: true, submissionDate: true },
       }),
-      this.prisma.enquiryFollowUp.count({
+      db.enquiryFollowUp.count({
         where: { tenantId, status: 'SCHEDULED' },
       }),
-      this.prisma.enquiry.groupBy({
+      db.enquiry.groupBy({
         by: ['source'],
         where: { tenantId },
         _count: { _all: true },
       }),
-      this.prisma.enquiry.groupBy({
+      db.enquiry.groupBy({
         by: ['pipelineStage'],
         where: { tenantId },
         _count: { _all: true },
       }),
-      this.prisma.enquiry.findMany({
+      db.enquiry.findMany({
         where: { tenantId },
         take: 6,
         orderBy: { createdAt: 'desc' },
@@ -82,7 +83,7 @@ export class AdmissionsAnalyticsService {
           createdAt: true,
         },
       }),
-      this.prisma.enquiryFollowUp.findMany({
+      db.enquiryFollowUp.findMany({
         where: { tenantId, status: { in: ['SCHEDULED', 'RESCHEDULED'] } },
         take: 6,
         orderBy: { scheduledAt: 'asc' },
@@ -99,7 +100,7 @@ export class AdmissionsAnalyticsService {
           },
         },
       }),
-      this.prisma.enquiry.findMany({
+      db.enquiry.findMany({
         where: { tenantId, createdAt: { gte: sixMonthsAgo } },
         select: { createdAt: true },
       }),
@@ -223,8 +224,9 @@ export class AdmissionsAnalyticsService {
   }
 
   async getReports(tenantId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const [enquiries, applications, classes, tenant] = await Promise.all([
-      this.prisma.enquiry.findMany({
+      db.enquiry.findMany({
         where: { tenantId },
         select: {
           id: true,
@@ -234,7 +236,7 @@ export class AdmissionsAnalyticsService {
           pipelineStage: true,
         },
       }),
-      this.prisma.admissionApplication.findMany({
+      db.admissionApplication.findMany({
         where: { tenantId },
         select: {
           id: true,
@@ -242,7 +244,7 @@ export class AdmissionsAnalyticsService {
           status: true,
         },
       }),
-      this.prisma.class.findMany({
+      db.class.findMany({
         where: { tenantId },
         include: {
           sections: {

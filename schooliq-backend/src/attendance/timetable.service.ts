@@ -45,8 +45,9 @@ export class TimetableService {
     tenantId: string,
     academicSessionId?: string
   ): Promise<string> {
+    const db = await this.prisma.forTenant(tenantId);
     if (academicSessionId?.trim()) {
-      const found = await this.prisma.academicSession.findFirst({
+      const found = await db.academicSession.findFirst({
         where: { id: academicSessionId.trim(), tenantId },
         select: { id: true },
       });
@@ -56,13 +57,13 @@ export class TimetableService {
       return found.id;
     }
 
-    const active = await this.prisma.academicSession.findFirst({
+    const active = await db.academicSession.findFirst({
       where: { tenantId, isCurrent: true },
       select: { id: true },
     });
     if (active) return active.id;
 
-    const latest = await this.prisma.academicSession.findFirst({
+    const latest = await db.academicSession.findFirst({
       where: { tenantId },
       orderBy: { startDate: 'desc' },
       select: { id: true },
@@ -76,13 +77,14 @@ export class TimetableService {
   }
 
   async getMetadata(tenantId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const [sessions, classes, subjects, teachers] = await Promise.all([
-      this.prisma.academicSession.findMany({
+      db.academicSession.findMany({
         where: { tenantId },
         orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
         select: { id: true, name: true, startDate: true, endDate: true, isCurrent: true },
       }),
-      this.prisma.class.findMany({
+      db.class.findMany({
         where: { tenantId },
         orderBy: [{ numericGrade: 'asc' }, { name: 'asc' }],
         select: {
@@ -94,7 +96,7 @@ export class TimetableService {
           },
         },
       }),
-      this.prisma.subject.findMany({
+      db.subject.findMany({
         where: { tenantId, isActive: true },
         orderBy: { name: 'asc' },
         select: { id: true, name: true, code: true },
@@ -128,7 +130,8 @@ export class TimetableService {
   }
 
   async listTimetables(tenantId: string) {
-    const timetables = await this.prisma.timetable.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const timetables = await db.timetable.findMany({
       where: { tenantId },
       orderBy: [{ isActive: 'desc' }, { validFrom: 'desc' }],
       include: {
@@ -141,6 +144,7 @@ export class TimetableService {
   }
 
   async createTimetable(tenantId: string, actor: JwtPayload, dto: CreateTimetableDto) {
+    const db = await this.prisma.forTenant(tenantId);
     const name = (dto?.name || '').trim();
     if (!name) throw new BadRequestException('Timetable name is required.');
 
@@ -154,7 +158,7 @@ export class TimetableService {
       throw new BadRequestException('validUntil must be on or after validFrom.');
     }
 
-    const dup = await this.prisma.timetable.findFirst({
+    const dup = await db.timetable.findFirst({
       where: { tenantId, academicSessionId, name },
       select: { id: true },
     });
@@ -162,7 +166,7 @@ export class TimetableService {
       throw new ConflictException(`Timetable "${name}" already exists for this academic session.`);
     }
 
-    const timetable = await this.prisma.timetable.create({
+    const timetable = await db.timetable.create({
       data: {
         tenantId,
         academicSessionId,
@@ -173,7 +177,7 @@ export class TimetableService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -191,7 +195,8 @@ export class TimetableService {
     timetableId: string,
     dto: Partial<CreateTimetableDto>
   ) {
-    const existing = await this.prisma.timetable.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const existing = await db.timetable.findFirst({
       where: { id: timetableId, tenantId },
     });
     if (!existing) throw new NotFoundException('Timetable not found.');
@@ -202,7 +207,7 @@ export class TimetableService {
       throw new BadRequestException('validUntil must be on or after validFrom.');
     }
 
-    const updated = await this.prisma.timetable.update({
+    const updated = await db.timetable.update({
       where: { id: existing.id },
       data: {
         ...(dto.name?.trim() ? { name: dto.name.trim() } : {}),
@@ -216,17 +221,19 @@ export class TimetableService {
   }
 
   async deleteTimetable(tenantId: string, timetableId: string) {
-    const existing = await this.prisma.timetable.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const existing = await db.timetable.findFirst({
       where: { id: timetableId, tenantId },
       select: { id: true },
     });
     if (!existing) throw new NotFoundException('Timetable not found.');
 
-    await this.prisma.timetable.delete({ where: { id: existing.id } });
+    await db.timetable.delete({ where: { id: existing.id } });
     return { success: true, deletedId: existing.id };
   }
 
   async upsertPeriod(tenantId: string, dto: UpsertTimetablePeriodDto) {
+    const db = await this.prisma.forTenant(tenantId);
     const dayOfWeek = Number(dto.dayOfWeek);
     const periodNumber = Number(dto.periodNumber);
     if (!Number.isInteger(dayOfWeek) || dayOfWeek < 1 || dayOfWeek > 7) {
@@ -249,9 +256,9 @@ export class TimetableService {
     }
 
     const [timetable, section, subject] = await Promise.all([
-      this.prisma.timetable.findFirst({ where: { id: resolvedTimetableId, tenantId }, select: { id: true } }),
-      this.prisma.section.findFirst({ where: { id: dto.sectionId, tenantId }, select: { id: true } }),
-      this.prisma.subject.findFirst({ where: { id: dto.subjectId, tenantId }, select: { id: true } }),
+      db.timetable.findFirst({ where: { id: resolvedTimetableId, tenantId }, select: { id: true } }),
+      db.section.findFirst({ where: { id: dto.sectionId, tenantId }, select: { id: true } }),
+      db.subject.findFirst({ where: { id: dto.subjectId, tenantId }, select: { id: true } }),
     ]);
 
     if (!timetable) throw new NotFoundException('Timetable not found.');
@@ -259,7 +266,7 @@ export class TimetableService {
     if (!subject) throw new NotFoundException('Subject not found.');
 
     // Validate no overlapping clock ranges for another period in the same section & day
-    const dayPeriods = await this.prisma.timetablePeriod.findMany({
+    const dayPeriods = await db.timetablePeriod.findMany({
       where: {
         tenantId,
         timetableId: timetable.id,
@@ -278,7 +285,7 @@ export class TimetableService {
       }
     }
 
-    const period = await this.prisma.timetablePeriod.upsert({
+    const period = await db.timetablePeriod.upsert({
       where: {
         timetableId_sectionId_dayOfWeek_periodNumber: {
           timetableId: timetable.id,
@@ -320,7 +327,7 @@ export class TimetableService {
       if (!mem) {
         throw new NotFoundException('Selected teacher membership is inactive or not found.');
       }
-      await this.prisma.teacherAllocation.deleteMany({
+      await db.teacherAllocation.deleteMany({
         where: {
           tenantId,
           timetableId: timetable.id,
@@ -329,7 +336,7 @@ export class TimetableService {
           membershipId: { not: mem.id },
         },
       });
-      await this.prisma.teacherAllocation.upsert({
+      await db.teacherAllocation.upsert({
         where: {
           timetableId_membershipId_sectionId_subjectId: {
             timetableId: timetable.id,
@@ -354,21 +361,22 @@ export class TimetableService {
   }
 
   private async ensureDefaultTimetable(tenantId: string) {
-    const existing = await this.prisma.timetable.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const existing = await db.timetable.findFirst({
       where: { tenantId },
       orderBy: [{ isActive: 'desc' }, { validFrom: 'desc' }],
     });
     if (existing) return existing;
 
     const sessionId = await this.resolveAcademicSessionId(tenantId);
-    const session = await this.prisma.academicSession.findUnique({
+    const session = await db.academicSession.findUnique({
       where: { id: sessionId },
       select: { id: true, name: true, startDate: true, endDate: true },
     });
     const now = new Date();
     const validFrom = session?.startDate || new Date(Date.UTC(now.getUTCFullYear(), 3, 1));
     const validUntil = session?.endDate || new Date(Date.UTC(now.getUTCFullYear() + 1, 2, 31));
-    return this.prisma.timetable.create({
+    return db.timetable.create({
       data: {
         tenantId,
         academicSessionId: sessionId,
@@ -381,14 +389,15 @@ export class TimetableService {
   }
 
   async getMasterMatrix(tenantId: string, requestedTimetableId?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const [sessions, classes, subjects, teachers, existingTimetables, sectionRooms] =
       await Promise.all([
-        this.prisma.academicSession.findMany({
+        db.academicSession.findMany({
           where: { tenantId },
           orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
           select: { id: true, name: true, startDate: true, endDate: true, isCurrent: true },
         }),
-        this.prisma.class.findMany({
+        db.class.findMany({
           where: { tenantId },
           orderBy: [{ numericGrade: 'asc' }, { name: 'asc' }],
           select: {
@@ -401,7 +410,7 @@ export class TimetableService {
             },
           },
         }),
-        this.prisma.subject.findMany({
+        db.subject.findMany({
           where: { tenantId, isActive: true },
           orderBy: { name: 'asc' },
           select: { id: true, name: true, code: true },
@@ -416,11 +425,11 @@ export class TimetableService {
             user: { select: { id: true, name: true, email: true } },
           },
         }),
-        this.prisma.timetable.findMany({
+        db.timetable.findMany({
           where: { tenantId },
           orderBy: [{ isActive: 'desc' }, { validFrom: 'desc' }],
         }),
-        this.prisma.section.findMany({
+        db.section.findMany({
           where: { tenantId, roomNumber: { not: null } },
           select: { roomNumber: true },
           distinct: ['roomNumber'],
@@ -467,7 +476,7 @@ export class TimetableService {
     }
 
     const [periods, allocations] = await Promise.all([
-      this.prisma.timetablePeriod.findMany({
+      db.timetablePeriod.findMany({
         where: { tenantId, timetableId: activeTimetable.id },
         orderBy: [{ dayOfWeek: 'asc' }, { periodNumber: 'asc' }],
         include: {
@@ -482,7 +491,7 @@ export class TimetableService {
           },
         },
       }),
-      this.prisma.teacherAllocation.findMany({
+      db.teacherAllocation.findMany({
         where: { tenantId, timetableId: activeTimetable.id },
         include: {
           subject: { select: { id: true, name: true, code: true } },
@@ -544,13 +553,14 @@ export class TimetableService {
   }
 
   async deletePeriod(tenantId: string, periodId: string) {
-    const period = await this.prisma.timetablePeriod.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const period = await db.timetablePeriod.findFirst({
       where: { id: periodId, tenantId },
       select: { id: true },
     });
     if (!period) throw new NotFoundException('Timetable period not found.');
 
-    await this.prisma.timetablePeriod.delete({ where: { id: period.id } });
+    await db.timetablePeriod.delete({ where: { id: period.id } });
     return { success: true, deletedId: period.id };
   }
 
@@ -558,13 +568,14 @@ export class TimetableService {
     tenantId: string,
     query: { sectionId: string; timetableId?: string; dayOfWeek?: number }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!query.sectionId?.trim()) {
       throw new BadRequestException('sectionId is required.');
     }
 
     let timetableId = query.timetableId?.trim();
     if (!timetableId) {
-      const active = await this.prisma.timetable.findFirst({
+      const active = await db.timetable.findFirst({
         where: { tenantId, isActive: true },
         orderBy: { validFrom: 'desc' },
         select: { id: true },
@@ -576,10 +587,10 @@ export class TimetableService {
     }
 
     const [timetable, periods, allocations] = await Promise.all([
-      this.prisma.timetable.findFirst({
+      db.timetable.findFirst({
         where: { id: timetableId, tenantId },
       }),
-      this.prisma.timetablePeriod.findMany({
+      db.timetablePeriod.findMany({
         where: {
           tenantId,
           timetableId,
@@ -591,7 +602,7 @@ export class TimetableService {
           subject: { select: { id: true, name: true, code: true } },
         },
       }),
-      this.prisma.teacherAllocation.findMany({
+      db.teacherAllocation.findMany({
         where: {
           tenantId,
           timetableId,
@@ -625,14 +636,15 @@ export class TimetableService {
   }
 
   async assignTeacher(tenantId: string, actor: JwtPayload, dto: AssignTeacherDto) {
+    const db = await this.prisma.forTenant(tenantId);
     const [timetable, membership, section, subject] = await Promise.all([
-      this.prisma.timetable.findFirst({ where: { id: dto.timetableId, tenantId }, select: { id: true } }),
+      db.timetable.findFirst({ where: { id: dto.timetableId, tenantId }, select: { id: true } }),
       this.prisma.tenantMembership.findFirst({
         where: { id: dto.membershipId, tenantId, isActive: true },
         include: { user: { select: { name: true, email: true } } },
       }),
-      this.prisma.section.findFirst({ where: { id: dto.sectionId, tenantId }, select: { id: true } }),
-      this.prisma.subject.findFirst({ where: { id: dto.subjectId, tenantId }, select: { id: true } }),
+      db.section.findFirst({ where: { id: dto.sectionId, tenantId }, select: { id: true } }),
+      db.subject.findFirst({ where: { id: dto.subjectId, tenantId }, select: { id: true } }),
     ]);
 
     if (!timetable) throw new NotFoundException('Timetable not found.');
@@ -640,7 +652,7 @@ export class TimetableService {
     if (!section) throw new NotFoundException('Section not found.');
     if (!subject) throw new NotFoundException('Subject not found.');
 
-    const allocation = await this.prisma.teacherAllocation.upsert({
+    const allocation = await db.teacherAllocation.upsert({
       where: {
         timetableId_membershipId_sectionId_subjectId: {
           timetableId: timetable.id,
@@ -667,7 +679,7 @@ export class TimetableService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -689,7 +701,8 @@ export class TimetableService {
     tenantId: string,
     query: { timetableId?: string; sectionId?: string; membershipId?: string }
   ) {
-    const allocations = await this.prisma.teacherAllocation.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const allocations = await db.teacherAllocation.findMany({
       where: {
         tenantId,
         ...(query.timetableId ? { timetableId: query.timetableId } : {}),
@@ -726,16 +739,18 @@ export class TimetableService {
   }
 
   async removeAllocation(tenantId: string, allocationId: string) {
-    const found = await this.prisma.teacherAllocation.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const found = await db.teacherAllocation.findFirst({
       where: { id: allocationId, tenantId },
       select: { id: true },
     });
     if (!found) throw new NotFoundException('Teacher allocation not found.');
-    await this.prisma.teacherAllocation.delete({ where: { id: found.id } });
+    await db.teacherAllocation.delete({ where: { id: found.id } });
     return { success: true, deletedId: found.id };
   }
 
   async getTeacherSchedule(tenantId: string, userId: string, dayOfWeek?: number) {
+    const db = await this.prisma.forTenant(tenantId);
     const memberships = await this.prisma.tenantMembership.findMany({
       where: { tenantId, userId, isActive: true },
       select: { id: true },
@@ -745,7 +760,7 @@ export class TimetableService {
     }
     const membershipIds = memberships.map((m) => m.id);
 
-    const allocations = await this.prisma.teacherAllocation.findMany({
+    const allocations = await db.teacherAllocation.findMany({
       where: { tenantId, membershipId: { in: membershipIds } },
       select: { timetableId: true, sectionId: true, subjectId: true },
     });
@@ -753,7 +768,7 @@ export class TimetableService {
       return { success: true, schedule: [] };
     }
 
-    const periods = await this.prisma.timetablePeriod.findMany({
+    const periods = await db.timetablePeriod.findMany({
       where: {
         tenantId,
         ...(dayOfWeek ? { dayOfWeek } : {}),

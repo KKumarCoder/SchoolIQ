@@ -63,6 +63,7 @@ export class ApplicationsService {
       limit?: number;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 50));
     const skip = (page - 1) * limit;
@@ -91,8 +92,8 @@ export class ApplicationsService {
     }
 
     const [total, items] = await Promise.all([
-      this.prisma.admissionApplication.count({ where }),
-      this.prisma.admissionApplication.findMany({
+      db.admissionApplication.count({ where }),
+      db.admissionApplication.findMany({
         where,
         skip,
         take: limit,
@@ -136,7 +137,8 @@ export class ApplicationsService {
   }
 
   async findById(tenantId: string, id: string) {
-    const application = await this.prisma.admissionApplication.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const application = await db.admissionApplication.findFirst({
       where: { id, tenantId },
       include: {
         enquiry: true,
@@ -162,6 +164,7 @@ export class ApplicationsService {
   }
 
   async create(tenantId: string, data: any, actorName?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const {
       enquiryId,
       academicSessionId,
@@ -230,7 +233,7 @@ export class ApplicationsService {
     }
 
     if (enquiryId) {
-      const enq = await this.prisma.enquiry.findFirst({
+      const enq = await db.enquiry.findFirst({
         where: { id: enquiryId, tenantId },
         select: { id: true },
       });
@@ -273,14 +276,14 @@ export class ApplicationsService {
       });
     }
 
-    const existingApps = await this.prisma.admissionApplication.count({
+    const existingApps = await db.admissionApplication.count({
       where: { tenantId },
     });
     const currentYear = new Date().getFullYear();
     const sequence = String(existingApps + 1).padStart(4, '0');
     const applicationNumber = `APP-${currentYear}-${sequence}`;
 
-    const application = await this.prisma.admissionApplication.create({
+    const application = await db.admissionApplication.create({
       data: {
         tenantId,
         applicationNumber,
@@ -320,7 +323,7 @@ export class ApplicationsService {
     });
 
     if (enquiryId) {
-      await this.prisma.enquiry.updateMany({
+      await db.enquiry.updateMany({
         where: { id: enquiryId, tenantId },
         data: {
           pipelineStage: 'APP_SUBMITTED',
@@ -329,7 +332,7 @@ export class ApplicationsService {
       });
     }
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         action: 'APPLICATION_SUBMITTED',
@@ -390,12 +393,13 @@ export class ApplicationsService {
     reviewNotes?: string,
     reviewedBy?: string
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const cleanStatus = status.toUpperCase() as ApplicationStatus;
     if (!Object.values(ApplicationStatus).includes(cleanStatus)) {
       throw new BadRequestException(`Invalid application status "${status}".`);
     }
 
-    const existing = await this.prisma.admissionApplication.findFirst({
+    const existing = await db.admissionApplication.findFirst({
       where: { id, tenantId },
     });
 
@@ -403,7 +407,7 @@ export class ApplicationsService {
       throw new NotFoundException(`Application with ID "${id}" not found.`);
     }
 
-    const updated = await this.prisma.admissionApplication.update({
+    const updated = await db.admissionApplication.update({
       where: { id },
       data: {
         status: cleanStatus,
@@ -420,7 +424,7 @@ export class ApplicationsService {
       else if (cleanStatus === ApplicationStatus.REJECTED) enquiryStage = 'REJECTED';
 
       if (enquiryStage) {
-        await this.prisma.enquiry.update({
+        await db.enquiry.update({
           where: { id: existing.enquiryId },
           data: {
             pipelineStage: enquiryStage,
@@ -434,7 +438,7 @@ export class ApplicationsService {
       }
     }
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         action: `APPLICATION_${cleanStatus}`,
@@ -492,11 +496,12 @@ export class ApplicationsService {
     body: { docId: string; status: 'verified' | 'rejected'; rejectionReason?: string },
     reviewerName: string
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     if (!body?.docId || !['verified', 'rejected'].includes(body?.status)) {
       throw new BadRequestException('docId and valid status ("verified" or "rejected") are required.');
     }
 
-    const existing = await this.prisma.admissionApplication.findFirst({
+    const existing = await db.admissionApplication.findFirst({
       where: { id: applicationId, tenantId },
     });
 
@@ -533,7 +538,7 @@ export class ApplicationsService {
           ? ApplicationStatus.DOCUMENTS_PENDING
           : ApplicationStatus.UNDER_VERIFICATION;
 
-    const updated = await this.prisma.admissionApplication.update({
+    const updated = await db.admissionApplication.update({
       where: { id: applicationId },
       data: {
         documents: docs as unknown as Prisma.InputJsonValue,
@@ -542,7 +547,7 @@ export class ApplicationsService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         action: body.status === 'verified' ? 'DOCUMENT_VERIFIED' : 'DOCUMENT_REJECTED',
@@ -607,10 +612,11 @@ export class ApplicationsService {
     body: { sectionName?: string; rollNo?: string; academicSessionId?: string },
     actorName: string
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const cleanSection = (body?.sectionName || 'A').trim().toUpperCase() || 'A';
     const cleanRollNo = body?.rollNo?.trim() || null;
 
-    const enrolledResult = await this.prisma.$transaction(
+    const enrolledResult = await db.$transaction(
       async (tx) => {
         const application = await tx.admissionApplication.findFirst({
           where: { id: applicationId, tenantId },

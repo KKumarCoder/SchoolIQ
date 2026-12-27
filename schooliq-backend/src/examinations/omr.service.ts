@@ -70,10 +70,11 @@ export class OmrService {
   }
 
   async listTemplates(tenantId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     await this.ensureDefaultTemplates();
 
-    const templates = await this.prisma.omrTemplate.findMany({
+    const templates = await db.omrTemplate.findMany({
       where: {
         isActive: true,
         OR: [{ tenantId: null }, { tenantId }],
@@ -88,6 +89,7 @@ export class OmrService {
   }
 
   async getConfig(tenantId: string, examId?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     await this.ensureDefaultTemplates();
 
@@ -104,11 +106,11 @@ export class OmrService {
           logoUrl: true,
         },
       }),
-      this.prisma.omrTemplate.findMany({
+      db.omrTemplate.findMany({
         where: { isActive: true, OR: [{ tenantId: null }, { tenantId }] },
         orderBy: { optionsPerQuestion: 'asc' },
       }),
-      this.prisma.exam.findMany({
+      db.exam.findMany({
         where: { tenantId },
         orderBy: { createdAt: 'desc' },
         select: {
@@ -140,7 +142,7 @@ export class OmrService {
 
     let selectedExamSummary: any = null;
     if (examId?.trim()) {
-      const exam = await this.prisma.exam.findFirst({
+      const exam = await db.exam.findFirst({
         where: { id: examId.trim(), tenantId },
         include: {
           academicSession: { select: { id: true, name: true } },
@@ -178,12 +180,12 @@ export class OmrService {
 
       const [assignedCount, activeSheetCount, eligibleClassStudentsCount, jobs] =
         await Promise.all([
-          this.prisma.studentExam.count({ where: { tenantId, examId: exam.id } }),
-          this.prisma.omrSheet.count({
+          db.studentExam.count({ where: { tenantId, examId: exam.id } }),
+          db.omrSheet.count({
             where: { tenantId, examId: exam.id, status: 'ACTIVE' },
           }),
           sectionIds.length > 0
-            ? this.prisma.student.count({
+            ? db.student.count({
                 where: {
                   tenantId,
                   sectionId: { in: sectionIds },
@@ -192,7 +194,7 @@ export class OmrService {
                 },
               })
             : 0,
-          this.prisma.omrGenerationJob.findMany({
+          db.omrGenerationJob.findMany({
             where: { tenantId, examId: exam.id },
             orderBy: { createdAt: 'desc' },
             take: 10,
@@ -242,13 +244,14 @@ export class OmrService {
       synchronous?: boolean;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const examId = (body?.examId || '').trim();
     if (!examId) {
       throw new BadRequestException('examId is required to generate OMR sheets.');
     }
 
-    const exam = await this.prisma.exam.findFirst({
+    const exam = await db.exam.findFirst({
       where: { id: examId, tenantId },
       include: {
         examQuestions: {
@@ -302,7 +305,7 @@ export class OmrService {
       const cleanIds = Array.from(
         new Set(body.studentExamIds.map((id) => id.trim()).filter(Boolean))
       );
-      const countMatched = await this.prisma.studentExam.count({
+      const countMatched = await db.studentExam.count({
         where: { tenantId, examId, id: { in: cleanIds } },
       });
       if (countMatched !== cleanIds.length) {
@@ -315,7 +318,7 @@ export class OmrService {
       assignmentWhere.student = { sectionId: body.sectionId.trim() };
     }
 
-    const assignments = await this.prisma.studentExam.findMany({
+    const assignments = await db.studentExam.findMany({
       where: assignmentWhere,
       orderBy: [{ student: { rollNo: 'asc' } }, { student: { admissionNo: 'asc' } }],
       select: {
@@ -331,7 +334,7 @@ export class OmrService {
       );
     }
 
-    const job = await this.prisma.omrGenerationJob.create({
+    const job = await db.omrGenerationJob.create({
       data: {
         tenantId,
         examId,
@@ -351,7 +354,7 @@ export class OmrService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -378,7 +381,7 @@ export class OmrService {
         Boolean(body?.regenerateExisting),
         actor
       );
-      const completedJob = await this.prisma.omrGenerationJob.findUnique({
+      const completedJob = await db.omrGenerationJob.findUnique({
         where: { id: job.id },
       });
       return { success: true, job: completedJob };
@@ -424,8 +427,9 @@ export class OmrService {
     regenerateExisting: boolean,
     actor: JwtPayload
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     try {
-      await this.prisma.omrGenerationJob.update({
+      await db.omrGenerationJob.update({
         where: { id: jobId },
         data: { status: 'PROCESSING', startedAt: new Date() },
       });
@@ -459,7 +463,7 @@ export class OmrService {
           );
         }
 
-        await this.prisma.omrGenerationJob.update({
+        await db.omrGenerationJob.update({
           where: { id: jobId },
           data: {
             processedCount: processed,
@@ -475,7 +479,7 @@ export class OmrService {
           ? 'PARTIAL_FAILED'
           : 'FAILED';
 
-      await this.prisma.omrGenerationJob.update({
+      await db.omrGenerationJob.update({
         where: { id: jobId },
         data: {
           status: finalStatus,
@@ -507,7 +511,7 @@ export class OmrService {
         ctaPath: '/examination/omr-sheets',
       });
     } catch (err: unknown) {
-      await this.prisma.omrGenerationJob
+      await db.omrGenerationJob
         .update({
           where: { id: jobId },
           data: {
@@ -672,8 +676,9 @@ export class OmrService {
   }
 
   async getJobStatus(tenantId: string, jobId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const job = await this.prisma.omrGenerationJob.findFirst({
+    const job = await db.omrGenerationJob.findFirst({
       where: { id: jobId, tenantId },
     });
     if (!job) {
@@ -694,6 +699,7 @@ export class OmrService {
       limit?: string;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const { page, limit, skip } = sanitizePagination(query?.page, query?.limit);
 
@@ -720,8 +726,8 @@ export class OmrService {
     }
 
     const [total, sheets] = await Promise.all([
-      this.prisma.omrSheet.count({ where }),
-      this.prisma.omrSheet.findMany({
+      db.omrSheet.count({ where }),
+      db.omrSheet.findMany({
         where,
         orderBy: [
           { student: { rollNo: 'asc' } },
@@ -790,8 +796,9 @@ export class OmrService {
   }
 
   async getSheetDetail(tenantId: string, sheetId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const sheet = await this.prisma.omrSheet.findFirst({
+    const sheet = await db.omrSheet.findFirst({
       where: { id: sheetId, tenantId },
       select: {
         // NEVER expose qrTokenEncrypted or qrTokenHash
@@ -852,9 +859,10 @@ export class OmrService {
     actor: JwtPayload,
     logDownload = false
   ): Promise<OmrRenderSheetInput> {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
 
-    const sheet = await this.prisma.omrSheet.findFirst({
+    const sheet = await db.omrSheet.findFirst({
       where: { id: sheetId, tenantId },
       include: {
         tenant: {
@@ -922,7 +930,7 @@ export class OmrService {
     });
 
     if (logDownload) {
-      await this.prisma.auditLog?.create({
+      await db.auditLog?.create({
         data: {
           tenantId,
           userId: actor.sub || null,
@@ -1022,8 +1030,9 @@ export class OmrService {
     actor: JwtPayload,
     reason?: string
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const existing = await this.prisma.omrSheet.findFirst({
+    const existing = await db.omrSheet.findFirst({
       where: { id: sheetId, tenantId },
       include: {
         studentExam: true,
@@ -1053,7 +1062,7 @@ export class OmrService {
     }
 
     const paperSet = existing.studentExam.paperSetId
-      ? await this.prisma.paperSet.findFirst({
+      ? await db.paperSet.findFirst({
           where: { id: existing.studentExam.paperSetId, tenantId },
           select: { id: true, setCode: true, title: true, questionMapping: true },
         })
@@ -1089,15 +1098,16 @@ export class OmrService {
     actor: JwtPayload,
     reason?: string
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const existing = await this.prisma.omrSheet.findFirst({
+    const existing = await db.omrSheet.findFirst({
       where: { id: sheetId, tenantId },
     });
     if (!existing) {
       throw new NotFoundException(`OMR sheet "${sheetId}" not found for this school.`);
     }
 
-    const revoked = await this.prisma.$transaction(async (tx) => {
+    const revoked = await db.$transaction(async (tx) => {
       const updated = await tx.omrSheet.update({
         where: { id: sheetId },
         data: {
@@ -1131,6 +1141,7 @@ export class OmrService {
   }
 
   async verifyQrToken(tenantId: string, qrInput: string, actor: JwtPayload) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const rawToken = extractRawOmrToken(qrInput);
     if (!rawToken) {
@@ -1138,7 +1149,7 @@ export class OmrService {
     }
 
     const tokenHash = hashOmrToken(rawToken);
-    const sheet = await this.prisma.omrSheet.findFirst({
+    const sheet = await db.omrSheet.findFirst({
       where: { qrTokenHash: tokenHash, tenantId },
       select: {
         id: true,
@@ -1174,7 +1185,7 @@ export class OmrService {
       };
     }
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,

@@ -19,6 +19,7 @@ export class EnquiriesService {
     page?: number;
     limit?: number;
   }) {
+    const db = await this.prisma.forTenant(tenantId);
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
     const skip = (page - 1) * limit;
@@ -55,8 +56,8 @@ export class EnquiriesService {
     }
 
     const [total, items] = await Promise.all([
-      this.prisma.enquiry.count({ where }),
-      this.prisma.enquiry.findMany({
+      db.enquiry.count({ where }),
+      db.enquiry.findMany({
         where,
         skip,
         take: limit,
@@ -81,7 +82,8 @@ export class EnquiriesService {
   }
 
   async findById(tenantId: string, id: string) {
-    const enquiry = await this.prisma.enquiry.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const enquiry = await db.enquiry.findFirst({
       where: { id, tenantId },
       include: {
         followUps: {
@@ -102,6 +104,7 @@ export class EnquiriesService {
   }
 
   async create(tenantId: string, data: any) {
+    const db = await this.prisma.forTenant(tenantId);
     const {
       studentName,
       parentName,
@@ -129,7 +132,7 @@ export class EnquiriesService {
     }
 
     // Auto-generate sequential enquiry number for this tenant (MAX-safe under deletions)
-    const count = await this.prisma.enquiry.count({ where: { tenantId } });
+    const count = await db.enquiry.count({ where: { tenantId } });
     const currentYear = new Date().getFullYear();
     const sequence = String(count + 1).padStart(4, '0');
     const enquiryNumber = `ENQ-${currentYear}-${sequence}`;
@@ -156,7 +159,7 @@ export class EnquiriesService {
 
     const resolvedCounsellorName = (assignedCounsellorName || assignedCounsellor || '').trim() || null;
 
-    const enquiry = await this.prisma.enquiry.create({
+    const enquiry = await db.enquiry.create({
       data: {
         tenantId,
         enquiryNumber,
@@ -184,7 +187,7 @@ export class EnquiriesService {
     });
 
     try {
-      await this.prisma.auditLog?.create({
+      await db.auditLog?.create({
         data: {
           tenantId,
           action: 'ENQUIRY_CREATED',
@@ -223,7 +226,8 @@ export class EnquiriesService {
   }
 
   async update(tenantId: string, id: string, data: any) {
-    const existing = await this.prisma.enquiry.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const existing = await db.enquiry.findFirst({
       where: { id, tenantId },
     });
 
@@ -248,7 +252,7 @@ export class EnquiriesService {
       updateData.assignedCounsellorName = (data.assignedCounsellorName || data.assignedCounsellor || '').trim() || null;
     }
 
-    const updated = await this.prisma.enquiry.update({
+    const updated = await db.enquiry.update({
       where: { id },
       data: updateData,
     });
@@ -261,12 +265,13 @@ export class EnquiriesService {
   }
 
   async updatePipelineStage(tenantId: string, id: string, stage: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const cleanStage = stage.toUpperCase() as PipelineStage;
     if (!Object.values(PipelineStage).includes(cleanStage)) {
       throw new BadRequestException(`Invalid pipeline stage "${stage}".`);
     }
 
-    const existing = await this.prisma.enquiry.findFirst({
+    const existing = await db.enquiry.findFirst({
       where: { id, tenantId },
     });
 
@@ -274,7 +279,7 @@ export class EnquiriesService {
       throw new NotFoundException(`Enquiry with ID "${id}" not found.`);
     }
 
-    const updated = await this.prisma.enquiry.update({
+    const updated = await db.enquiry.update({
       where: { id },
       data: {
         pipelineStage: cleanStage,
@@ -289,7 +294,8 @@ export class EnquiriesService {
   }
 
   async getPipeline(tenantId: string) {
-    const enquiries = await this.prisma.enquiry.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const enquiries = await db.enquiry.findMany({
       where: { tenantId },
       orderBy: { updatedAt: 'desc' },
       include: {
@@ -321,7 +327,8 @@ export class EnquiriesService {
   }
 
   async delete(tenantId: string, id: string) {
-    const existing = await this.prisma.enquiry.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const existing = await db.enquiry.findFirst({
       where: { id, tenantId },
     });
 
@@ -329,7 +336,7 @@ export class EnquiriesService {
       throw new NotFoundException(`Enquiry with ID "${id}" not found.`);
     }
 
-    await this.prisma.enquiry.delete({ where: { id } });
+    await db.enquiry.delete({ where: { id } });
 
     return {
       success: true,

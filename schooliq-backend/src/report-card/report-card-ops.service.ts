@@ -6,6 +6,7 @@ export class ReportCardOpsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getDashboardSummary(tenantId: string, academicSessionId?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const whereSession = academicSessionId ? { academicSessionId } : {};
 
     const [
@@ -20,31 +21,31 @@ export class ReportCardOpsService {
       classes,
       reportCards,
     ] = await Promise.all([
-      this.prisma.examCycle.count({ where: { tenantId, ...whereSession } }),
-      this.prisma.student.count({ where: { tenantId, status: 'ACTIVE' } }),
-      this.prisma.studentMarkEntry.count({ where: { tenantId, ...whereSession } }),
-      this.prisma.studentMarkEntry.count({
+      db.examCycle.count({ where: { tenantId, ...whereSession } }),
+      db.student.count({ where: { tenantId, status: 'ACTIVE' } }),
+      db.studentMarkEntry.count({ where: { tenantId, ...whereSession } }),
+      db.studentMarkEntry.count({
         where: {
           tenantId,
           ...whereSession,
           workflowState: { in: ['SUBMITTED', 'APPROVED', 'PUBLISHED', 'LOCKED'] },
         },
       }),
-      this.prisma.studentReportCard.count({
+      db.studentReportCard.count({
         where: {
           tenantId,
           ...whereSession,
           workflowState: { in: ['SUBMITTED', 'UNDER_VERIFICATION'] },
         },
       }),
-      this.prisma.studentReportCard.count({
+      db.studentReportCard.count({
         where: {
           tenantId,
           ...whereSession,
           workflowState: { in: ['APPROVED', 'PUBLISHED'] },
         },
       }),
-      this.prisma.studentReportCard.findMany({
+      db.studentReportCard.findMany({
         where: {
           tenantId,
           ...whereSession,
@@ -58,18 +59,18 @@ export class ReportCardOpsService {
         orderBy: { updatedAt: 'desc' },
         take: 6,
       }),
-      this.prisma.academicLockAuditLog.findMany({
+      db.academicLockAuditLog.findMany({
         where: { tenantId },
         orderBy: { createdAt: 'desc' },
         take: 5,
       }),
-      this.prisma.class.findMany({
+      db.class.findMany({
         where: { tenantId, ...whereSession },
         select: { id: true, name: true, numericGrade: true },
         orderBy: { numericGrade: 'asc' },
         take: 8,
       }),
-      this.prisma.studentReportCard.findMany({
+      db.studentReportCard.findMany({
         where: { tenantId, ...whereSession },
         select: { classId: true, percentage: true, resultStatus: true },
       }),
@@ -127,6 +128,7 @@ export class ReportCardOpsService {
     tenantId: string,
     filters: { classId?: string; sectionId?: string; status?: string; search?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
       select: { systemSettings: true },
@@ -154,7 +156,7 @@ export class ReportCardOpsService {
       dueByStudent.set(sid, { due: prev.due + balance, paid: prev.paid + paid });
     }
 
-    const students = await this.prisma.student.findMany({
+    const students = await db.student.findMany({
       where: {
         tenantId,
         status: 'ACTIVE',
@@ -225,9 +227,10 @@ export class ReportCardOpsService {
   }
 
   async getMirrorReport(tenantId: string, academicSessionId?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const whereSession = academicSessionId ? { academicSessionId } : {};
     const [reportCards, markEntries, classes] = await Promise.all([
-      this.prisma.studentReportCard.findMany({
+      db.studentReportCard.findMany({
         where: { tenantId, ...whereSession },
         include: {
           student: { select: { id: true, firstName: true, lastName: true, admissionNo: true } },
@@ -236,13 +239,13 @@ export class ReportCardOpsService {
         },
         orderBy: { percentage: 'desc' },
       }),
-      this.prisma.studentMarkEntry.findMany({
+      db.studentMarkEntry.findMany({
         where: { tenantId, ...whereSession },
         include: {
           subject: { select: { id: true, name: true, code: true } },
         },
       }),
-      this.prisma.class.findMany({
+      db.class.findMany({
         where: { tenantId, ...whereSession },
         select: { id: true, name: true, numericGrade: true },
         orderBy: { numericGrade: 'asc' },
@@ -336,10 +339,11 @@ export class ReportCardOpsService {
   }
 
   async getAiAcademicInsights(tenantId: string, academicSessionId?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const mirror = await this.getMirrorReport(tenantId, academicSessionId);
     const whereSession = academicSessionId ? { academicSessionId } : {};
 
-    const atRiskRows = await this.prisma.studentReportCard.findMany({
+    const atRiskRows = await db.studentReportCard.findMany({
       where: {
         tenantId,
         ...whereSession,
@@ -425,7 +429,8 @@ export class ReportCardOpsService {
       workflowState?: string;
     }
   ) {
-    return this.prisma.studentReportCard.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    return db.studentReportCard.findMany({
       where: {
         tenantId,
         ...(filters.academicSessionId

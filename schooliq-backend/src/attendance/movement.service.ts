@@ -27,10 +27,11 @@ export class MovementService {
   ) {}
 
   private async findStudent(tenantId: string, studentIdOrCode: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const clean = (studentIdOrCode || '').trim();
     if (!clean) throw new BadRequestException('studentId or admissionNo is required.');
 
-    const student = await this.prisma.student.findFirst({
+    const student = await db.student.findFirst({
       where: {
         tenantId,
         status: 'ACTIVE',
@@ -64,6 +65,7 @@ export class MovementService {
       notifyGuardian?: boolean;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const student = await this.findStudent(
       tenantId,
       body.studentId || body.admissionNo || ''
@@ -109,7 +111,7 @@ export class MovementService {
         movementType === 'EMERGENCY_EXIT' ||
         movementType === 'SCHOOL_EXIT');
 
-    const movement = await this.prisma.studentMovement.create({
+    const movement = await db.studentMovement.create({
       data: {
         tenantId,
         studentId: student.id,
@@ -143,7 +145,7 @@ export class MovementService {
       if (notif.queued) {
         guardianNotified = true;
         guardianNotifiedAt = new Date();
-        await this.prisma.studentMovement.update({
+        await db.studentMovement.update({
           where: { id: movement.id },
           data: { guardianNotified, guardianNotifiedAt },
         });
@@ -152,7 +154,7 @@ export class MovementService {
 
     // Update DailyAttendance punch timestamps on entry/exit/early departure
     const today = parseDateOnly(isoDate(now));
-    const existingDaily = await this.prisma.dailyAttendance.findUnique({
+    const existingDaily = await db.dailyAttendance.findUnique({
       where: {
         tenantId_studentId_date: { tenantId, studentId: student.id, date: today },
       },
@@ -160,7 +162,7 @@ export class MovementService {
 
     if (movementType === 'SCHOOL_ENTRY' || movementType === 'RE_ENTRY') {
       if (!existingDaily) {
-        await this.prisma.dailyAttendance.create({
+        await db.dailyAttendance.create({
           data: {
             tenantId,
             studentId: student.id,
@@ -172,7 +174,7 @@ export class MovementService {
           },
         });
       } else if (!existingDaily.firstPunchIn && existingDaily.finalizationStatus !== 'FINALIZED') {
-        await this.prisma.dailyAttendance.update({
+        await db.dailyAttendance.update({
           where: { id: existingDaily.id },
           data: { firstPunchIn: now },
         });
@@ -183,7 +185,7 @@ export class MovementService {
       movementType === 'EMERGENCY_EXIT'
     ) {
       if (existingDaily && existingDaily.finalizationStatus !== 'FINALIZED') {
-        await this.prisma.dailyAttendance.update({
+        await db.dailyAttendance.update({
           where: { id: existingDaily.id },
           data: {
             lastPunchOut: now,
@@ -193,7 +195,7 @@ export class MovementService {
       }
     }
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -230,10 +232,11 @@ export class MovementService {
     tenantId: string,
     query: { date?: string; movementType?: string; studentId?: string; search?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     const targetDate = parseDateOnly(query.date);
     const nextDay = addDays(targetDate, 1);
 
-    const rows = await this.prisma.studentMovement.findMany({
+    const rows = await db.studentMovement.findMany({
       where: {
         tenantId,
         timestamp: { gte: targetDate, lt: nextDay },
@@ -300,8 +303,9 @@ export class MovementService {
   }
 
   async getStudentMovementHistory(tenantId: string, studentId: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const student = await this.findStudent(tenantId, studentId);
-    const movements = await this.prisma.studentMovement.findMany({
+    const movements = await db.studentMovement.findMany({
       where: { tenantId, studentId: student.id },
       orderBy: { timestamp: 'desc' },
       take: 100,

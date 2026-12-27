@@ -19,6 +19,7 @@ export class SubjectsService {
     tenantId: string,
     query: { page?: string; limit?: string; search?: string; includeInactive?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const { page, limit, skip } = sanitizePagination(query?.page, query?.limit);
     const where: any = { tenantId };
@@ -34,8 +35,8 @@ export class SubjectsService {
     }
 
     const [total, items] = await Promise.all([
-      this.prisma.subject.count({ where }),
-      this.prisma.subject.findMany({
+      db.subject.count({ where }),
+      db.subject.findMany({
         where,
         orderBy: [{ name: 'asc' }],
         skip,
@@ -58,13 +59,14 @@ export class SubjectsService {
     actor: JwtPayload,
     body: { name?: string; code?: string; description?: string }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const name = (body?.name || '').trim();
     const code = (body?.code || '').trim().toUpperCase();
     if (!name) throw new BadRequestException('Subject name is required.');
     if (!code) throw new BadRequestException('Subject code is required.');
 
-    const existing = await this.prisma.subject.findFirst({
+    const existing = await db.subject.findFirst({
       where: {
         tenantId,
         OR: [
@@ -78,7 +80,7 @@ export class SubjectsService {
       throw new ConflictException(`Subject "${name}" (${code}) already exists for this school.`);
     }
 
-    const subject = await this.prisma.subject.create({
+    const subject = await db.subject.create({
       data: {
         tenantId,
         name,
@@ -87,7 +89,7 @@ export class SubjectsService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -106,8 +108,9 @@ export class SubjectsService {
     actor: JwtPayload,
     body: { name?: string; code?: string; description?: string; isActive?: boolean }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const existing = await this.prisma.subject.findFirst({
+    const existing = await db.subject.findFirst({
       where: { id, tenantId },
     });
     if (!existing) {
@@ -120,7 +123,7 @@ export class SubjectsService {
       throw new BadRequestException('Subject name and code cannot be empty.');
     }
 
-    const conflict = await this.prisma.subject.findFirst({
+    const conflict = await db.subject.findFirst({
       where: {
         tenantId,
         id: { not: id },
@@ -135,7 +138,7 @@ export class SubjectsService {
       throw new ConflictException(`Subject "${nextName}" (${nextCode}) already exists.`);
     }
 
-    const updated = await this.prisma.subject.update({
+    const updated = await db.subject.update({
       where: { id },
       data: {
         name: nextName,
@@ -146,7 +149,7 @@ export class SubjectsService {
       },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,

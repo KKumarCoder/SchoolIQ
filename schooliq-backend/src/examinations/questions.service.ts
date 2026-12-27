@@ -124,6 +124,7 @@ export class QuestionsService {
       includeInactive?: string;
     }
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const { page, limit, skip } = sanitizePagination(query?.page, query?.limit);
     const where: any = { tenantId };
@@ -143,8 +144,8 @@ export class QuestionsService {
     }
 
     const [total, items] = await Promise.all([
-      this.prisma.question.count({ where }),
-      this.prisma.question.findMany({
+      db.question.count({ where }),
+      db.question.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }],
         skip,
@@ -168,8 +169,9 @@ export class QuestionsService {
   }
 
   async findById(tenantId: string, id: string) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const question = await this.prisma.question.findFirst({
+    const question = await db.question.findFirst({
       where: { id, tenantId },
       include: {
         subject: { select: { id: true, name: true, code: true } },
@@ -188,6 +190,7 @@ export class QuestionsService {
   }
 
   async create(tenantId: string, actor: JwtPayload, body: any) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
     const prompt = (body?.prompt || '').trim();
     const subjectId = (body?.subjectId || '').trim();
@@ -200,7 +203,7 @@ export class QuestionsService {
     const negativeMarks = assertPositiveNumber(body?.negativeMarks ?? 0, 'negativeMarks', true);
     const normalizedOptions = this.validateAndNormalizeOptions(questionType, body?.options);
 
-    const subject = await this.prisma.subject.findFirst({
+    const subject = await db.subject.findFirst({
       where: { id: subjectId, tenantId },
       select: { id: true },
     });
@@ -210,7 +213,7 @@ export class QuestionsService {
 
     const classId = (body?.classId || '').trim() || null;
     if (classId) {
-      const cls = await this.prisma.class.findFirst({
+      const cls = await db.class.findFirst({
         where: { id: classId, tenantId },
         select: { id: true },
       });
@@ -223,7 +226,7 @@ export class QuestionsService {
       ? body.tags.map((t: unknown) => String(t).trim()).filter(Boolean)
       : [];
 
-    const created = await this.prisma.$transaction(async (tx) => {
+    const created = await db.$transaction(async (tx) => {
       const q = await tx.question.create({
         data: {
           tenantId,
@@ -297,8 +300,9 @@ export class QuestionsService {
     actor: JwtPayload,
     body: any
   ) {
+    const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const current = await this.prisma.question.findFirst({
+    const current = await db.question.findFirst({
       where: { id: questionId, tenantId },
       include: { options: { orderBy: { orderIndex: 'asc' } } },
     });
@@ -307,7 +311,7 @@ export class QuestionsService {
     }
 
     const rootParentId = current.parentQuestionId || current.id;
-    const latestSibling = await this.prisma.question.findFirst({
+    const latestSibling = await db.question.findFirst({
       where: {
         tenantId,
         OR: [{ id: rootParentId }, { parentQuestionId: rootParentId }],
@@ -349,7 +353,7 @@ export class QuestionsService {
           }));
     const normalizedOptions = this.validateAndNormalizeOptions(nextType, optionsSource);
 
-    const nextQuestion = await this.prisma.$transaction(async (tx) => {
+    const nextQuestion = await db.$transaction(async (tx) => {
       await tx.question.update({
         where: { id: current.id },
         data: { isActive: false },

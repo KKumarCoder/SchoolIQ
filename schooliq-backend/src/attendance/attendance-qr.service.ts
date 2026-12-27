@@ -53,6 +53,7 @@ export class AttendanceQrService {
     },
     forceRotate = false
   ): Promise<{ rawToken: string; qrTokenHash: string; qrTokenIssuedAt: Date }> {
+    const db = await this.prisma.forTenant(tenantId);
     if (!forceRotate && !student.qrTokenRevoked && student.qrTokenEncrypted) {
       try {
         const rawToken = decryptSensitiveValue(student.qrTokenEncrypted);
@@ -70,7 +71,7 @@ export class AttendanceQrService {
 
     const generated = generateStudentQrPayload();
     const now = new Date();
-    await this.prisma.student.update({
+    await db.student.update({
       where: { id: student.id },
       data: {
         qrTokenHash: generated.tokenHash,
@@ -88,7 +89,8 @@ export class AttendanceQrService {
   }
 
   async getStudentQr(tenantId: string, studentId: string) {
-    const student = await this.prisma.student.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const student = await db.student.findFirst({
       where: { id: studentId, tenantId },
       select: {
         id: true,
@@ -138,7 +140,8 @@ export class AttendanceQrService {
   }
 
   async rotateStudentQr(tenantId: string, studentId: string, actor: JwtPayload) {
-    const student = await this.prisma.student.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const student = await db.student.findFirst({
       where: { id: studentId, tenantId },
       select: {
         id: true,
@@ -157,7 +160,7 @@ export class AttendanceQrService {
       errorCorrectionLevel: 'M',
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -183,18 +186,19 @@ export class AttendanceQrService {
     actor: JwtPayload,
     reason?: string
   ) {
-    const student = await this.prisma.student.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const student = await db.student.findFirst({
       where: { id: studentId, tenantId },
       select: { id: true, admissionNo: true },
     });
     if (!student) throw new NotFoundException('Student not found.');
 
-    await this.prisma.student.update({
+    await db.student.update({
       where: { id: student.id },
       data: { qrTokenRevoked: true },
     });
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -216,7 +220,8 @@ export class AttendanceQrService {
     actor: JwtPayload,
     body: { sectionId?: string; rotateExisting?: boolean }
   ) {
-    const students = await this.prisma.student.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const students = await db.student.findMany({
       where: {
         tenantId,
         status: 'ACTIVE',
@@ -239,7 +244,7 @@ export class AttendanceQrService {
       }
     }
 
-    await this.prisma.auditLog?.create({
+    await db.auditLog?.create({
       data: {
         tenantId,
         userId: actor.sub || null,
@@ -262,6 +267,7 @@ export class AttendanceQrService {
   }
 
   async verifyQrToken(tenantId: string, rawInput: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const clean = (rawInput || '').trim();
     if (!clean) throw new BadRequestException('QR token is required.');
 
@@ -276,7 +282,7 @@ export class AttendanceQrService {
     }
 
     const tokenHash = hashStudentQrToken(token);
-    const student = await this.prisma.student.findFirst({
+    const student = await db.student.findFirst({
       where: { tenantId, qrTokenHash: tokenHash },
       select: {
         id: true,
@@ -317,7 +323,8 @@ export class AttendanceQrService {
   }
 
   async listStudentQrStatus(tenantId: string, sectionId?: string) {
-    const students = await this.prisma.student.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const students = await db.student.findMany({
       where: {
         tenantId,
         status: 'ACTIVE',
@@ -359,12 +366,13 @@ export class AttendanceQrService {
     tenantId: string,
     query: { sectionId?: string; studentId?: string }
   ): Promise<string> {
+    const db = await this.prisma.forTenant(tenantId);
     const [tenant, students] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: tenantId },
         select: { name: true, schoolCode: true },
       }),
-      this.prisma.student.findMany({
+      db.student.findMany({
         where: {
           tenantId,
           status: 'ACTIVE',

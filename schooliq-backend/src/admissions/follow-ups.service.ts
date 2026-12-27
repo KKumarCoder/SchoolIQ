@@ -7,12 +7,13 @@ export class FollowUpsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async findAll(tenantId: string, status?: string) {
+    const db = await this.prisma.forTenant(tenantId);
     const where: any = { tenantId };
     if (status && status !== 'all') {
       where.status = status.toUpperCase() as FollowUpStatus;
     }
 
-    const followUps = await this.prisma.enquiryFollowUp.findMany({
+    const followUps = await db.enquiryFollowUp.findMany({
       where,
       orderBy: { scheduledAt: 'asc' },
       include: {
@@ -38,7 +39,8 @@ export class FollowUpsService {
   }
 
   async findByEnquiry(tenantId: string, enquiryId: string) {
-    const followUps = await this.prisma.enquiryFollowUp.findMany({
+    const db = await this.prisma.forTenant(tenantId);
+    const followUps = await db.enquiryFollowUp.findMany({
       where: { tenantId, enquiryId },
       orderBy: { scheduledAt: 'desc' },
     });
@@ -50,13 +52,14 @@ export class FollowUpsService {
   }
 
   async create(tenantId: string, enquiryId: string, data: any) {
+    const db = await this.prisma.forTenant(tenantId);
     const { scheduledAt, type = 'PHONE_CALL', conductedBy, outcomeNotes, nextFollowUpDate } = data;
 
     if (!scheduledAt) {
       throw new BadRequestException('scheduledAt date/time is required.');
     }
 
-    const enquiry = await this.prisma.enquiry.findFirst({
+    const enquiry = await db.enquiry.findFirst({
       where: { id: enquiryId, tenantId },
     });
 
@@ -69,7 +72,7 @@ export class FollowUpsService {
       throw new BadRequestException('Invalid scheduledAt date format.');
     }
 
-    const followUp = await this.prisma.enquiryFollowUp.create({
+    const followUp = await db.enquiryFollowUp.create({
       data: {
         tenantId,
         enquiryId,
@@ -84,7 +87,7 @@ export class FollowUpsService {
 
     // Update enquiry status to FOLLOW_UP_SCHEDULED if not already further along
     if (enquiry.status === 'NEW' || enquiry.status === 'CONTACTED') {
-      await this.prisma.enquiry.update({
+      await db.enquiry.update({
         where: { id: enquiryId },
         data: { status: 'FOLLOW_UP_SCHEDULED' },
       });
@@ -98,7 +101,8 @@ export class FollowUpsService {
   }
 
   async update(tenantId: string, id: string, data: any) {
-    const followUp = await this.prisma.enquiryFollowUp.findFirst({
+    const db = await this.prisma.forTenant(tenantId);
+    const followUp = await db.enquiryFollowUp.findFirst({
       where: { id, tenantId },
     });
 
@@ -117,7 +121,7 @@ export class FollowUpsService {
       updateData.completedAt = new Date();
     }
 
-    const updated = await this.prisma.enquiryFollowUp.update({
+    const updated = await db.enquiryFollowUp.update({
       where: { id },
       data: updateData,
     });
