@@ -78,7 +78,7 @@ export const PLATFORM_MODULE_CATALOG: CatalogModuleDef[] = [
   },
   {
     key: 'staff',
-    name: 'Staff & HR Management',
+    name: 'Human Resource',
     shortCode: 'HR',
     category: 'OPERATIONS_HR',
     description:

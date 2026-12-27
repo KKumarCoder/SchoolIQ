@@ -224,7 +224,7 @@ export const DepartmentManagementView: React.FC = () => {
         title="Department & Faculty Wings"
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
-          { label: "Staff & HR", href: "/staff" },
+          { label: "Human Resource", href: "/staff" },
           { label: "Departments" },
         ]}
         badge={

@@ -42,6 +42,7 @@ const GROUP_MODULE_MAP: Record<string, ModuleKey[]> = {
   attendance: ["academics", "attendance"],
   staff: ["staff"],
   "staff-hr": ["staff"],
+  "report-card": ["report-card"],
   examination: ["examinations"],
   finance: ["finance"],
   transport: ["transport"],
@@ -81,7 +82,26 @@ function findActiveGroupId(pathname: string): string | null {
   if (pathname.startsWith("/portal")) return "parent-portal";
   if (pathname.startsWith("/academics")) return "academics";
   if (pathname.startsWith("/staff")) return "staff-hr";
-  if (pathname.startsWith("/examination")) return "examination";
+  if (
+    [
+      "/examination/configuration",
+      "/examination/create-exam",
+      "/examination/admit-cards",
+      "/examination/fee-clearance",
+      "/examination/marks-entry",
+      "/examination/marks-verification",
+      "/examination/report-card-builder",
+      "/examination/live-report-cards",
+      "/examination/mirror-report",
+      "/examination/ai-insights",
+      "/examination/template-studio",
+      "/examination/notifications",
+      "/examination/settings",
+    ].some((p) => pathname.startsWith(p))
+  ) {
+    return "report-card";
+  }
+  if (pathname.startsWith("/examination")) return "report-card";
   if (pathname.startsWith("/finance")) return "finance";
   if (pathname.startsWith("/transport")) return "transport";
   if (pathname.startsWith("/communication")) return "communication";
@@ -150,6 +170,23 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
     const raf = requestAnimationFrame(() => {
       setActiveSession(getActiveAuthSession());
     });
+    // Live-sync enabledModules from backend so Master Admin allocations appear on refresh without re-login
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!json?.success || !json.tenant?.enabledModules) return;
+        setActiveSession((prev) => {
+          if (!prev || !prev.tenant) return prev;
+          return {
+            ...prev,
+            tenant: {
+              ...prev.tenant,
+              enabledModules: json.tenant.enabledModules,
+            },
+          };
+        });
+      })
+      .catch(() => {});
     const handleUpdate = () => {
       setActiveSession(getActiveAuthSession());
     };
@@ -275,7 +312,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
           "h-4.5 w-4.5 shrink-0 transition-transform duration-150 group-hover:scale-110",
           isCutoutActive
             ? "text-[#083B7E] dark:text-[#2DD4BF]"
-            : cn(getIconVibrantColor(iconName), "group-hover:text-white")
+            : cn(getIconVibrantColor(iconName), "dark:group-hover:text-white")
         )}
       />
     );
@@ -345,7 +382,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
         suppressHydrationWarning
         className={cn(
           "fixed top-0 bottom-0 left-0 z-40 flex flex-col",
-          "bg-[#051336] dark:bg-[#030917] text-white shadow-2xl lg:shadow-none pb-24 lg:pb-0",
+          "bg-white text-slate-800 border-r border-slate-200 dark:border-white/[0.06] dark:bg-[#051336] dark:text-white shadow-xl lg:shadow-none pb-24 lg:pb-0",
           "transition-all duration-300 ease-in-out select-none",
           // Desktop: expanded (w-64) or collapsed mini icon rail (w-[68px])
           isOpen ? "w-full sm:w-80 lg:w-64" : "w-full sm:w-80 lg:w-[68px]",
@@ -356,19 +393,37 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
         {/* Top Header: Logo + Collapse/Expand Button */}
         <div
           className={cn(
-            "flex items-center border-b border-white/[0.06]",
+            "flex items-center border-b border-slate-200/80 dark:border-white/[0.06]",
             isOpen ? "justify-between px-5 pt-5 pb-3" : "justify-between px-5 pt-5 pb-3 lg:flex-col lg:gap-2 lg:px-2 lg:pt-3.5 lg:pb-3"
           )}
         >
           <Link href="/" onClick={handleLinkClick} className={cn("block", !isOpen && "lg:hidden")}>
-            <Image
-              src="/schooliq-logo-white.png"
-              alt="SchoolIQ"
-              width={175}
-              height={36}
-              className="object-contain"
-              priority
-            />
+            <div className="hidden dark:block">
+              <Image
+                src="/schooliq-logo-white.png"
+                alt="SchoolIQ"
+                width={175}
+                height={36}
+                className="object-contain"
+                priority
+              />
+            </div>
+            <div className="flex items-center gap-2.5 dark:hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/schooliq-icon.png"
+                alt="SchoolIQ"
+                className="h-9 w-9 rounded-xl object-contain"
+              />
+              <div className="flex flex-col leading-tight">
+                <span className="text-[18px] font-extrabold tracking-tight text-[#0F294A]">
+                  School<span className="text-[#1F74C9]">IQ</span>
+                </span>
+                <span className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-400">
+                  Powered by AnvayRobo
+                </span>
+              </div>
+            </div>
           </Link>
 
           {!isOpen && (
@@ -412,7 +467,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               }
             }}
             title={isOpen ? "Collapse sidebar to icons" : "Expand sidebar"}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#0F294A] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white transition-colors cursor-pointer"
           >
             {isOpen ? (
               <ChevronLeft className="h-4.5 w-4.5 hidden lg:block" />
@@ -430,24 +485,24 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               type="button"
               onClick={() => onToggle?.()}
               title="Expand sidebar to search"
-              className="hidden lg:flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.06] text-slate-300 hover:bg-white/[0.12] hover:text-white border border-white/[0.08] cursor-pointer transition-colors"
+              className="hidden lg:flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/[0.12] dark:hover:text-white border border-slate-200 dark:border-white/[0.08] cursor-pointer transition-colors"
             >
               <Search className="h-4 w-4" />
             </button>
           )}
           <div
             className={cn(
-              "flex items-center gap-2 rounded-xl bg-white/[0.06] px-3 py-1.5 text-xs text-slate-300 border border-white/[0.08] focus-within:border-teal-400/50 transition-all",
+              "flex items-center gap-2 rounded-xl bg-[#F4F7FA] dark:bg-white/[0.06] px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/[0.08] focus-within:border-[#1F74C9]/50 dark:focus-within:border-teal-400/50 transition-all",
               !isOpen && "lg:hidden"
             )}
           >
-            <Search className="h-3.5 w-3.5 text-white/85 shrink-0" />
+            <Search className="h-3.5 w-3.5 text-slate-400 dark:text-white/85 shrink-0" />
             <input
               type="text"
               placeholder="Search features..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-transparent text-xs text-white placeholder:text-white/75 focus:outline-hidden"
+              className="w-full bg-transparent text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/75 focus:outline-hidden"
             />
             {searchQuery && (
               <button
@@ -716,8 +771,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                           ? "sidebar-active-cutout pr-4 my-1.5"
                           : "sidebar-active-cutout my-1.5 lg:my-0.5 lg:w-full lg:h-10 lg:pl-0 lg:pr-2 lg:justify-center"
                         : isOpen
-                          ? "mr-3.5 pr-3.5 rounded-xl font-bold text-white hover:bg-white/10 hover:text-white"
-                          : "mr-3.5 pr-3.5 rounded-xl font-bold text-white hover:bg-white/10 hover:text-white lg:mr-0 lg:mx-auto lg:h-10 lg:w-10 lg:p-0 lg:justify-center"
+                          ? "mr-3.5 pr-3.5 rounded-xl font-bold text-[#0F294A] hover:bg-slate-100 dark:text-white dark:hover:bg-white/10 dark:hover:text-white"
+                          : "mr-3.5 pr-3.5 rounded-xl font-bold text-[#0F294A] hover:bg-slate-100 dark:text-white dark:hover:bg-white/10 dark:hover:text-white lg:mr-0 lg:mx-auto lg:h-10 lg:w-10 lg:p-0 lg:justify-center"
                     )}
                   >
                     <LayoutDashboard
@@ -725,7 +780,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                         "h-4.5 w-4.5 shrink-0",
                         pathname === "/"
                           ? "text-[#083B7E] dark:text-[#2DD4BF]"
-                          : "text-[#7B91B0] group-hover:text-white"
+                          : "text-[#1F74C9] dark:text-[#7B91B0] group-hover:text-[#0F294A] dark:group-hover:text-white"
                       )}
                     />
                     <span className={cn(!isOpen && "lg:hidden")}>School Dashboard</span>
@@ -783,7 +838,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                       className="space-y-1"
                     >
                       {!isOpen && (
-                        <div className="hidden lg:block border-t border-white/10 mx-2 my-1.5" />
+                        <div className="hidden lg:block border-t border-slate-200 dark:border-white/10 mx-2 my-1.5" />
                       )}
                       <div className={cn("pr-3.5", !isOpen && "lg:hidden")}>
                         <button
@@ -792,8 +847,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                           className={cn(
                             "flex w-full items-center justify-between px-3 py-1.5 rounded-lg text-xs font-extrabold tracking-wider uppercase transition-colors cursor-pointer select-none",
                             hasActiveChild
-                              ? "text-[#F59E0B] bg-amber-500/15 border border-amber-400/30 shadow-xs"
-                              : "text-white hover:text-amber-300 hover:bg-white/[0.06]"
+                              ? "text-[#1F74C9] bg-[#1F74C9]/10 border border-[#1F74C9]/20 dark:text-[#F59E0B] dark:bg-amber-500/15 dark:border-amber-400/30 shadow-xs"
+                              : "text-slate-700 hover:text-[#1F74C9] hover:bg-slate-100 dark:text-white dark:hover:text-amber-300 dark:hover:bg-white/[0.06]"
                           )}
                         >
                           <span className="truncate">{group.title}</span>
@@ -801,10 +856,10 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                             className={cn(
                               "h-3.5 w-3.5 transition-transform duration-200 shrink-0 ml-1",
                               isGroupOpen
-                                ? "rotate-180 text-[#F59E0B]"
+                                ? "rotate-180 text-[#1F74C9] dark:text-[#F59E0B]"
                                 : hasActiveChild
-                                  ? "rotate-0 text-[#F59E0B]"
-                                  : "rotate-0 text-white/85"
+                                  ? "rotate-0 text-[#1F74C9] dark:text-[#F59E0B]"
+                                  : "rotate-0 text-slate-400 dark:text-white/85"
                             )}
                           />
                         </button>
@@ -815,7 +870,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                           className={cn(
                             "animate-in fade-in duration-150",
                             isOpen && isGroupOpen
-                              ? "my-1.5 rounded-l-xl border border-r-0 border-white/15 border-l-2 border-l-[#14B8A6]/80 bg-gradient-to-r from-[#0F52BA]/25 via-[#06B6D4]/20 to-[#14B8A6]/25 divide-y divide-white/[0.12] p-0"
+                              ? "my-1.5 rounded-l-xl border border-r-0 border-slate-200 dark:border-white/15 border-l-2 border-l-[#1F74C9] dark:border-l-[#14B8A6]/80 bg-slate-50/90 dark:bg-gradient-to-r dark:from-[#0F52BA]/25 dark:via-[#06B6D4]/20 dark:to-[#14B8A6]/25 divide-y divide-slate-200/70 dark:divide-white/[0.12] p-0"
                               : "space-y-0.5 pt-0.5 pl-1",
                             !isOpen && !isGroupOpen && "hidden lg:block",
                             !isOpen && "lg:my-0 lg:border-0 lg:bg-none lg:divide-y-0 lg:p-0 lg:pl-0 lg:space-y-1"
@@ -840,8 +895,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                                       ? "sidebar-active-cutout pr-4 my-0"
                                       : "sidebar-active-cutout my-1.5 lg:my-0.5 lg:w-full lg:h-10 lg:pl-0 lg:pr-2 lg:justify-center"
                                     : isOpen
-                                      ? "pr-3 font-medium text-white hover:bg-white/[0.10] hover:text-white"
-                                      : "mr-3.5 pr-3 rounded-xl font-medium text-white hover:bg-white/[0.08] hover:text-white lg:mr-0 lg:mx-auto lg:h-10 lg:w-10 lg:p-0 lg:justify-center"
+                                      ? "pr-3 font-medium text-slate-700 hover:bg-slate-200/60 hover:text-[#0F294A] dark:text-white dark:hover:bg-white/[0.10] dark:hover:text-white"
+                                      : "mr-3.5 pr-3 rounded-xl font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0F294A] dark:text-white dark:hover:bg-white/[0.08] dark:hover:text-white lg:mr-0 lg:mx-auto lg:h-10 lg:w-10 lg:p-0 lg:justify-center"
                                 )}
                               >
                                 {renderIcon(item.iconName, isActive, item.iconColorClass)}
@@ -858,7 +913,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                 })}
 
               {/* School SOP Guidebook & Help Desk Links (Always available to every school member) */}
-              <div className={cn("pt-3 mt-2 border-t border-white/10 space-y-1", !isOpen && "lg:pt-2")}>
+              <div className={cn("pt-3 mt-2 border-t border-slate-200 dark:border-white/10 space-y-1", !isOpen && "lg:pt-2")}>
                 <Link
                   href="/support/guidebook"
                   title="School SOP Guidebook"
@@ -870,8 +925,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                         ? "sidebar-active-cutout pr-4 my-1.5"
                         : "sidebar-active-cutout my-1.5 lg:my-0.5 lg:w-full lg:h-10 lg:pl-0 lg:pr-2 lg:justify-center"
                       : isOpen
-                        ? "mr-3.5 pr-3 rounded-xl font-medium text-white hover:bg-white/[0.08] hover:text-white"
-                        : "mr-3.5 pr-3 rounded-xl font-medium text-white hover:bg-white/[0.08] hover:text-white lg:mr-0 lg:mx-auto lg:h-10 lg:w-10 lg:p-0 lg:justify-center"
+                        ? "mr-3.5 pr-3 rounded-xl font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0F294A] dark:text-white dark:hover:bg-white/[0.08] dark:hover:text-white"
+                        : "mr-3.5 pr-3 rounded-xl font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0F294A] dark:text-white dark:hover:bg-white/[0.08] dark:hover:text-white lg:mr-0 lg:mx-auto lg:h-10 lg:w-10 lg:p-0 lg:justify-center"
                   )}
                 >
                   {renderIcon("BookOpen", pathname === "/support/guidebook")}
@@ -890,8 +945,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                         ? "sidebar-active-cutout pr-4 my-1.5"
                         : "sidebar-active-cutout my-1.5 lg:my-0.5 lg:w-full lg:h-10 lg:pl-0 lg:pr-2 lg:justify-center"
                       : isOpen
-                        ? "mr-3.5 pr-3 rounded-xl font-semibold text-white hover:bg-white/[0.08] hover:text-white"
-                        : "mr-3.5 pr-3 rounded-xl font-semibold text-white hover:bg-white/[0.08] hover:text-white lg:mr-0 lg:mx-auto lg:h-10 lg:w-10 lg:p-0 lg:justify-center"
+                        ? "mr-3.5 pr-3 rounded-xl font-semibold text-slate-700 hover:bg-slate-100 hover:text-[#0F294A] dark:text-white dark:hover:bg-white/[0.08] dark:hover:text-white"
+                        : "mr-3.5 pr-3 rounded-xl font-semibold text-slate-700 hover:bg-slate-100 hover:text-[#0F294A] dark:text-white dark:hover:bg-white/[0.08] dark:hover:text-white lg:mr-0 lg:mx-auto lg:h-10 lg:w-10 lg:p-0 lg:justify-center"
                   )}
                 >
                   <Headphones
@@ -899,7 +954,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                       "h-4 w-4 shrink-0 transition-colors",
                       pathname === "/support"
                         ? "text-[#083B7E] dark:text-[#2DD4BF]"
-                        : "text-cyan-400 group-hover:text-white"
+                        : "text-cyan-600 dark:text-cyan-400 group-hover:text-[#0F294A] dark:group-hover:text-white"
                     )}
                   />
                   <span className={cn("truncate", !isOpen && "lg:hidden")}>

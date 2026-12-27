@@ -48,14 +48,14 @@ export async function assertExaminationsModuleEnabled(
   const allocation = await prisma.tenantModule.findFirst({
     where: {
       tenantId,
-      module: { key: 'examinations' },
+      module: { key: 'report-card' },
     },
     select: { isEnabled: true },
   });
 
   if (allocation && allocation.isEnabled === false) {
     throw new ForbiddenException(
-      'Examination & Learning module is currently disabled for this school.'
+      'Report Cards module is currently disabled for this school.'
     );
   }
 }

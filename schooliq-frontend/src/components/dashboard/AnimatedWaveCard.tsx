@@ -14,6 +14,8 @@ export interface AnimatedWaveCardProps {
   accentColor: string;
   waveColors?: [string, string, string];
   subtitle?: string;
+  meta?: React.ReactNode;
+  sideMeta?: React.ReactNode;
   className?: string;
 }
 
@@ -24,6 +26,8 @@ export const AnimatedWaveCard: React.FC<AnimatedWaveCardProps> = ({
   trendDirection = "up",
   icon,
   accentColor,
+  meta,
+  sideMeta,
   className,
 }) => {
   const isNegative = trendDirection === "down";
@@ -123,35 +127,49 @@ export const AnimatedWaveCard: React.FC<AnimatedWaveCardProps> = ({
       </div>
 
       {/* Metric Content */}
-      <div className="relative z-10 mt-1">
-        <p className="hidden sm:block text-[12.5px] font-medium text-slate-500 dark:text-slate-400">
-          {title}
-        </p>
-        <div className="sm:mt-1 flex items-baseline gap-2">
-          <span className="sm:hidden text-xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-none">
-            {compactMobileValue}
-          </span>
-          <span
-            className={cn(
-              "hidden sm:inline font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-none truncate max-w-full",
-              String(value).length > 7 ? "text-lg" : "text-[26px]"
-            )}
-          >
-            {value}
-          </span>
+      <div className="relative z-10 mt-1 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="hidden sm:block text-[12.5px] font-medium text-slate-500 dark:text-slate-400">
+            {title}
+          </p>
+          <div className="sm:mt-1 flex items-baseline gap-2">
+            <span className="sm:hidden text-xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-none">
+              {compactMobileValue}
+            </span>
+            <span
+              className={cn(
+                "hidden sm:inline font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-none truncate max-w-full",
+                String(value).length > 7 ? "text-lg" : "text-[26px]"
+              )}
+            >
+              {value}
+            </span>
+          </div>
+
+          {/* Optional compact meta row */}
+          {meta ? (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+              {meta}
+            </div>
+          ) : trend ? (
+            <div className="hidden sm:flex mt-1.5 items-center text-[12px] font-medium">
+              <span
+                className={cn(
+                  "font-medium",
+                  isNegative ? "text-[#EF4444]" : "text-[#10B981]"
+                )}
+              >
+                {trend}
+              </span>
+            </div>
+          ) : null}
         </div>
 
-        {/* Trend Indicator */}
-        <div className="hidden sm:flex mt-1.5 items-center text-[12px] font-medium">
-          <span
-            className={cn(
-              "font-medium",
-              isNegative ? "text-[#EF4444]" : "text-[#10B981]"
-            )}
-          >
-            {trend}
-          </span>
-        </div>
+        {sideMeta && (
+          <div className="shrink-0 flex flex-col items-end gap-1.5 text-right pr-0.5">
+            {sideMeta}
+          </div>
+        )}
       </div>
 
       {/* Signature Animated Flowing Wave at bottom right/bottom */}
