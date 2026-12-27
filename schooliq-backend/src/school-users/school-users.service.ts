@@ -51,8 +51,8 @@ const MODULE_GUIDE_DESCRIPTIONS: Record<string, { label: string; guide: string }
     guide: 'Open Students -> View student profiles, ID cards, and enrollment records.',
   },
   'staff-hr': {
-    label: 'Staff & HR',
-    guide: 'Open Staff & HR -> Manage faculty directory, attendance, and leave requests.',
+    label: 'Human Resource',
+    guide: 'Open Human Resource -> Manage faculty directory, attendance, and leave requests.',
   },
   examination: {
     label: 'Examination & LMS',

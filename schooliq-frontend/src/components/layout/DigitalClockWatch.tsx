@@ -1,56 +1,40 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 
-// 7-Segment mapping for digits 0-9 [a, b, c, d, e, f, g]
-const SEGMENTS: Record<string, number[]> = {
-  "0": [1, 1, 1, 1, 1, 1, 0],
-  "1": [0, 1, 1, 0, 0, 0, 0],
-  "2": [1, 1, 0, 1, 1, 0, 1],
-  "3": [1, 1, 1, 1, 0, 0, 1],
-  "4": [0, 1, 1, 0, 0, 1, 1],
-  "5": [1, 0, 1, 1, 0, 1, 1],
-  "6": [1, 0, 1, 1, 1, 1, 1],
-  "7": [1, 1, 1, 0, 0, 0, 0],
-  "8": [1, 1, 1, 1, 1, 1, 1],
-  "9": [1, 1, 1, 1, 0, 1, 1],
-};
+const FULL_DAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
 
-const SevenSegmentDigit: React.FC<{ char: string }> = ({ char }) => {
-  const seg = SEGMENTS[char] || [0, 0, 0, 0, 0, 0, 0];
-  const activeClass = "fill-[#045B9E] dark:fill-sky-400";
-  const inactiveClass = "fill-slate-200 dark:fill-slate-700/60";
-
-  return (
-    <svg
-      viewBox="0 0 19 32"
-      className="w-3.5 h-6 sm:w-4 sm:h-7 shrink-0"
-      style={{
-        transform: "skewX(-3deg)",
-      }}
-    >
-      <path d="M 3 1.8 L 16 1.8 L 14 3.8 L 5 3.8 Z" className={seg[0] ? activeClass : inactiveClass} />
-      <path d="M 16.5 2.5 L 16.5 14.2 L 14.5 12.8 L 14.5 4.5 Z" className={seg[1] ? activeClass : inactiveClass} />
-      <path d="M 16.5 17.2 L 16.5 29 L 14.5 27.2 L 14.5 18.8 Z" className={seg[2] ? activeClass : inactiveClass} />
-      <path d="M 3 29.8 L 16 29.8 L 14 27.8 L 5 27.8 Z" className={seg[3] ? activeClass : inactiveClass} />
-      <path d="M 2.2 17.2 L 4.2 18.8 L 4.2 27.2 L 2.2 29 Z" className={seg[4] ? activeClass : inactiveClass} />
-      <path d="M 2.2 2.5 L 4.2 4.5 L 4.2 12.8 L 2.2 14.2 Z" className={seg[5] ? activeClass : inactiveClass} />
-      <path d="M 3.8 15.8 L 5.2 14.4 L 13.8 14.4 L 15.2 15.8 L 13.8 17.2 L 5.2 17.2 Z" className={seg[6] ? activeClass : inactiveClass} />
-    </svg>
-  );
-};
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 
 export const DigitalClockWatch: React.FC = () => {
   const [mounted, setMounted] = useState(false);
   const [now, setNow] = useState(() => new Date());
-  const [colonVisible, setColonVisible] = useState(true);
 
   useEffect(() => {
     const mountTimer = setTimeout(() => setMounted(true), 0);
     const interval = setInterval(() => {
-      const cur = new Date();
-      setNow(cur);
-      setColonVisible((v) => !v);
+      setNow(new Date());
     }, 1000);
     return () => {
       clearTimeout(mountTimer);
@@ -60,116 +44,106 @@ export const DigitalClockWatch: React.FC = () => {
 
   if (!mounted) {
     return (
-      <div className="hidden lg:flex items-center gap-2 h-11 px-3.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 text-xs font-mono select-none shrink-0 shadow-2xs">
-        <span className="w-2 h-2 rounded-full bg-sky-500 animate-pulse" />
-        <span>Syncing Clock...</span>
+      <div className="hidden lg:flex h-11 w-[176px] items-center justify-center rounded-full border border-[#0B5ED7]/40 bg-[#F0F7FF] dark:bg-[#0B1E47] text-[10px] font-bold text-[#0B1E47] dark:text-sky-200 shrink-0">
+        Syncing...
       </div>
     );
   }
 
-  const dayNames = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-  const currentDayName = dayNames[now.getDay()];
+  const dayName = FULL_DAYS[now.getDay()];
+  const monthName = SHORT_MONTHS[now.getMonth()];
+  const dateNum = now.getDate();
+  const yearNum = now.getFullYear();
 
   const rawHours = now.getHours();
   const isPM = rawHours >= 12;
   const hours12 = rawHours % 12 || 12;
-  const hoursStr = String(hours12).padStart(2, "0");
-  const minutesStr = String(now.getMinutes()).padStart(2, "0");
-  const secondsStr = String(now.getSeconds()).padStart(2, "0");
+  const minutes = now.getMinutes();
+  const seconds = now.getSeconds();
 
-  const day = now.getDate();
-  const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
-  const month = months[now.getMonth()];
-  const year = now.getFullYear();
+  const timeStr = `${String(hours12).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  const period = isPM ? "PM" : "AM";
+
+  // Smooth live analog angles
+  const minuteAngle = minutes * 6 + seconds * 0.1;
+  const hourAngle = (hours12 % 12) * 30 + minutes * 0.5;
 
   return (
     <div
       suppressHydrationWarning
-      title={`SchoolIQ Clock: ${currentDayName}, ${day} ${month} ${year} • ${hoursStr}:${minutesStr}:${secondsStr} ${isPM ? "PM" : "AM"}`}
-      className="hidden lg:inline-flex items-center gap-2 h-11 px-2.5 rounded-2xl select-none shrink-0 transition-transform hover:scale-[1.015] duration-200 relative overflow-hidden bg-gradient-to-b from-white to-slate-50 dark:from-slate-800 dark:to-slate-900 border border-slate-200 dark:border-slate-700 shadow-sm"
+      title={`${dayName}, ${monthName} ${dateNum}, ${yearNum} • ${timeStr}:${String(seconds).padStart(2, "0")} ${period}`}
+      className="relative hidden lg:flex items-center shrink-0 select-none pr-1.5 pb-1"
     >
-      {/* 1. DAY BADGE */}
-      <div className="flex flex-col items-center justify-center px-2 py-1 rounded-xl shrink-0 bg-gradient-to-b from-sky-50 to-blue-50 dark:from-sky-950/80 dark:to-blue-950/70 border border-sky-200/80 dark:border-sky-800/70">
-        <span className="text-[6.5px] font-mono font-bold tracking-widest text-[#0284C7] dark:text-sky-400 leading-none mb-0.5 uppercase">
-          DAY
-        </span>
-        <span className="text-[11px] font-mono font-black tracking-wider leading-none text-[#045B9E] dark:text-sky-200">
-          {currentDayName}
-        </span>
-      </div>
+      {/* Back deep SchoolIQ Navy offset layer */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-[4px] bottom-0 left-[5px] right-0 rounded-full bg-[#051336] dark:bg-[#0284C7]"
+      />
+      {/* Middle electric SchoolIQ Blue offset layer */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-[2px] bottom-[2px] left-[2.5px] right-[2.5px] rounded-full border-[1.2px] border-[#0B1E47] dark:border-[#38BDF8] bg-[#1D4ED8] dark:bg-[#0369A1]"
+      />
 
-      {/* 2. AM / PM INDICATOR */}
-      <div className="flex flex-col justify-center gap-0.5 px-1.5 py-0.5 rounded-lg shrink-0 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
-        <span
-          className={`text-[7.5px] font-mono font-black tracking-wider leading-none text-center ${
-            !isPM ? "text-[#0264A5] dark:text-sky-400" : "text-slate-300 dark:text-slate-600"
-          }`}
+      {/* Front SchoolIQ theme pill face */}
+      <div className="relative z-10 flex items-center gap-2.5 rounded-full border-[1.4px] border-[#0B1E47] dark:border-[#38BDF8] bg-[#F0F7FF] dark:bg-[#0B1E47] px-2.5 py-1 shadow-xs">
+        {/* Analog Clock in SchoolIQ Blue & Cyan */}
+        <svg
+          viewBox="0 0 40 40"
+          className="h-[36px] w-[36px] shrink-0"
+          aria-hidden="true"
         >
-          AM
-        </span>
-        <span
-          className={`text-[7.5px] font-mono font-black tracking-wider leading-none text-center ${
-            isPM ? "text-[#0264A5] dark:text-sky-400" : "text-slate-300 dark:text-slate-600"
-          }`}
-        >
-          PM
-        </span>
-      </div>
-
-      {/* 3. CLEAN 7-SEGMENT TIME DISPLAY */}
-      <div className="flex items-center gap-0.5 px-2 py-1 rounded-xl shrink-0 bg-white dark:bg-slate-950/70 border border-slate-200/90 dark:border-slate-700/80 shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
-        <SevenSegmentDigit char={hoursStr[0]} />
-        <SevenSegmentDigit char={hoursStr[1]} />
-
-        {/* Blinking Colon */}
-        <div className="flex flex-col justify-center gap-1.5 px-0.5">
-          <span
-            className={`w-1 h-1 rounded-full transition-opacity duration-150 ${
-              colonVisible ? "bg-[#0284C7] dark:bg-sky-400" : "bg-slate-200 dark:bg-slate-700"
-            }`}
+          <circle
+            cx="20"
+            cy="20"
+            r="17.5"
+            className="fill-white dark:fill-[#0F2752] stroke-[#0B5ED7] dark:stroke-[#38BDF8]"
+            strokeWidth="1.9"
           />
-          <span
-            className={`w-1 h-1 rounded-full transition-opacity duration-150 ${
-              colonVisible ? "bg-[#0284C7] dark:bg-sky-400" : "bg-slate-200 dark:bg-slate-700"
-            }`}
+          {/* Minute hand (long bright cyan-blue) */}
+          <line
+            x1="20"
+            y1="20"
+            x2="20"
+            y2="5.5"
+            className="stroke-[#0284C7] dark:stroke-[#38BDF8]"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            transform={`rotate(${minuteAngle} 20 20)`}
           />
-        </div>
+          {/* Hour hand (short deep blue) */}
+          <line
+            x1="20"
+            y1="20"
+            x2="20"
+            y2="10.2"
+            className="stroke-[#0B1E47] dark:stroke-[#E0F2FE]"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+            transform={`rotate(${hourAngle} 20 20)`}
+          />
+          {/* Center pivot dot */}
+          <circle cx="20" cy="20" r="1.8" className="fill-[#0B5ED7] dark:fill-[#38BDF8]" />
+        </svg>
 
-        <SevenSegmentDigit char={minutesStr[0]} />
-        <SevenSegmentDigit char={minutesStr[1]} />
-
-        {/* Ticking Seconds */}
-        <div className="flex flex-col justify-center pl-1.5 border-l border-slate-200 dark:border-slate-700 ml-1">
-          <span className="text-[6.5px] font-mono font-bold text-slate-400 leading-none mb-0.5">
-            SEC
+        {/* Right Info Stack */}
+        <div className="flex flex-col justify-center pr-2 leading-none">
+          <span className="text-[8.5px] font-semibold tracking-tight text-[#1E40AF] dark:text-sky-300">
+            {dayName}
           </span>
-          <span className="text-[10px] font-mono font-black text-[#0284C7] dark:text-sky-400 leading-none tabular-nums">
-            {secondsStr}
+          <span className="mt-[2px] text-[11px] font-extrabold tracking-tight text-[#0B1E47] dark:text-white">
+            {monthName} {dateNum}, {yearNum}
           </span>
+          <div className="my-[2.5px] h-px w-full bg-[#BFDBFE] dark:bg-[#1E3A8A]" />
+          <div className="flex items-baseline gap-1">
+            <span className="text-[11px] font-extrabold tracking-tight text-[#0B1E47] dark:text-white tabular-nums">
+              {timeStr}
+            </span>
+            <span className="text-[8px] font-extrabold tracking-wide text-[#0B5ED7] dark:text-[#38BDF8]">
+              {period}
+            </span>
+          </div>
         </div>
-      </div>
-
-      {/* 4. DATE & YEAR PILL */}
-      <div className="flex flex-col justify-center text-right font-mono px-2 py-0.5 rounded-xl shrink-0 bg-slate-50/90 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
-        <span className="text-[11px] font-mono font-extrabold text-slate-800 dark:text-slate-100 tracking-wide leading-tight">
-          {day} {month}
-        </span>
-        <span className="text-[9px] font-mono font-bold text-[#0284C7] dark:text-sky-400 tracking-widest leading-tight">
-          {year}
-        </span>
       </div>
     </div>
   );

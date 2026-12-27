@@ -68,6 +68,7 @@ export class ExamsService {
   async getCreationContext(tenantId: string) {
     const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
+    const db = await this.prisma.forTenant(tenantId);
     const [tenant, sessions, classes, subjects, studentCount] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: tenantId },
@@ -109,6 +110,25 @@ export class ExamsService {
       throw new NotFoundException('School tenant not found.');
     }
 
+    // Filter out EXAM_CANDIDATE-only sections/classes (e.g. external Olympiad/Expo imports)
+    // so school exams only show real REGULAR classes & sections when the school has REGULAR students.
+    let filteredClasses = classes;
+    if (studentCount > 0) {
+      const regularSectionGroups = await db.student.groupBy({
+        by: ['sectionId'],
+        where: { tenantId, recordType: 'REGULAR', status: 'ACTIVE' },
+        _count: true,
+      });
+      const regularSectionIds = new Set(regularSectionGroups.map((g) => g.sectionId));
+
+      filteredClasses = classes
+        .map((c) => ({
+          ...c,
+          sections: (c.sections || []).filter((s) => regularSectionIds.has(s.id)),
+        }))
+        .filter((c) => c.sections.length > 0);
+    }
+
     return {
       success: true,
       school: {
@@ -122,7 +142,7 @@ export class ExamsService {
         logoUrl: tenant.logoUrl,
       },
       academicSessions: sessions,
-      classes,
+      classes: filteredClasses,
       subjects,
       activeStudentCount: studentCount,
     };

@@ -3,14 +3,12 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Search, Command, ShieldCheck, School, Sun, Moon, Smartphone, Volume2, VolumeX } from "lucide-react";
-import { isSoundEnabled, setSoundEnabled, playActionTone } from "@/lib/voiceFeedback";
+import { Menu, Search, Command, ShieldCheck, School, Smartphone } from "lucide-react";
 import { GlobalSearch } from "./GlobalSearch";
 import { NotificationDropdown } from "./NotificationDropdown";
 import { ProfileDropdown } from "./ProfileDropdown";
 import { DigitalClockWatch } from "./DigitalClockWatch";
 import { DownloadAppModal } from "./DownloadAppModal";
-import { useTheme } from "@/components/theme/ThemeProvider";
 import { getActiveAuthSession } from "@/services/masterAdminStore";
 import { AuthSession } from "@/types/masterAdmin";
 import { getRoleLabel } from "@/lib/rbac";
@@ -25,21 +23,9 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
   isSidebarOpen = true,
 }) => {
   const pathname = usePathname();
-  const { resolvedTheme, toggleTheme } = useTheme();
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [showDownloadAppModal, setShowDownloadAppModal] = useState(false);
-  const [soundOn, setSoundOn] = useState(true);
   const [activeSession, setActiveSession] = useState<AuthSession | null>(null);
-
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => setSoundOn(isSoundEnabled()));
-    const onToggle = () => setSoundOn(isSoundEnabled());
-    window.addEventListener("schooliq_sound_toggled", onToggle);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("schooliq_sound_toggled", onToggle);
-    };
-  }, []);
 
   const isMasterAdminRoute = pathname.startsWith("/master-admin");
 
@@ -124,15 +110,14 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
               </kbd>
             </div>
           </div>
-
-          {/* Real-time 7-Segment Digital Clock Watch */}
-          <div className="hidden md:block shrink-0">
-            <DigitalClockWatch />
-          </div>
         </div>
 
-        {/* Right: Theme Toggle, Notifications, Profile */}
+        {/* Right: Watch, Theme Toggle, Notifications, Profile */}
         <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
+          {/* Live Retro Analog Pill Watch */}
+          <div className="hidden md:block shrink-0 mr-1">
+            <DigitalClockWatch />
+          </div>
           {/* Quick Context Switcher Button */}
           {isMasterAdminRoute ? (
             <Link
@@ -171,41 +156,6 @@ export const DashboardTopbar: React.FC<DashboardTopbarProps> = ({
               </span>
             </button>
           ) : null}
-
-          {/* Voice & Sound Feedback Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              const next = !soundOn;
-              setSoundEnabled(next);
-              setSoundOn(next);
-              if (next) playActionTone("success");
-            }}
-            aria-label={soundOn ? "Mute Voice & Sound Alerts" : "Enable Voice & Sound Alerts"}
-            title={soundOn ? "Voice & Sound: On" : "Voice & Sound: Muted"}
-            className="flex h-8.5 w-8.5 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            {soundOn ? (
-              <Volume2 className="h-4.5 w-4.5 text-indigo-600 dark:text-indigo-400" />
-            ) : (
-              <VolumeX className="h-4.5 w-4.5 text-slate-400" />
-            )}
-          </button>
-
-          {/* Quick Theme Switcher (Light / Dark) */}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={resolvedTheme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            title={resolvedTheme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            className="flex h-8.5 w-8.5 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl text-slate-600 dark:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            {resolvedTheme === "dark" ? (
-              <Sun className="h-4.5 w-4.5" />
-            ) : (
-              <Moon className="h-4.5 w-4.5" />
-            )}
-          </button>
 
           {/* Notification Bell Dropdown */}
           <div className="relative">

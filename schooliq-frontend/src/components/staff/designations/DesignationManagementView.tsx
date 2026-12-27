@@ -235,7 +235,7 @@ export const DesignationManagementView: React.FC = () => {
         title="Designation & Cadre Hierarchy"
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
-          { label: "Staff & HR", href: "/staff" },
+          { label: "Human Resource", href: "/staff" },
           { label: "Designations" },
         ]}
         badge={

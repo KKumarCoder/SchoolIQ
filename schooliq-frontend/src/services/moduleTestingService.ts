@@ -38,14 +38,14 @@ export const MODULE_DEPENDENCIES_MAP: Record<ModuleKey, string[]> = {
   timetable: ["Academics Master", "Faculty Directory"],
   attendance: [
     "Student Information System (SIS)",
-    "Staff & HR",
+    "Human Resource",
     "Hardware Device Bridge",
   ],
   staff: ["Platform Core", "Multi-Tenant Auth"],
   finance: ["Student Information System (SIS)", "Banking Ledger Config"],
   examinations: ["Academics Master", "Student Information System (SIS)"],
   transport: ["Student Information System (SIS)", "GPS Telematics Server"],
-  library: ["Student Information System (SIS)", "Staff & HR"],
+  library: ["Student Information System (SIS)", "Human Resource"],
   operations: ["Platform Core", "Multi-Tenant Auth"],
   communication: ["Meta WhatsApp Cloud API", "DLT SMS Gateway"],
   "ai-intelligence": [

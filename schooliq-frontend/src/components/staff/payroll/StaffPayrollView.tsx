@@ -315,7 +315,7 @@ export const StaffPayrollView: React.FC = () => {
         title="Staff Payroll Engine"
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
-          { label: "Staff & HR", href: "/staff" },
+          { label: "Human Resource", href: "/staff" },
           { label: "Payroll" },
         ]}
         actions={

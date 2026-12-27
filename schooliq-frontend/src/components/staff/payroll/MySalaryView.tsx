@@ -173,7 +173,7 @@ export const MySalaryView: React.FC = () => {
         title="My Salary & Payslip"
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
-          { label: "Staff & HR", href: "/staff" },
+          { label: "Human Resource", href: "/staff" },
           { label: "My Salary" },
         ]}
         actions={

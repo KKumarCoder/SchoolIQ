@@ -169,7 +169,7 @@ export const AdvanceSalaryView: React.FC = () => {
         title="Advance Salary"
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
-          { label: "Staff & HR", href: "/staff" },
+          { label: "Human Resource", href: "/staff" },
           { label: "Advance Salary" },
         ]}
         actions={
