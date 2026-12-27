@@ -238,30 +238,56 @@ export const TestReportSheetBlankView: React.FC = () => {
         const currentSession = sList.find((x) => x.isCurrent) || sList[0];
         if (currentSession?.name) setSessionLabel(currentSession.name);
 
-        // Merge duplicate class names across sessions so Balvatika-1st has BOTH MARS & VENUS
+        const stuRows: StudentRecord[] = Array.isArray(stuData?.students)
+          ? stuData.students
+          : Array.isArray(stuData?.data)
+            ? stuData.data
+            : Array.isArray(stuData)
+              ? stuData
+              : [];
+        const regularStudents = stuRows.filter((st) => st.recordType !== "EXAM_CANDIDATE");
+        setAllStudents(regularStudents);
+
+        // Merge duplicate class names across sessions AND fall back to classes/sections on loaded students
         const rawClasses: SchoolClass[] = Array.isArray(ctx?.classes) ? ctx.classes : [];
         const mergedMap = new Map<string, SchoolClass>();
-        for (const c of rawClasses) {
-          const key = (c.name || "").trim().toLowerCase();
-          if (!key) continue;
-          const existing = mergedMap.get(key);
+        const addClassAndSection = (classId: string, className: string, sectionId: string, sectionName: string) => {
+          const cleanName = (className || "").trim();
+          const key = cleanName.toLowerCase();
+          if (!key) return;
+          let existing = mergedMap.get(key);
           if (!existing) {
-            mergedMap.set(key, {
-              id: c.id,
-              name: c.name.trim(),
-              sections: [...(c.sections || [])],
-            });
-          } else {
+            existing = { id: classId || cleanName, name: cleanName, sections: [] };
+            mergedMap.set(key, existing);
+          }
+          const cleanSec = (sectionName || "").trim();
+          if (cleanSec) {
             const seenSec = new Set(
               (existing.sections || []).map((sec) => (sec.name || "").trim().toUpperCase())
             );
-            for (const sec of c.sections || []) {
-              const sk = (sec.name || "").trim().toUpperCase();
-              if (sk && !seenSec.has(sk)) {
-                seenSec.add(sk);
-                existing.sections = [...(existing.sections || []), sec];
-              }
+            if (!seenSec.has(cleanSec.toUpperCase())) {
+              existing.sections = [
+                ...(existing.sections || []),
+                { id: sectionId || `${existing.id}-${cleanSec}`, name: cleanSec },
+              ];
             }
+          }
+        };
+
+        for (const c of rawClasses) {
+          if (!c.sections || c.sections.length === 0) {
+            addClassAndSection(c.id, c.name, "", "");
+          } else {
+            for (const sec of c.sections) {
+              addClassAndSection(c.id, c.name, sec.id, sec.name);
+            }
+          }
+        }
+        for (const stu of regularStudents) {
+          const clsName = getStudentClass(stu);
+          const secName = getStudentSection(stu);
+          if (clsName) {
+            addClassAndSection(`stu-${clsName.toLowerCase()}`, clsName, `stu-${clsName}-${secName}`.toLowerCase(), secName);
           }
         }
         const cList = Array.from(mergedMap.values()).map((c) => ({
@@ -275,15 +301,6 @@ export const TestReportSheetBlankView: React.FC = () => {
           const secs = cList[0].sections || [];
           setSelectedSectionName(secs.length > 1 ? secs[0].name : secs[0]?.name || "");
         }
-
-        const stuRows: StudentRecord[] = Array.isArray(stuData?.students)
-          ? stuData.students
-          : Array.isArray(stuData?.data)
-            ? stuData.data
-            : Array.isArray(stuData)
-              ? stuData
-              : [];
-        setAllStudents(stuRows.filter((st) => st.recordType !== "EXAM_CANDIDATE"));
       })
       .catch(() => {
         // Leave usable if offline

@@ -246,7 +246,10 @@ export const PrincipalDashboardView: React.FC = () => {
             {/* TOP ROW: 5 KPI SUMMARY CARDS (Exact SchoolIQ Design) */}
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               {/* Total Students */}
-              <div className="rounded-2xl border border-t-4 border-slate-200 border-t-[#1F74C9] bg-white p-4 shadow-xs transition-all hover:shadow-md dark:border-slate-700/70 dark:bg-[#112240]">
+              <Link
+                href="/students"
+                className="block cursor-pointer rounded-2xl border border-t-4 border-slate-200 border-t-[#1F74C9] bg-white p-4 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700/70 dark:bg-[#112240]"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">
@@ -268,10 +271,13 @@ export const PrincipalDashboardView: React.FC = () => {
                     A: {(studentAtt?.absent ?? 0).toLocaleString("en-IN")}
                   </span>
                 </div>
-              </div>
+              </Link>
 
               {/* Total Staff (matches Staff & HR Command Center: all active school staff) */}
-              <div className="rounded-2xl border border-t-4 border-slate-200 border-t-[#0FA990] bg-white p-4 shadow-xs transition-all hover:shadow-md dark:border-slate-700/70 dark:bg-[#112240]">
+              <Link
+                href="/staff"
+                className="block cursor-pointer rounded-2xl border border-t-4 border-slate-200 border-t-[#0FA990] bg-white p-4 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700/70 dark:bg-[#112240]"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">
@@ -293,10 +299,13 @@ export const PrincipalDashboardView: React.FC = () => {
                     A: {(staffAtt?.absent ?? 0).toLocaleString("en-IN")}
                   </span>
                 </div>
-              </div>
+              </Link>
 
               {/* Admission Enquiries */}
-              <div className="rounded-2xl border border-t-4 border-slate-200 border-t-[#0F294A] bg-white p-4 shadow-xs transition-all hover:shadow-md dark:border-slate-700/70 dark:border-t-sky-400 dark:bg-[#112240]">
+              <Link
+                href="/admissions/enquiries"
+                className="block cursor-pointer rounded-2xl border border-t-4 border-slate-200 border-t-[#0F294A] bg-white p-4 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700/70 dark:border-t-sky-400 dark:bg-[#112240]"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">
@@ -316,10 +325,13 @@ export const PrincipalDashboardView: React.FC = () => {
                     +{k?.applicationsCount ?? 0} Adm
                   </span>
                 </div>
-              </div>
+              </Link>
 
               {/* Fee Collection (MTD) */}
-              <div className="rounded-2xl border border-t-4 border-slate-200 border-t-amber-500 bg-white p-4 shadow-xs transition-all hover:shadow-md dark:border-slate-700/70 dark:bg-[#112240]">
+              <Link
+                href="/fees"
+                className="block cursor-pointer rounded-2xl border border-t-4 border-slate-200 border-t-amber-500 bg-white p-4 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700/70 dark:bg-[#112240]"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">
@@ -338,10 +350,13 @@ export const PrincipalDashboardView: React.FC = () => {
                 <div className="mt-3 border-t border-slate-100 pt-2.5 text-[11px] font-medium text-slate-400 dark:border-slate-700/60">
                   {k?.hasFinanceLedger ? "Live receipts synced" : "No receipts logged yet"}
                 </div>
-              </div>
+              </Link>
 
               {/* Pending Dues */}
-              <div className="rounded-2xl border border-t-4 border-slate-200 border-t-rose-500 bg-white p-4 shadow-xs transition-all hover:shadow-md dark:border-slate-700/70 dark:bg-[#112240]">
+              <Link
+                href="/fees"
+                className="block cursor-pointer rounded-2xl border border-t-4 border-slate-200 border-t-rose-500 bg-white p-4 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-700/70 dark:bg-[#112240]"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">
@@ -360,7 +375,7 @@ export const PrincipalDashboardView: React.FC = () => {
                 <div className="mt-3 border-t border-slate-100 pt-2.5 text-[11px] font-medium text-slate-400 dark:border-slate-700/60">
                   {k?.hasFinanceLedger ? "Fee ledger synced" : "Awaiting fee ledger sync"}
                 </div>
-              </div>
+              </Link>
             </section>
 
             {/* MIDDLE ROW: 2 Equal Columns (Admission & Enquiry Overview | Fee Collection Trend) */}

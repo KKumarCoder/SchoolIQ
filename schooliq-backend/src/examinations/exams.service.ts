@@ -68,7 +68,6 @@ export class ExamsService {
   async getCreationContext(tenantId: string) {
     const db = await this.prisma.forTenant(tenantId);
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
-    const db = await this.prisma.forTenant(tenantId);
     const [tenant, sessions, classes, subjects, studentCount] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: tenantId },
@@ -1725,7 +1724,7 @@ export class ExamsService {
       });
       return rows;
     },
-    { maxWait: 10000, timeout: 60000 });
+      { maxWait: 10000, timeout: 60000 });
 
     return {
       success: true,
@@ -2234,9 +2233,9 @@ export class ExamsService {
       }),
       actor?.sub
         ? this.prisma.user.findUnique({
-            where: { id: actor.sub },
-            select: { name: true, image: true },
-          })
+          where: { id: actor.sub },
+          select: { name: true, image: true },
+        })
         : Promise.resolve(null),
     ]);
     if (!tenant) {
@@ -2366,8 +2365,8 @@ export class ExamsService {
     if (body.systemSettings && typeof body.systemSettings === 'object') {
       const prevSettings =
         existing.systemSettings &&
-        typeof existing.systemSettings === 'object' &&
-        !Array.isArray(existing.systemSettings)
+          typeof existing.systemSettings === 'object' &&
+          !Array.isArray(existing.systemSettings)
           ? (existing.systemSettings as Record<string, any>)
           : {};
       const merged: Record<string, any> = { ...prevSettings };
@@ -2544,94 +2543,94 @@ export class ExamsService {
 
     try {
       const bcryptMod: any = await import('bcryptjs');
-    const bcrypt = bcryptMod.default || bcryptMod;
-    const passwordHash = await bcrypt.hash(password, 10);
+      const bcrypt = bcryptMod.default || bcryptMod;
+      const passwordHash = await bcrypt.hash(password, 10);
 
-    let user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      user = await this.prisma.user.create({
-        data: {
-          email,
-          name: teacherName,
-          emailVerified: true,
-        },
-      });
-    } else {
-      user = await this.prisma.user.update({
-        where: { id: user.id },
-        data: { name: teacherName, emailVerified: true },
-      });
-    }
+      let user = await this.prisma.user.findUnique({ where: { email } });
+      if (!user) {
+        user = await this.prisma.user.create({
+          data: {
+            email,
+            name: teacherName,
+            emailVerified: true,
+          },
+        });
+      } else {
+        user = await this.prisma.user.update({
+          where: { id: user.id },
+          data: { name: teacherName, emailVerified: true },
+        });
+      }
 
-    const existingAccount = await this.prisma.account.findFirst({
-      where: { userId: user.id, providerId: 'credential' },
-    });
-    if (existingAccount) {
-      await this.prisma.account.update({
-        where: { id: existingAccount.id },
-        data: { password: passwordHash },
+      const existingAccount = await this.prisma.account.findFirst({
+        where: { userId: user.id, providerId: 'credential' },
       });
-    } else {
-      await this.prisma.account.create({
-        data: {
-          userId: user.id,
-          accountId: user.id,
-          providerId: 'credential',
-          password: passwordHash,
-        },
+      if (existingAccount) {
+        await this.prisma.account.update({
+          where: { id: existingAccount.id },
+          data: { password: passwordHash },
+        });
+      } else {
+        await this.prisma.account.create({
+          data: {
+            userId: user.id,
+            accountId: user.id,
+            providerId: 'credential',
+            password: passwordHash,
+          },
+        });
+      }
+
+      await this.prisma.tenantMembership.upsert({
+        where: { userId_tenantId_role: { userId: user.id, tenantId, role: 'TEACHER' } },
+        update: {},
+        create: { userId: user.id, tenantId, role: 'TEACHER' },
       });
-    }
 
-    await this.prisma.tenantMembership.upsert({
-      where: { userId_tenantId_role: { userId: user.id, tenantId, role: 'TEACHER' } },
-      update: {},
-      create: { userId: user.id, tenantId, role: 'TEACHER' },
-    });
-
-    for (const cls of body.classes) {
-      await db.omrTeacherDuty.upsert({
-        where: {
-          tenantId_examId_classId_teacherId: {
+      for (const cls of body.classes) {
+        await db.omrTeacherDuty.upsert({
+          where: {
+            tenantId_examId_classId_teacherId: {
+              tenantId,
+              examId: exam.id,
+              classId: cls.classId,
+              teacherId: user.id,
+            },
+          },
+          update: { className: cls.className, teacherName, teacherEmail: email },
+          create: {
             tenantId,
             examId: exam.id,
             classId: cls.classId,
+            className: cls.className,
             teacherId: user.id,
+            teacherName,
+            teacherEmail: email,
+            status: 'PENDING',
           },
-        },
-        update: { className: cls.className, teacherName, teacherEmail: email },
-        create: {
-          tenantId,
-          examId: exam.id,
-          classId: cls.classId,
-          className: cls.className,
-          teacherId: user.id,
-          teacherName,
-          teacherEmail: email,
-          status: 'PENDING',
-        },
-      });
-    }
+        });
+      }
 
-    const baseUrl = (
-      process.env.NEXT_PUBLIC_APP_URL ||
-      process.env.FRONTEND_URL ||
-      'https://schooliqcrm.srpskanhra.com'
-    ).replace(/\/+$/, '');
-    const loginUrl = tenant?.schoolCode
-      ? `${baseUrl}/portal/${encodeURIComponent(tenant.schoolCode)}`
-      : baseUrl;
-    const classListText = body.classes.map((c) => c.className).join(', ');
-    const examDateText = exam.examDate
-      ? new Date(exam.examDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-      : 'As scheduled';
+      const baseUrl = (
+        process.env.NEXT_PUBLIC_APP_URL ||
+        process.env.FRONTEND_URL ||
+        'https://schooliqcrm.srpskanhra.com'
+      ).replace(/\/+$/, '');
+      const loginUrl = tenant?.schoolCode
+        ? `${baseUrl}/portal/${encodeURIComponent(tenant.schoolCode)}`
+        : baseUrl;
+      const classListText = body.classes.map((c) => c.className).join(', ');
+      const examDateText = exam.examDate
+        ? new Date(exam.examDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+        : 'As scheduled';
 
-    let emailSent = false;
-    let emailWarning: string | null = null;
-    try {
-      await this.sendResendEmail(
-        email,
-        `Exam Duty & Login Details — ${exam.title} (${tenant?.name || 'SchoolIQ'})`,
-        `<div style="font-family:Arial,sans-serif;padding:24px;max-width:560px;margin:auto;border:1px solid #e2e8f0;border-radius:12px;color:#0f172a;">
+      let emailSent = false;
+      let emailWarning: string | null = null;
+      try {
+        await this.sendResendEmail(
+          email,
+          `Exam Duty & Login Details — ${exam.title} (${tenant?.name || 'SchoolIQ'})`,
+          `<div style="font-family:Arial,sans-serif;padding:24px;max-width:560px;margin:auto;border:1px solid #e2e8f0;border-radius:12px;color:#0f172a;">
           <h2 style="color:#12345A;margin-top:0;">${tenant?.name || 'SchoolIQ'} — OMR Exam Duty</h2>
           <p>Hello <strong>${teacherName}</strong>,</p>
           <p>Your teacher account has been created for OMR sheet scanning &amp; upload.</p>
@@ -2652,11 +2651,11 @@ export class ExamsService {
             <li>Green confirmation aane par aapka kaam complete ho jayega — results Admin ke paas automatically pahunch jayenge.</li>
           </ol>
         </div>`
-      );
-      emailSent = true;
-    } catch (mailErr: unknown) {
-      emailWarning = mailErr instanceof Error ? mailErr.message : 'Email notification skipped';
-    }
+        );
+        emailSent = true;
+      } catch (mailErr: unknown) {
+        emailWarning = mailErr instanceof Error ? mailErr.message : 'Email notification skipped';
+      }
 
       this.dutyOtpStore.delete(`${tenantId}:${email}`);
       return {
@@ -2804,9 +2803,9 @@ export class ExamsService {
     const teacherIds = Array.from(new Set(duties.map((d) => d.teacherId)));
     const users = teacherIds.length
       ? await this.prisma.user.findMany({
-          where: { id: { in: teacherIds } },
-          select: { id: true, emailVerified: true },
-        })
+        where: { id: { in: teacherIds } },
+        select: { id: true, emailVerified: true },
+      })
       : [];
     const activeMap = new Map(users.map((u) => [u.id, u.emailVerified]));
 
