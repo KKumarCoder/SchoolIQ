@@ -281,7 +281,7 @@ export const StaffIdCardView: React.FC<{ employeeId: string }> = ({ employeeId }
           title={`Staff ID Card — ${staff.fullName}`}
           breadcrumbs={[
             { label: "Dashboard", href: "/" },
-            { label: "Staff & HR", href: "/staff" },
+            { label: "Human Resource", href: "/staff" },
             { label: "Staff Directory", href: "/staff/directory" },
             { label: staff.fullName, href: `/staff/${staff.employeeId}` },
             { label: "ID Card" },

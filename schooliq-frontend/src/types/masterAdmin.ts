@@ -48,7 +48,7 @@ export const PLATFORM_MODULES: ModuleDefinition[] = [
   },
   {
     key: "staff",
-    name: "Staff & HR Management",
+    name: "Human Resource",
     shortCode: "HR",
     description: "Faculty directory, biometric punch logs, leave approvals, workload distribution, and payroll.",
     category: "Operations & HR",
@@ -134,7 +134,7 @@ export const PLATFORM_MODULES: ModuleDefinition[] = [
   },
   {
     key: "report-card",
-    name: "Report Card & Academic Intelligence",
+    name: "Report Cards",
     shortCode: "RCARD",
     description: "Dynamic exams, admit cards, fee clearance gate, Razorpay links, marks entry, approvals, QR verify & AI insights.",
     category: "Core Academic",

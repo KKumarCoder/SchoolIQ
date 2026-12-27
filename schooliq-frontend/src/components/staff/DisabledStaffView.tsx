@@ -80,7 +80,7 @@ export const DisabledStaffView: React.FC = () => {
         subtitle="Disabled teacher and staff accounts are kept here. Re-enable them anytime or delete permanently."
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
-          { label: "Staff & HR", href: "/staff/directory" },
+          { label: "Human Resource", href: "/staff/directory" },
           { label: "Trash" },
         ]}
       />

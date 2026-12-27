@@ -246,7 +246,7 @@ export const MODULE_GUIDEBOOK_DATA: ModuleGuidebookEntry[] = [
   },
   {
     id: "staff-hr",
-    title: "Staff & HR Management",
+    title: "Human Resource",
     iconName: "Briefcase",
     updatedAt: "22 Dec, 2026",
     quickGuide: [

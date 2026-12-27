@@ -281,7 +281,7 @@ export const EmployeeProfileView: React.FC<EmployeeProfileViewProps> = ({ employ
         subtitle="Universal single-identity dossier linking academic duties, biometric attendance, and HR compliance."
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
-          { label: "Staff & HR", href: "/staff" },
+          { label: "Human Resource", href: "/staff" },
           { label: "Staff Directory", href: "/staff/directory" },
           { label: employee.fullName },
         ]}

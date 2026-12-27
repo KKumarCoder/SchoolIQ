@@ -169,7 +169,7 @@ const CORE_MODULE_ACTIONS: CoreModuleActionConfig[] = [
   {
     id: "staff-hr",
     groupId: "staff-hr",
-    label: "Staff & HR",
+    label: "Human Resource",
     href: "/staff",
     icon: Briefcase,
     rgbColor: "rgb(147, 51, 234)",

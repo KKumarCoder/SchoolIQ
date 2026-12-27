@@ -41,7 +41,7 @@ const navItems: ModuleIconNavItem[] = [
 export const StaffNav: React.FC = () => (
   <ModuleIconNav
     items={navItems}
-    ariaLabel="Staff and HR modules"
+    ariaLabel="Human Resource modules"
     basePath="/staff"
   />
 );

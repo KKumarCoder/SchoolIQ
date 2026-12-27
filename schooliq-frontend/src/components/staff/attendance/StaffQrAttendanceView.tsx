@@ -53,7 +53,7 @@ export const StaffQrAttendanceView: React.FC = () => {
         title="Staff & Teacher QR Attendance"
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
-          { label: "Staff & HR", href: "/staff" },
+          { label: "Human Resource", href: "/staff" },
           { label: "Staff Attendance", href: "/staff/attendance" },
           { label: "QR Attendance" },
         ]}

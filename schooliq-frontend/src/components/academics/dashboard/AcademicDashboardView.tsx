@@ -251,7 +251,7 @@ export const AcademicDashboardView: React.FC = () => {
                 Senior Wing Sections & Assigned Mentors
               </CardTitle>
               <p className="text-xs text-slate-500">
-                Single-identity faculty allocation from Staff & HR directory
+                Single-identity faculty allocation from Human Resource directory
               </p>
             </div>
             <Link

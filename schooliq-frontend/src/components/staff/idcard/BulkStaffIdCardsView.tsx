@@ -137,7 +137,7 @@ export const BulkStaffIdCardsView: React.FC = () => {
           title="Bulk Staff ID Cards"
           breadcrumbs={[
             { label: "Dashboard", href: "/" },
-            { label: "Staff & HR", href: "/staff" },
+            { label: "Human Resource", href: "/staff" },
             { label: "Staff Directory", href: "/staff/directory" },
             { label: "Bulk ID Cards" },
           ]}

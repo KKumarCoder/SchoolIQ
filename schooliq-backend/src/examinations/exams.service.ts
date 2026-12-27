@@ -67,6 +67,7 @@ export class ExamsService {
 
   async getCreationContext(tenantId: string) {
     await assertExaminationsModuleEnabled(this.prisma, tenantId);
+    const db = await this.prisma.forTenant(tenantId);
     const [tenant, sessions, classes, subjects, studentCount] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: tenantId },
@@ -81,12 +82,12 @@ export class ExamsService {
           logoUrl: true,
         },
       }),
-      this.prisma.academicSession.findMany({
+      db.academicSession.findMany({
         where: { tenantId },
         orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
         select: { id: true, name: true, isCurrent: true },
       }),
-      this.prisma.class.findMany({
+      db.class.findMany({
         where: { tenantId },
         orderBy: [{ numericGrade: 'asc' }, { name: 'asc' }],
         include: {
@@ -96,16 +97,35 @@ export class ExamsService {
           },
         },
       }),
-      this.prisma.subject.findMany({
+      db.subject.findMany({
         where: { tenantId, isActive: true },
         orderBy: { name: 'asc' },
         select: { id: true, name: true, code: true },
       }),
-      this.prisma.student.count({ where: { tenantId, status: 'ACTIVE', recordType: 'REGULAR' } }),
+      db.student.count({ where: { tenantId, status: 'ACTIVE', recordType: 'REGULAR' } }),
     ]);
 
     if (!tenant) {
       throw new NotFoundException('School tenant not found.');
+    }
+
+    // Filter out EXAM_CANDIDATE-only sections/classes (e.g. external Olympiad/Expo imports)
+    // so school exams only show real REGULAR classes & sections when the school has REGULAR students.
+    let filteredClasses = classes;
+    if (studentCount > 0) {
+      const regularSectionGroups = await db.student.groupBy({
+        by: ['sectionId'],
+        where: { tenantId, recordType: 'REGULAR', status: 'ACTIVE' },
+        _count: true,
+      });
+      const regularSectionIds = new Set(regularSectionGroups.map((g) => g.sectionId));
+
+      filteredClasses = classes
+        .map((c) => ({
+          ...c,
+          sections: (c.sections || []).filter((s) => regularSectionIds.has(s.id)),
+        }))
+        .filter((c) => c.sections.length > 0);
     }
 
     return {
@@ -121,7 +141,7 @@ export class ExamsService {
         logoUrl: tenant.logoUrl,
       },
       academicSessions: sessions,
-      classes,
+      classes: filteredClasses,
       subjects,
       activeStudentCount: studentCount,
     };

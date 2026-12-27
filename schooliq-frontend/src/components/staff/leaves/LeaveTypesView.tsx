@@ -106,7 +106,7 @@ export const LeaveTypesView: React.FC = () => {
         title="Leave Types & Annual Quotas"
         breadcrumbs={[
           { label: "Dashboard", href: "/" },
-          { label: "Staff & HR", href: "/staff" },
+          { label: "Human Resource", href: "/staff" },
           { label: "Leave Type" },
         ]}
         badge={
