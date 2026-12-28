@@ -5,9 +5,11 @@ import {
   Check,
   ChevronDown,
   Download,
+  Lock,
   Plus,
   Printer,
   Save,
+  Unlock,
   X,
 } from "lucide-react";
 
@@ -122,6 +124,7 @@ type SavedSheet = {
   subjects: SubjectCol[];
   marks: Record<string, Record<string, string>>; // studentId -> subjectId -> "18" | "AB" | ""
   inchargeName: string;
+  isLocked?: boolean;
   updatedAt: string;
 };
 
@@ -206,6 +209,7 @@ export const TestReportSheetBlankView: React.FC = () => {
   const [subjects, setSubjects] = useState<SubjectCol[]>(DEFAULT_SUBJECT_COLS);
   const [marks, setMarks] = useState<Record<string, Record<string, string>>>({});
   const [inchargeName, setInchargeName] = useState("");
+  const [isLocked, setIsLocked] = useState(false);
   const hasHydratedRef = useRef(false);
 
   // Hydrate school session + real DB classes, sections & students
@@ -360,22 +364,26 @@ export const TestReportSheetBlankView: React.FC = () => {
           );
           setMarks(saved.marks || {});
           setInchargeName(saved.inchargeName || "");
+          setIsLocked(Boolean(saved.isLocked));
         } else {
           setSubjects(DEFAULT_SUBJECT_COLS);
           setMarks({});
           setInchargeName("");
+          setIsLocked(false);
         }
       } catch {
         setSubjects(DEFAULT_SUBJECT_COLS);
         setMarks({});
+        setIsLocked(false);
       }
       hasHydratedRef.current = true;
     });
     return () => cancelAnimationFrame(raf);
   }, [storageKey, selectedClass]);
 
-  const persistSheet = (showToast = false) => {
+  const persistSheet = (showToast = false, lockOverride?: boolean) => {
     if (!selectedClass) return;
+    const nextLocked = lockOverride !== undefined ? lockOverride : isLocked;
     const now = new Date().toLocaleTimeString("en-IN", {
       hour: "2-digit",
       minute: "2-digit",
@@ -384,13 +392,20 @@ export const TestReportSheetBlankView: React.FC = () => {
       subjects,
       marks,
       inchargeName,
+      isLocked: nextLocked,
       updatedAt: now,
     };
     try {
       localStorage.setItem(storageKey, JSON.stringify(payload));
       if (showToast) {
         showSuccess(
-          `Result Sheet saved (${selectedExam} • ${selectedClass.name} – ${
+          `Result Sheet ${
+            lockOverride === true
+              ? "locked"
+              : lockOverride === false
+                ? "unlocked"
+                : "saved"
+          } (${selectedExam} • ${selectedClass.name} – ${
             selectedSectionName === "ALL" ? "All Sections" : selectedSectionName
           }).`
         );
@@ -400,15 +415,23 @@ export const TestReportSheetBlankView: React.FC = () => {
     }
   };
 
+  const handleToggleLock = () => {
+    if (!selectedClass) return;
+    const next = !isLocked;
+    setIsLocked(next);
+    persistSheet(true, next);
+  };
+
   // Auto-save after user edits
   useEffect(() => {
-    if (!selectedClass || !hasHydratedRef.current) return;
+    if (!selectedClass || !hasHydratedRef.current || isLocked) return;
     const t = setTimeout(() => persistSheet(false), 700);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subjects, marks, inchargeName]);
 
   const handleCellChange = (studentId: string, subject: SubjectCol, rawVal: string) => {
+    if (isLocked) return;
     const cleaned = rawVal.trim().toUpperCase();
     let finalVal = cleaned;
     if (cleaned === "" || cleaned === "A" || cleaned === "AB") {
@@ -430,6 +453,7 @@ export const TestReportSheetBlankView: React.FC = () => {
   };
 
   const handleAddSubject = () => {
+    if (isLocked) return;
     const defaultMax = subjects[0]?.maxMarks || 20;
     setSubjects((prev) => [
       ...prev,
@@ -438,7 +462,7 @@ export const TestReportSheetBlankView: React.FC = () => {
   };
 
   const handleRemoveSubject = (subId: string) => {
-    if (subjects.length <= 1) return;
+    if (isLocked || subjects.length <= 1) return;
     setSubjects((prev) => prev.filter((s) => s.id !== subId));
   };
 
@@ -664,7 +688,8 @@ export const TestReportSheetBlankView: React.FC = () => {
           <button
             type="button"
             onClick={handleAddSubject}
-            className="no-btn-anim inline-flex h-[36px] items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-700 hover:bg-blue-600 hover:text-white transition"
+            disabled={isLocked}
+            className="no-btn-anim inline-flex h-[36px] items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-700 hover:bg-blue-600 hover:text-white transition disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" /> Add Subject
           </button>
@@ -688,8 +713,29 @@ export const TestReportSheetBlankView: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={handleToggleLock}
+            title={isLocked ? "Unlock report to edit" : "Lock report to prevent editing"}
+            className={`no-btn-anim inline-flex h-[36px] items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+              isLocked
+                ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200"
+                : "border-slate-200 bg-white text-slate-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 dark:border-[#2A3B5F] dark:bg-[#0D1628] dark:text-slate-200"
+            }`}
+          >
+            {isLocked ? (
+              <>
+                <Unlock className="h-3.5 w-3.5" /> Unlock
+              </>
+            ) : (
+              <>
+                <Lock className="h-3.5 w-3.5" /> Lock
+              </>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => persistSheet(true)}
-            className="no-btn-anim inline-flex h-[36px] items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white shadow-sm hover:bg-blue-700"
+            disabled={isLocked}
+            className="no-btn-anim inline-flex h-[36px] items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" /> Save Record
           </button>
@@ -744,11 +790,17 @@ export const TestReportSheetBlankView: React.FC = () => {
                 <strong className="font-extrabold">CLASS INCHARGE:</strong>
                 <input
                   value={inchargeName}
+                  disabled={isLocked}
                   onChange={(e) => setInchargeName(e.target.value)}
                   placeholder="Enter name"
-                  className="w-32 border-b border-dashed border-slate-500 bg-transparent px-1 text-[11px] font-bold text-slate-900 outline-none placeholder:font-medium placeholder:text-slate-400 focus:border-blue-600"
+                  className="w-32 border-b border-dashed border-slate-500 bg-transparent px-1 text-[11px] font-bold text-slate-900 outline-none placeholder:font-medium placeholder:text-slate-400 focus:border-blue-600 disabled:cursor-not-allowed disabled:opacity-80"
                 />
               </span>
+              {isLocked && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-800 print:hidden">
+                  <Lock className="h-2.5 w-2.5" /> Locked
+                </span>
+              )}
             </div>
           </div>
 
@@ -782,6 +834,7 @@ export const TestReportSheetBlankView: React.FC = () => {
                       <div className="flex w-full items-center justify-center gap-0.5">
                         <input
                           value={sub.name}
+                          disabled={isLocked}
                           onChange={(e) =>
                             setSubjects((prev) =>
                               prev.map((x) =>
@@ -790,9 +843,9 @@ export const TestReportSheetBlankView: React.FC = () => {
                             )
                           }
                           aria-label="Subject name"
-                          className="w-full bg-transparent text-center text-[10.5px] font-extrabold uppercase text-slate-950 outline-none focus:rounded focus:bg-blue-50"
+                          className="w-full bg-transparent text-center text-[10.5px] font-extrabold uppercase text-slate-950 outline-none focus:rounded focus:bg-blue-50 disabled:cursor-not-allowed"
                         />
-                        {subjects.length > 1 && (
+                        {!isLocked && subjects.length > 1 && (
                           <button
                             type="button"
                             onClick={() => handleRemoveSubject(sub.id)}
@@ -809,6 +862,7 @@ export const TestReportSheetBlankView: React.FC = () => {
                           type="number"
                           min={1}
                           max={500}
+                          disabled={isLocked}
                           value={sub.maxMarks}
                           onChange={(e) => {
                             const mm = Math.max(1, Number(e.target.value) || 20);
@@ -816,7 +870,7 @@ export const TestReportSheetBlankView: React.FC = () => {
                               prev.map((x) => (x.id === sub.id ? { ...x, maxMarks: mm } : x))
                             );
                           }}
-                          className="w-11 rounded border border-slate-400 bg-white px-1 py-0.5 text-center text-[10px] font-extrabold text-slate-900 outline-none focus:border-blue-600"
+                          className="w-11 rounded border border-slate-400 bg-white px-1 py-0.5 text-center text-[10px] font-extrabold text-slate-900 outline-none focus:border-blue-600 disabled:cursor-not-allowed disabled:bg-slate-100"
                         />
                       </div>
                     </div>
@@ -905,10 +959,11 @@ export const TestReportSheetBlankView: React.FC = () => {
                           >
                             <input
                               value={cellVal}
+                              disabled={isLocked}
                               onChange={(e) => handleCellChange(stu.id, sub, e.target.value)}
                               placeholder="—"
-                              title="Enter marks or AB for Absent"
-                              className={`h-8 w-full bg-transparent px-1 text-center text-[11.5px] font-bold outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 ${
+                              title={isLocked ? "Report is locked" : "Enter marks or AB for Absent"}
+                              className={`h-8 w-full bg-transparent px-1 text-center text-[11.5px] font-bold outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 disabled:cursor-not-allowed ${
                                 isAbsent ? "text-rose-700" : "text-slate-950"
                               }`}
                             />
