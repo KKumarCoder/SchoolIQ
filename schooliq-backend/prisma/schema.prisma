@@ -254,6 +254,21 @@ model Tenant {
   studentReportCards        StudentReportCard[]
   studentReportCardVersions StudentReportCardVersion[]
   academicLockAuditLogs     AcademicLockAuditLog[]
+  transportVehicles         TransportVehicle[]
+  transportGpsDevices       TransportGpsDevice[]
+  transportDrivers          TransportDriver[]
+  transportAttendants       TransportAttendant[]
+  transportRoutes           TransportRoute[]
+  transportStops            TransportStop[]
+  studentTransportAssigns   StudentTransportAssignment[]
+  transportTrips            TransportTrip[]
+  transportGpsPositions     TransportGpsPosition[]
+  transportEvents           TransportEvent[]
+  transportGeofences        TransportGeofence[]
+  transportNotifications    TransportNotification[]
+  transportTripStopEvents   TransportTripStopEvent[]
+  transportDeviceHealths    TransportDeviceHealth[]
+  transportAuditLogs        TransportAuditLog[]
 
   @@index([schoolCode])
   @@index([status])
@@ -3649,4 +3664,448 @@ model AcademicLockAuditLog {
   @@index([tenantId, scopeType, scopeId])
   @@index([tenantId, createdAt])
   @@map("academic_lock_audit_logs")
+}
+
+// =========================================================================
+// TRANSPORT MANAGEMENT & LIVE BUS TRACKING (MULTI-TENANT + AIS-140 READY)
+// =========================================================================
+
+enum TransportTripType {
+  PICKUP
+  DROP
+}
+
+enum TransportTripStatus {
+  SCHEDULED
+  READY
+  IN_PROGRESS
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum GpsProviderType {
+  AIS140_WEBHOOK
+  TRACCAR
+  VENDOR_REST_API
+  CUSTOM_TCP_BRIDGE
+}
+
+enum TransportDeviceStatus {
+  ACTIVE
+  INACTIVE
+  OFFLINE
+  FAULTY
+  UNASSIGNED
+}
+
+enum TransportBoardingEventType {
+  BOARDED
+  DROPPED
+  ABSENT
+  SKIPPED
+}
+
+model GpsProvider {
+  id              String          @id @default(uuid())
+  name            String
+  code            String          @unique
+  providerType    GpsProviderType @default(AIS140_WEBHOOK)
+  apiBaseUrl      String?
+  webhookSecret   String?
+  authHeaderName  String?
+  configJson      Json?
+  isActive        Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  devices TransportGpsDevice[]
+
+  @@map("gps_providers")
+}
+
+model TransportVehicle {
+  id                 String   @id @default(uuid())
+  tenantId           String
+  registrationNumber String
+  vehicleCode        String?
+  model              String?
+  capacity           Int      @default(40)
+  fuelType           String?
+  color              String?
+  insuranceExpiry    DateTime?
+  fitnessExpiry      DateTime?
+  status             String   @default("ACTIVE") // ACTIVE | MAINTENANCE | INACTIVE
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tenant         Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  gpsDevice      TransportGpsDevice?
+  trips          TransportTrip[]
+  positions      TransportGpsPosition[]
+  events         TransportEvent[]
+  pickupAssigns  StudentTransportAssignment[] @relation("PickupVehicle")
+  dropAssigns    StudentTransportAssignment[] @relation("DropVehicle")
+
+  @@unique([tenantId, registrationNumber])
+  @@index([tenantId, status])
+  @@map("transport_vehicles")
+}
+
+model TransportGpsDevice {
+  id                String                @id @default(uuid())
+  tenantId          String
+  providerId        String
+  vehicleId         String?               @unique
+  imei              String                @unique
+  serialNumber      String?
+  simNumber         String?
+  firmwareVersion   String?
+  status            TransportDeviceStatus @default(UNASSIGNED)
+  isOnline          Boolean               @default(false)
+  lastSeenAt        DateTime?
+  lastLatitude      Float?
+  lastLongitude     Float?
+  lastSpeedKmh      Float?
+  lastHeading       Float?
+  lastIgnitionOn    Boolean?
+  batteryLevelPct   Int?
+  signalStrengthPct Int?
+  installedAt       DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  tenant        Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  provider      GpsProvider             @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  vehicle       TransportVehicle?       @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  trips         TransportTrip[]
+  positions     TransportGpsPosition[]
+  healthReports TransportDeviceHealth[]
+
+  @@index([tenantId, status])
+  @@index([providerId])
+  @@map("transport_gps_devices")
+}
+
+model TransportDriver {
+  id            String    @id @default(uuid())
+  tenantId      String
+  userId        String?
+  fullName      String
+  mobile        String
+  licenseNumber String?
+  licenseExpiry DateTime?
+  photoUrl      String?
+  address       String?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  trips  TransportTrip[]
+
+  @@index([tenantId, isActive])
+  @@map("transport_drivers")
+}
+
+model TransportAttendant {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String?
+  fullName  String
+  mobile    String
+  photoUrl  String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  trips  TransportTrip[]
+
+  @@index([tenantId, isActive])
+  @@map("transport_attendants")
+}
+
+model TransportRoute {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  code        String?
+  description String?
+  startPoint  String?
+  endPoint    String?
+  distanceKm  Float?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant        Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  routeStops    TransportRouteStop[]
+  trips         TransportTrip[]
+  pickupAssigns StudentTransportAssignment[] @relation("PickupRoute")
+  dropAssigns   StudentTransportAssignment[] @relation("DropRoute")
+
+  @@unique([tenantId, name])
+  @@index([tenantId, isActive])
+  @@map("transport_routes")
+}
+
+model TransportStop {
+  id             String   @id @default(uuid())
+  tenantId       String
+  name           String
+  address        String?
+  latitude       Float?
+  longitude      Float?
+  geofenceRadius Int      @default(100) // meters
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  tenant         Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  routeStops     TransportRouteStop[]
+  tripStopEvents TransportTripStopEvent[]
+  pickupAssigns  StudentTransportAssignment[] @relation("PickupStop")
+  dropAssigns    StudentTransportAssignment[] @relation("DropStop")
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("transport_stops")
+}
+
+model TransportRouteStop {
+  id             String   @id @default(uuid())
+  routeId        String
+  stopId         String
+  sequence       Int
+  pickupTime     String?  // "07:35"
+  dropTime       String?  // "14:15"
+  geofenceRadius Int?     // overrides stop radius if set
+  createdAt      DateTime @default(now())
+
+  route TransportRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  stop  TransportStop  @relation(fields: [stopId], references: [id], onDelete: Cascade)
+
+  @@unique([routeId, stopId])
+  @@unique([routeId, sequence])
+  @@index([routeId])
+  @@map("transport_route_stops")
+}
+
+model StudentTransportAssignment {
+  id              String    @id @default(uuid())
+  tenantId        String
+  studentId       String
+  pickupRouteId   String?
+  pickupStopId    String?
+  pickupVehicleId String?
+  dropRouteId     String?
+  dropStopId      String?
+  dropVehicleId   String?
+  effectiveFrom   DateTime  @default(now())
+  effectiveTo     DateTime?
+  isActive        Boolean   @default(true)
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pickupRoute   TransportRoute?   @relation("PickupRoute", fields: [pickupRouteId], references: [id], onDelete: SetNull)
+  pickupStop    TransportStop?    @relation("PickupStop", fields: [pickupStopId], references: [id], onDelete: SetNull)
+  pickupVehicle TransportVehicle? @relation("PickupVehicle", fields: [pickupVehicleId], references: [id], onDelete: SetNull)
+  dropRoute     TransportRoute?   @relation("DropRoute", fields: [dropRouteId], references: [id], onDelete: SetNull)
+  dropStop      TransportStop?    @relation("DropStop", fields: [dropStopId], references: [id], onDelete: SetNull)
+  dropVehicle   TransportVehicle? @relation("DropVehicle", fields: [dropVehicleId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, studentId, isActive])
+  @@map("student_transport_assignments")
+}
+
+model TransportTrip {
+  id            String              @id @default(uuid())
+  tenantId      String
+  tripCode      String
+  tripType      TransportTripType
+  status        TransportTripStatus @default(SCHEDULED)
+  serviceDate   DateTime            @db.Date
+  routeId       String
+  vehicleId     String
+  driverId      String?
+  attendantId   String?
+  gpsDeviceId   String?
+  scheduledAt   DateTime?
+  startedAt     DateTime?
+  endedAt       DateTime?
+  cancelledAt   DateTime?
+  cancelReason  String?
+  notes         String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  tenant     Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  route      TransportRoute           @relation(fields: [routeId], references: [id], onDelete: Restrict)
+  vehicle    TransportVehicle         @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driver     TransportDriver?         @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  attendant  TransportAttendant?      @relation(fields: [attendantId], references: [id], onDelete: SetNull)
+  gpsDevice  TransportGpsDevice?      @relation(fields: [gpsDeviceId], references: [id], onDelete: SetNull)
+  positions  TransportGpsPosition[]
+  events     TransportEvent[]
+  stopEvents TransportTripStopEvent[]
+
+  @@unique([tenantId, tripCode])
+  @@index([tenantId, serviceDate, status])
+  @@index([vehicleId, status])
+  @@map("transport_trips")
+}
+
+model TransportGpsPosition {
+  id           String   @id @default(uuid())
+  tenantId     String
+  vehicleId    String
+  deviceId     String
+  tripId       String?
+  packetId     String?
+  latitude     Float
+  longitude    Float
+  speedKmh     Float    @default(0)
+  heading      Float?
+  altitudeM    Float?
+  accuracyM    Float?
+  ignitionOn   Boolean?
+  batteryPct   Int?
+  recordedAt   DateTime
+  receivedAt   DateTime @default(now())
+  rawPayload   Json?
+
+  tenant  Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vehicle TransportVehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  device  TransportGpsDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  trip    TransportTrip?     @relation(fields: [tripId], references: [id], onDelete: SetNull)
+
+  @@unique([deviceId, packetId])
+  @@index([tenantId, vehicleId, recordedAt(sort: Desc)])
+  @@index([tripId, recordedAt])
+  @@map("transport_gps_positions")
+}
+
+model TransportEvent {
+  id          String   @id @default(uuid())
+  tenantId    String
+  vehicleId   String?
+  tripId      String?
+  studentId   String?
+  eventType   String   // SOS | OVERSPEED | ROUTE_DEVIATION | DEVICE_OFFLINE | BOARDED | DROPPED | GEOFENCE_ENTER
+  severity    String   @default("INFO") // INFO | WARNING | CRITICAL
+  title       String
+  message     String?
+  latitude    Float?
+  longitude   Float?
+  metadataJson Json?
+  occurredAt  DateTime @default(now())
+
+  tenant  Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vehicle TransportVehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  trip    TransportTrip?    @relation(fields: [tripId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, occurredAt(sort: Desc)])
+  @@index([tenantId, eventType, severity])
+  @@map("transport_events")
+}
+
+model TransportGeofence {
+  id           String   @id @default(uuid())
+  tenantId     String
+  name         String
+  centerLat    Float
+  centerLng    Float
+  radiusMeters Int      @default(100)
+  fenceType    String   @default("STOP") // STOP | SCHOOL | RESTRICTED
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, isActive])
+  @@map("transport_geofences")
+}
+
+model TransportNotification {
+  id            String   @id @default(uuid())
+  tenantId      String
+  recipientId   String?
+  recipientType String   // PARENT | ADMIN | DRIVER | ATTENDANT
+  studentId     String?
+  tripId        String?
+  eventType     String
+  channel       String   // IN_APP | EMAIL | SMS | WHATSAPP | PUSH
+  title         String
+  message       String
+  status        String   @default("QUEUED") // QUEUED | SENT | FAILED
+  dedupeKey     String?  @unique
+  sentAt        DateTime?
+  createdAt     DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, createdAt(sort: Desc)])
+  @@map("transport_notifications")
+}
+
+model TransportTripStopEvent {
+  id          String                      @id @default(uuid())
+  tenantId    String
+  tripId      String
+  stopId      String
+  studentId   String?
+  eventType   TransportBoardingEventType?
+  arrivedAt   DateTime?
+  departedAt  DateTime?
+  recordedBy  String?
+  notes       String?
+  createdAt   DateTime                    @default(now())
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  trip   TransportTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  stop   TransportStop @relation(fields: [stopId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, tripId, stopId])
+  @@map("transport_trip_stop_events")
+}
+
+model TransportDeviceHealth {
+  id                String   @id @default(uuid())
+  tenantId          String
+  deviceId          String
+  isOnline          Boolean
+  batteryPct        Int?
+  signalStrengthPct Int?
+  powerConnected    Boolean?
+  gpsFixed          Boolean?
+  diagnosticJson    Json?
+  checkedAt         DateTime @default(now())
+
+  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  device TransportGpsDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, deviceId, checkedAt(sort: Desc)])
+  @@map("transport_device_health")
+}
+
+model TransportAuditLog {
+  id           String   @id @default(uuid())
+  tenantId     String
+  actorUserId  String?
+  actorName    String?
+  action       String
+  resourceType String
+  resourceId   String?
+  detailsJson  Json?
+  createdAt    DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("transport_audit_logs")
 }

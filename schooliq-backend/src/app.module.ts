@@ -24,6 +24,7 @@ import { GatePassModule } from './gatepass/gatepass.module.js';
 import { TenantDbModule } from './tenant-db/tenant-db.module.js';
 import { BirthdayModule } from './birthday/birthday.module.js';
 import { ReportCardModule } from './report-card/report-card.module.js';
+import { TransportTrackingModule } from './transport-tracking/transport-tracking.module.js';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { ReportCardModule } from './report-card/report-card.module.js';
     TenantDbModule,
     BirthdayModule,
     ReportCardModule,
+    TransportTrackingModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

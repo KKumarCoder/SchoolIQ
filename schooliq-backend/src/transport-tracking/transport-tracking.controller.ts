@@ -1,0 +1,151 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { JwtPayload } from '../auth/jwt.util.js';
+import { resolveSchoolTenantId } from '../auth/tenant-context.util.js';
+import { TransportTrackingService } from './transport-tracking.service.js';
+
+@Controller('api/v1/transport')
+@UseGuards(JwtAuthGuard, RolesGuard)
+export class TransportTrackingController {
+  constructor(private readonly service: TransportTrackingService) {}
+
+  @Get('overview')
+  async overview(@CurrentUser() user: JwtPayload, @Query('tenantId') q?: string) {
+    const tenantId = resolveSchoolTenantId(user, q);
+    return this.service.getOverview(tenantId);
+  }
+
+  @Get('live')
+  async live(@CurrentUser() user: JwtPayload, @Query('tenantId') q?: string) {
+    const tenantId = resolveSchoolTenantId(user, q);
+    return this.service.getLiveLocations(tenantId);
+  }
+
+  @Get('vehicles')
+  async listVehicles(@CurrentUser() user: JwtPayload, @Query('tenantId') q?: string) {
+    const tenantId = resolveSchoolTenantId(user, q);
+    return this.service.listVehicles(tenantId);
+  }
+
+  @Post('vehicles')
+  @HttpCode(HttpStatus.CREATED)
+  async createVehicle(@CurrentUser() user: JwtPayload, @Body() body: any) {
+    const tenantId = resolveSchoolTenantId(user, body?.tenantId);
+    return this.service.createVehicle(tenantId, body);
+  }
+
+  @Get('drivers')
+  async listDrivers(@CurrentUser() user: JwtPayload, @Query('tenantId') q?: string) {
+    const tenantId = resolveSchoolTenantId(user, q);
+    return this.service.listDrivers(tenantId);
+  }
+
+  @Post('drivers')
+  @HttpCode(HttpStatus.CREATED)
+  async createDriver(@CurrentUser() user: JwtPayload, @Body() body: any) {
+    const tenantId = resolveSchoolTenantId(user, body?.tenantId);
+    return this.service.createDriver(tenantId, body);
+  }
+
+  @Get('routes')
+  async listRoutes(@CurrentUser() user: JwtPayload, @Query('tenantId') q?: string) {
+    const tenantId = resolveSchoolTenantId(user, q);
+    return this.service.listRoutes(tenantId);
+  }
+
+  @Post('routes')
+  @HttpCode(HttpStatus.CREATED)
+  async createRoute(@CurrentUser() user: JwtPayload, @Body() body: any) {
+    const tenantId = resolveSchoolTenantId(user, body?.tenantId);
+    return this.service.createRoute(tenantId, body);
+  }
+
+  @Get('trips')
+  async listTrips(@CurrentUser() user: JwtPayload, @Query('tenantId') q?: string) {
+    const tenantId = resolveSchoolTenantId(user, q);
+    return this.service.listTrips(tenantId);
+  }
+
+  @Post('trips')
+  @HttpCode(HttpStatus.CREATED)
+  async createTrip(@CurrentUser() user: JwtPayload, @Body() body: any) {
+    const tenantId = resolveSchoolTenantId(user, body?.tenantId);
+    return this.service.createTrip(tenantId, body);
+  }
+
+  @Patch('trips/:id/status')
+  async updateTripStatus(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: any
+  ) {
+    const tenantId = resolveSchoolTenantId(user, body?.tenantId);
+    return this.service.updateTripStatus(tenantId, id, String(body?.status || ''));
+  }
+
+  @Get('devices')
+  async listDevices(@CurrentUser() user: JwtPayload, @Query('tenantId') q?: string) {
+    const tenantId = resolveSchoolTenantId(user, q);
+    return this.service.listDevices(tenantId);
+  }
+
+  @Get('providers')
+  async listProviders() {
+    return this.service.listProviders();
+  }
+}
+
+/**
+ * Isolated internal GPS provider ingestion gateway.
+ * Authenticated via provider-specific webhook secret / HMAC-SHA256 signature.
+ */
+@Controller('internal/gps/providers/:providerId')
+export class GpsWebhookInternalController {
+  constructor(private readonly service: TransportTrackingService) {}
+
+  @Post('webhook')
+  @HttpCode(HttpStatus.OK)
+  async ingestWebhook(
+    @Param('providerId') providerId: string,
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Body() body: any,
+    @Req() req: Request
+  ) {
+    const rawBody =
+      typeof (req as any).rawBody === 'string'
+        ? (req as any).rawBody
+        : JSON.stringify(body || {});
+    return this.service.ingestProviderWebhook(providerId, body || {}, headers, rawBody);
+  }
+
+  @Post('events')
+  @HttpCode(HttpStatus.OK)
+  async ingestEvents(
+    @Param('providerId') providerId: string,
+    @Headers() headers: Record<string, string | string[] | undefined>,
+    @Body() body: any,
+    @Req() req: Request
+  ) {
+    const rawBody =
+      typeof (req as any).rawBody === 'string'
+        ? (req as any).rawBody
+        : JSON.stringify(body || {});
+    return this.service.ingestProviderWebhook(providerId, body || {}, headers, rawBody);
+  }
+}
