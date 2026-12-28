@@ -138,6 +138,61 @@ export class ReportCardController {
     });
   }
 
+  @Post('send-admit-card/dispatch')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('PRINCIPAL', 'VICE_PRINCIPAL', 'FEE_ACCOUNTANT')
+  async sendAdmitDocuments(
+    @CurrentUser() user: JwtPayload,
+    @Body()
+    body: {
+      studentIds: string[];
+      docType?: string;
+      examName?: string;
+      channels?: Array<'WHATSAPP' | 'EMAIL'>;
+      scheduleRows?: Array<{ subject: string; date: string; time: string }>;
+    }
+  ) {
+    const tenantId = await this.resolveTenant(user, 'fee-clearance');
+    return this.opsService.sendAdmitDocuments(tenantId, body);
+  }
+
+  @Post('send-admit-card/send-demand')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('PRINCIPAL', 'VICE_PRINCIPAL', 'FEE_ACCOUNTANT')
+  async sendPendingDemandWithPayLink(
+    @CurrentUser() user: JwtPayload,
+    @Body()
+    body: {
+      studentIds: string[];
+      channels?: Array<'WHATSAPP' | 'EMAIL'>;
+      examName?: string;
+      originUrl?: string;
+    }
+  ) {
+    const tenantId = await this.resolveTenant(user, 'fee-clearance');
+    return this.opsService.sendPendingDemandWithPayLink(tenantId, body);
+  }
+
+  @Post('send-admit-card/mark-paid-and-send')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('PRINCIPAL', 'VICE_PRINCIPAL', 'FEE_ACCOUNTANT')
+  async markFeePaidAndAutoSendAdmit(
+    @CurrentUser() user: JwtPayload,
+    @Body()
+    body: {
+      studentId: string;
+      paymentMode?: string;
+      transactionRef?: string;
+      docType?: string;
+      examName?: string;
+      channels?: Array<'WHATSAPP' | 'EMAIL'>;
+      scheduleRows?: Array<{ subject: string; date: string; time: string }>;
+    }
+  ) {
+    const tenantId = await this.resolveTenant(user, 'fee-clearance');
+    return this.opsService.markFeePaidAndAutoSendAdmit(tenantId, body);
+  }
+
   @Get('mirror-report')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(...REPORT_CARD_ADMIN_ROLES)
