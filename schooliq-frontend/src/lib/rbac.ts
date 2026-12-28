@@ -260,7 +260,7 @@ export const AVAILABLE_ASSIGNABLE_MODULES: AssignableModuleDefinition[] = [
   { id: "academics", label: "Academics", description: "Classes, sections, subjects & timetable", prefixes: ["/academics"] },
   { id: "attendance", label: "Attendance", description: "Daily student & class attendance", prefixes: ["/attendance"] },
   { id: "staff-hr", label: "Human Resource", description: "Teachers, payroll, leaves & directory", prefixes: ["/staff"] },
-  { id: "report-card", label: "Report Cards", description: "Generate Admit Cards, All Templates & Test Report Sheets", prefixes: ["/examination/generate-admit-card", "/examination/all-templates", "/examination/test-report-sheet"] },
+  { id: "report-card", label: "Report Cards", description: "Generate Admit Cards, Send Admit Card, All Templates, Test Report Sheets, CBSE Report Studio & Report Setting", prefixes: ["/examination/generate-admit-card", "/examination/send-admit-card", "/examination/all-templates", "/examination/test-report-sheet", "/examination/cbse-report-studio", "/examination/report-settings"] },
   { id: "finance", label: "Fees & Finance", description: "Fee collection, receipts & demand bills", prefixes: ["/finance"] },
   { id: "transport", label: "Transport & Fleet", description: "Routes, buses, drivers & pickup points", prefixes: ["/transport"] },
   { id: "communication", label: "Communication", description: "Parent alerts, notices & circulars", prefixes: ["/communication"] },

@@ -8,12 +8,16 @@ import {
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { decryptSensitiveValue } from '../common/crypto.util.js';
+import { EmailProviderService } from '../notifications/email-provider.service.js';
 
 @Injectable()
 export class RazorpayIntegrationService {
   private readonly logger = new Logger(RazorpayIntegrationService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly emailProvider: EmailProviderService
+  ) {}
 
   private safeDecrypt(encrypted?: string | null): string {
     if (!encrypted) return '';
@@ -208,11 +212,29 @@ export class RazorpayIntegrationService {
       data: { systemSettings: sys as Prisma.InputJsonValue },
     });
 
-    // Optional instant WhatsApp admit card dispatch if configured
+    // Optional instant WhatsApp + Email admit card dispatch if configured
     let admitCardAutoSent = false;
     if (vault?.autoSendAdmitOnFeePaid) {
-      const waSent = await this.dispatchAdmitCardWhatsApp(tenantId, studentId, vault);
-      admitCardAutoSent = waSent;
+      const dispatchRes = await this.dispatchAdmitCardWhatsApp(tenantId, studentId, vault);
+      admitCardAutoSent = dispatchRes.sent;
+      if (dispatchRes.sent) {
+        const logs =
+          sys.admitDispatchLogs && typeof sys.admitDispatchLogs === 'object'
+            ? (sys.admitDispatchLogs as Record<string, Record<string, unknown>>)
+            : {};
+        logs[studentId] = {
+          ...(logs[studentId] || {}),
+          admitSentAt: new Date().toISOString(),
+          admitSentChannels: dispatchRes.channels,
+          admitDocType: 'Admit Card',
+          autoSentAfterPayment: true,
+        };
+        sys.admitDispatchLogs = logs;
+        await this.prisma.tenant.update({
+          where: { id: tenantId },
+          data: { systemSettings: sys as Prisma.InputJsonValue },
+        });
+      }
     }
 
     this.logger.log(
@@ -238,64 +260,81 @@ export class RazorpayIntegrationService {
       whatsappWebhookUrl: string | null;
       whatsappAdmitTemplateName: string | null;
     }
-  ): Promise<boolean> {
+  ): Promise<{ sent: boolean; channels: string[] }> {
+    const channels: string[] = [];
     try {
       const student = await this.prisma.student.findFirst({
         where: { id: studentId, tenantId },
         include: {
           guardians: { where: { isPrimary: true }, take: 1 },
+          section: { include: { class: { select: { name: true } } } },
         },
       });
-      if (!student) return false;
-      const phone = (student.guardians[0]?.phone || '').replace(/\D/g, '');
-      if (phone.length < 10) return false;
+      if (!student) return { sent: false, channels };
+      const guardian = student.guardians[0];
+      const phone = (guardian?.phone || '').replace(/\D/g, '');
       const fullPhone = phone.length === 10 ? `91${phone}` : phone;
+      const studentName = `${student.firstName} ${student.lastName || ''}`.trim();
 
       const token = this.safeDecrypt(vault.whatsappTokenEncrypted);
-      if (vault.whatsappProvider === 'META_CLOUD' && vault.whatsappPhoneNumberId && token) {
-        const res = await fetch(
-          `https://graph.facebook.com/v20.0/${vault.whatsappPhoneNumberId}/messages`,
-          {
+      if (phone.length >= 10) {
+        if (vault.whatsappProvider === 'META_CLOUD' && vault.whatsappPhoneNumberId && token) {
+          const res = await fetch(
+            `https://graph.facebook.com/v20.0/${vault.whatsappPhoneNumberId}/messages`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                messaging_product: 'whatsapp',
+                to: fullPhone,
+                type: 'text',
+                text: {
+                  body: `Fee Received! Dear Parent, payment for ${studentName} (${student.admissionNo}) is verified. Your exam Admit Card is now unlocked and ready!`,
+                },
+              }),
+            }
+          );
+          if (res.ok) channels.push('WHATSAPP');
+        } else if (vault.whatsappProvider === 'WEBHOOK' && vault.whatsappWebhookUrl) {
+          const res = await fetch(vault.whatsappWebhookUrl, {
             method: 'POST',
             headers: {
-              Authorization: `Bearer ${token}`,
               'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
             },
             body: JSON.stringify({
-              messaging_product: 'whatsapp',
-              to: fullPhone,
-              type: 'text',
-              text: {
-                body: `Fee Received! Dear Parent, payment for ${student.firstName} ${student.lastName} (${student.admissionNo}) is verified. Your exam Admit Card is now unlocked and ready!`,
-              },
+              event: 'ADMIT_CARD_READY',
+              tenantId,
+              studentId,
+              studentName,
+              admissionNo: student.admissionNo,
+              phone: fullPhone,
+              templateName: vault.whatsappAdmitTemplateName || undefined,
             }),
-          }
-        );
-        return res.ok;
+          });
+          if (res.ok) channels.push('WHATSAPP');
+        }
       }
 
-      if (vault.whatsappProvider === 'WEBHOOK' && vault.whatsappWebhookUrl) {
-        const res = await fetch(vault.whatsappWebhookUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            event: 'ADMIT_CARD_READY',
-            tenantId,
-            studentId,
-            studentName: `${student.firstName} ${student.lastName}`.trim(),
-            admissionNo: student.admissionNo,
-            phone: fullPhone,
-            templateName: vault.whatsappAdmitTemplateName || undefined,
-          }),
+      if (guardian?.email) {
+        const emailRes = await this.emailProvider.sendEmail({
+          to: guardian.email,
+          subject: `Admit Card Unlocked — ${studentName} (${student.admissionNo})`,
+          html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:12px;">
+            <h2 style="margin:0 0 8px;color:#0f172a;">Fee Payment Verified & Admit Card Ready</h2>
+            <p style="color:#475569;font-size:14px;">Dear Parent, your pending fee payment for <strong>${studentName}</strong> (Admission No: <strong>${student.admissionNo}</strong>, Class: <strong>${student.section?.class?.name || ''} ${student.section?.name || ''}</strong>) has been received.</p>
+            <p style="color:#059669;font-weight:700;font-size:14px;">Your Admit Card is now unlocked and issued.</p>
+          </div>`,
         });
-        return res.ok;
+        if (emailRes.success) channels.push('EMAIL');
       }
-      return false;
+
+      return { sent: channels.length > 0, channels };
     } catch {
-      return false;
+      return { sent: channels.length > 0, channels };
     }
   }
 }

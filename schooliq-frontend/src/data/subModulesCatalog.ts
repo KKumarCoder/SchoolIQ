@@ -784,8 +784,11 @@ export const CENTRAL_MODULES_CATALOG: ParentModuleCatalog[] = [
     description: "Generate dynamic class-wise Admit Cards, Date Sheets & 3-up A4 prints.",
     subModules: [
       { id: "rc-test-sheet", name: "Generate Admit Card", description: "Dynamic Admit Card Studio & 3-up A4 print", routePath: "/examination/generate-admit-card" },
+      { id: "rc-send-admit", name: "Send Admit Card", description: "Auto-send Admit Cards & Pending Fee Demand Receipts with Payment Link", routePath: "/examination/send-admit-card" },
       { id: "rc-all-templates", name: "All Template", description: "Saved templates organized by Class & Section", routePath: "/examination/all-templates" },
       { id: "rc-test-report-sheet", name: "Test Report Sheet", description: "Class-wise test report sheet module", routePath: "/examination/test-report-sheet" },
+      { id: "rc-cbse-report-studio", name: "CBSE Report Studio", description: "CBSE report card design & generation studio", routePath: "/examination/cbse-report-studio" },
+      { id: "rc-report-setting", name: "Report Setting", description: "Real-time CBSE branding, subjects & marks rules", routePath: "/examination/report-settings" },
     ],
   },
 ];
