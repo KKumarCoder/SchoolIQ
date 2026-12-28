@@ -451,6 +451,87 @@ export class TransportTrackingService {
     });
   }
 
+  async registerDevice(tenantId: string, body: any) {
+    const imei = String(body?.imei || '').trim();
+    if (!imei || imei.length < 8) {
+      throw new BadRequestException('A valid GPS IMEI number is required.');
+    }
+
+    const db = await this.prisma.forTenant(tenantId);
+    let providerId = body?.providerId ? String(body.providerId).trim() : '';
+
+    if (!providerId) {
+      let defaultProvider = await db.gpsProvider.findFirst({
+        where: { code: 'GT06_TCP' },
+      });
+      if (!defaultProvider) {
+        defaultProvider = await db.gpsProvider.create({
+          data: {
+            name: 'GT06 / Concox TCP Gateway',
+            code: 'GT06_TCP',
+            providerType: 'CUSTOM_TCP_BRIDGE',
+            isActive: true,
+          },
+        });
+      }
+      providerId = defaultProvider.id;
+    }
+
+    let vehicleId: string | null = body?.vehicleId ? String(body.vehicleId).trim() : null;
+    if (!vehicleId && body?.registrationNumber) {
+      const regNo = String(body.registrationNumber).trim().toUpperCase();
+      if (regNo) {
+        const existingVehicle = await db.transportVehicle.findFirst({
+          where: { tenantId, registrationNumber: regNo },
+        });
+        const vehicle =
+          existingVehicle ||
+          (await db.transportVehicle.create({
+            data: {
+              tenantId,
+              registrationNumber: regNo,
+              capacity: Number(body?.capacity) || 40,
+              status: 'ACTIVE',
+            },
+          }));
+        vehicleId = vehicle.id;
+      }
+    }
+
+    const existing = await db.transportGpsDevice.findUnique({ where: { imei } });
+    if (existing && existing.tenantId !== tenantId) {
+      throw new BadRequestException('This IMEI is already registered to another school.');
+    }
+
+    if (vehicleId) {
+      await db.transportGpsDevice.updateMany({
+        where: { tenantId, vehicleId, NOT: { imei } },
+        data: { vehicleId: null, status: 'UNASSIGNED' },
+      });
+    }
+
+    return db.transportGpsDevice.upsert({
+      where: { imei },
+      create: {
+        tenantId,
+        providerId,
+        vehicleId,
+        imei,
+        serialNumber: body?.serialNumber ? String(body.serialNumber).trim() : null,
+        simNumber: body?.simNumber ? String(body.simNumber).trim() : null,
+        status: vehicleId ? 'ACTIVE' : 'UNASSIGNED',
+      },
+      update: {
+        providerId,
+        vehicleId,
+        serialNumber: body?.serialNumber ? String(body.serialNumber).trim() : undefined,
+        simNumber: body?.simNumber ? String(body.simNumber).trim() : undefined,
+        status: vehicleId ? 'ACTIVE' : 'UNASSIGNED',
+      },
+      include: { provider: true, vehicle: true },
+    });
+  }
+
   async listProviders() {
     return this.prisma.gpsProvider.findMany({
       select: {

@@ -105,6 +105,13 @@ export class TransportTrackingController {
     return this.service.listDevices(tenantId);
   }
 
+  @Post('devices')
+  @HttpCode(HttpStatus.CREATED)
+  async registerDevice(@CurrentUser() user: JwtPayload, @Body() body: any) {
+    const tenantId = resolveSchoolTenantId(user, body?.tenantId);
+    return this.service.registerDevice(tenantId, body);
+  }
+
   @Get('providers')
   async listProviders() {
     return this.service.listProviders();

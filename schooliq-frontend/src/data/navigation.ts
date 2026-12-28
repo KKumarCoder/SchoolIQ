@@ -1256,6 +1256,17 @@ export const SIDEBAR_NAVIGATION: NavigationGroup[] = [
         description: "Real-time GPS fleet map, online/offline status and active trip monitoring",
       },
       {
+        id: "transport-gps-devices",
+        label: "GPS Devices (IMEI)",
+        href: "/transport/devices",
+        iconName: "Radio",
+        groupId: "transport",
+        requiredPermission: "transport.vehicles.view",
+        featureEntitlement: "transport.fleet",
+        status: "active",
+        description: "Register GPS device IMEI numbers and map them to school buses",
+      },
+      {
         id: "transport-trips",
         label: "Trip Management",
         href: "/transport/trips",

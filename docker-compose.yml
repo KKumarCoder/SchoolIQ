@@ -13,11 +13,13 @@ services:
       FRONTEND_URL: https://schooliqcrm.srpskanhra.com
       OMR_PYTHON_PATH: /opt/venv/bin/python3
       OMR_WORKER_DIR: /schooliq-omr-worker
+      GPS_TCP_PORT: "5023"
     volumes:
       - ./schooliq-omr-worker:/schooliq-omr-worker
       - ./schooliq-backend/storage:/app/storage
     ports:
       - "127.0.0.1:4000:4000"
+      - "0.0.0.0:5023:5023"
 
   frontend:
     build:
