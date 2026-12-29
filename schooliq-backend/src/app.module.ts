@@ -25,6 +25,7 @@ import { TenantDbModule } from './tenant-db/tenant-db.module.js';
 import { BirthdayModule } from './birthday/birthday.module.js';
 import { ReportCardModule } from './report-card/report-card.module.js';
 import { TransportTrackingModule } from './transport-tracking/transport-tracking.module.js';
+import { VoiceAiModule } from './voice-ai/voice-ai.module.js';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { TransportTrackingModule } from './transport-tracking/transport-tracking
     BirthdayModule,
     ReportCardModule,
     TransportTrackingModule,
+    VoiceAiModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

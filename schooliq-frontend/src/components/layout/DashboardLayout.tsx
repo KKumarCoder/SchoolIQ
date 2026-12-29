@@ -8,6 +8,7 @@ import { DashboardSidebar } from "./DashboardSidebar";
 import { DashboardTopbar } from "./DashboardTopbar";
 import { MobileBottomNav } from "./MobileBottomNav";
 import { DynamicTabBranding } from "./DynamicTabBranding";
+import { AnvayVoiceAssistant } from "@/components/voice/AnvayVoiceAssistant";
 import { GooeyLoader } from "@/components/ui/GooeyLoader";
 import { cn } from "@/lib/utils";
 import {
@@ -239,6 +240,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) =>
       <div className="print:hidden">
         <MobileBottomNav onOpenMenu={handleToggleSidebar} />
       </div>
+      <AnvayVoiceAssistant />
     </div>
   );
 };

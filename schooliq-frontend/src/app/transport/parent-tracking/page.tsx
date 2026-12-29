@@ -3,6 +3,7 @@
 import React from "react";
 import { Bus, MapPin, ShieldCheck, Clock, Phone } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
+import { LiveFleetLeafletMap } from "@/components/transport/LiveFleetLeafletMap";
 
 export default function ParentBusTrackingPage() {
   return (
@@ -20,23 +21,11 @@ export default function ParentBusTrackingPage() {
           </div>
         </div>
 
-        <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-[#EAF2FF] shadow-xs dark:border-slate-700 dark:bg-[#0D1A33]">
-          <iframe
-            title="Parent Bus Tracking Map"
-            src="https://www.openstreetmap.org/export/embed.html?bbox=76.2053%2C28.5321%2C76.3253%2C28.6521&layer=mapnik"
-            className="h-[300px] w-full border-0"
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-          />
-          <div className="pointer-events-none absolute bottom-3 left-3 right-3">
-            <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs shadow-md backdrop-blur-sm dark:border-slate-700 dark:bg-[#112240]/95">
-              <MapPin className="h-4 w-4 shrink-0 text-[#06345C] dark:text-sky-400" />
-              <span className="font-bold text-[#06345C] dark:text-white">
-                No Active Trip • Waiting for Bus GPS
-              </span>
-            </div>
-          </div>
-        </div>
+        <LiveFleetLeafletMap
+          vehicles={[]}
+          selectedVehicleId={null}
+          heightClass="h-[320px]"
+        />
 
         <div className="grid grid-cols-3 gap-2.5 text-center">
           <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-[#112240]">

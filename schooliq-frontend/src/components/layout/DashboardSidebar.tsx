@@ -311,7 +311,7 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
         className={cn(
           "h-4.5 w-4.5 shrink-0 transition-transform duration-150 group-hover:scale-110",
           isCutoutActive
-            ? "text-[#083B7E] dark:text-[#2DD4BF]"
+            ? "text-white dark:text-[#2DD4BF]"
             : cn(getIconVibrantColor(iconName), "dark:group-hover:text-white")
         )}
       />
@@ -559,8 +559,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                           className={cn(
                             "hidden lg:flex mx-auto h-10 w-10 items-center justify-center rounded-xl transition-all",
                             isActive
-                              ? "bg-white text-[#083B7E] shadow-md"
-                              : "text-[#7B91B0] hover:bg-white/10 hover:text-white"
+                              ? "bg-[#081B4B] text-white shadow-md"
+                              : "text-[#081B4B] hover:bg-[#081B4B]/10 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
                           )}
                         >
                           {renderIcon(item.iconName, isActive)}
@@ -578,8 +578,8 @@ export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                           isCutoutActive
                             ? "sidebar-active-cutout pr-4 my-1.5"
                             : isActive
-                              ? "mr-3.5 pr-3 rounded-xl bg-white/[0.10] text-white font-bold"
-                              : "mr-3.5 pr-3 rounded-xl text-[#94A3B8] font-medium hover:bg-white/[0.08] hover:text-white"
+                              ? "mr-3.5 pr-3 rounded-xl bg-[#081B4B]/12 text-[#081B4B] font-bold dark:bg-white/[0.12] dark:text-white"
+                              : "mr-3.5 pr-3 rounded-xl text-[#0F294A] font-semibold hover:bg-[#081B4B]/10 hover:text-[#081B4B] dark:text-slate-200 dark:hover:bg-white/[0.08] dark:hover:text-white"
                         )}
                       >
                         <Link

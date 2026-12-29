@@ -15,6 +15,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
+import { LiveFleetLeafletMap } from "@/components/transport/LiveFleetLeafletMap";
 
 interface LiveVehicle {
   vehicleId: string;
@@ -234,51 +235,14 @@ export default function LiveBusTrackingPage() {
           </div>
         ) : viewMode === "map" ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            {/* Map Canvas */}
-            <div className="relative min-h-[440px] overflow-hidden rounded-2xl border border-slate-200 bg-[#EAF2FF] shadow-xs lg:col-span-2 dark:border-slate-700/70 dark:bg-[#0D1A33]">
-              {(() => {
-                const lat = selected?.location?.latitude ?? 28.5921;
-                const lng = selected?.location?.longitude ?? 76.2653;
-                const delta = selected?.location ? 0.015 : 0.06;
-                const bbox = `${lng - delta}%2C${lat - delta}%2C${lng + delta}%2C${lat + delta}`;
-                const marker = selected?.location ? `&marker=${lat}%2C${lng}` : "";
-                const mapUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik${marker}`;
-                return (
-                  <iframe
-                    title="School Bus Live Map"
-                    src={mapUrl}
-                    className="h-[440px] w-full border-0"
-                    loading="lazy"
-                    referrerPolicy="no-referrer-when-downgrade"
-                  />
-                );
-              })()}
-
-              {/* Floating Live / Waiting Status Overlay */}
-              <div className="pointer-events-none absolute left-3 right-3 bottom-3 flex flex-wrap items-center justify-between gap-2">
-                {selected?.location ? (
-                  <div className="pointer-events-auto flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-white/95 px-3.5 py-2 shadow-md backdrop-blur-sm dark:border-emerald-500/30 dark:bg-[#112240]/95">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600">
-                      <Navigation className="h-4 w-4" />
-                    </div>
-                    <div className="text-left">
-                      <p className="text-xs font-extrabold text-slate-900 dark:text-white">
-                        {selected.registrationNumber} • {selected.location.speedKmh.toFixed(1)} km/h
-                      </p>
-                      <p className="font-mono text-[10px] text-slate-500 dark:text-slate-300">
-                        {selected.location.latitude.toFixed(5)}, {selected.location.longitude.toFixed(5)}
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3.5 py-2 text-xs shadow-md backdrop-blur-sm dark:border-slate-700 dark:bg-[#112240]/95">
-                    <MapPin className="h-4 w-4 shrink-0 text-[#06345C] dark:text-sky-400" />
-                    <span className="font-bold text-[#06345C] dark:text-white">
-                      Map Ready • Waiting for GPS Device Signal
-                    </span>
-                  </div>
-                )}
-              </div>
+            {/* Map Canvas (Interactive Leaflet + Bus Icon + Route Trail + Satellite Toggle) */}
+            <div className="lg:col-span-2">
+              <LiveFleetLeafletMap
+                vehicles={filteredVehicles}
+                selectedVehicleId={selected?.vehicleId || null}
+                onSelectVehicle={(id) => setSelectedId(id)}
+                heightClass="h-[460px]"
+              />
             </div>
 
             {/* Selected Vehicle Panel */}

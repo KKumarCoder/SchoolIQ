@@ -307,8 +307,8 @@ body {
 /* Curved-Cutout Active Sidebar Pill Tab (connects seamlessly to var(--app-canvas) content canvas) */
 .sidebar-active-cutout {
   position: relative;
-  background-color: var(--app-canvas);
-  color: #083B7E;
+  background-color: #081B4B;
+  color: #FFFFFF;
   font-weight: 700;
   border-top-left-radius: 9999px;
   border-bottom-left-radius: 9999px;
@@ -342,12 +342,20 @@ body {
 .sidebar-active-cutout::before {
   top: -20px;
   border-bottom-right-radius: 20px;
-  box-shadow: 8px 8px 0 8px var(--app-canvas);
+  box-shadow: 8px 8px 0 8px #081B4B;
 }
 
 .sidebar-active-cutout::after {
   bottom: -20px;
   border-top-right-radius: 20px;
+  box-shadow: 8px -8px 0 8px #081B4B;
+}
+
+.dark .sidebar-active-cutout::before {
+  box-shadow: 8px 8px 0 8px var(--app-canvas);
+}
+
+.dark .sidebar-active-cutout::after {
   box-shadow: 8px -8px 0 8px var(--app-canvas);
 }
 
