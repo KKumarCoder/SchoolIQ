@@ -33,6 +33,7 @@ const TEMPLATE_SWATCH: Record<string, string> = {
   "royal-emerald": "from-[#064E3B] to-[#059669]",
   "modern-crimson": "from-[#7F1D1D] to-[#DC2626]",
   "minimal-slate": "from-[#1E293B] to-[#475569]",
+  "cbse-official-teal": "from-[#0F4C5C] to-[#1D6B7A]",
 };
 
 function parseKeyLabels(key: string, prefix: string): { cls: string; sec: string } {

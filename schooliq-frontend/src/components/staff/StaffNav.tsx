@@ -14,7 +14,8 @@ import {
   FileText,
   TrendingUp,
   FileSpreadsheet,
-  IdCard,
+  Camera,
+  Upload,
   Trash2,
 } from "lucide-react";
 import {
@@ -26,6 +27,8 @@ const navItems: ModuleIconNavItem[] = [
   { label: "HR Dashboard", href: "/staff", icon: LayoutDashboard, exact: true },
   { label: "Staff Directory", href: "/staff/directory", icon: Users },
   { label: "New Staff", href: "/staff/new", icon: UserPlus },
+  { label: "Bulk Excel Upload", href: "/staff/bulk-upload", icon: Upload },
+  { label: "Bulk Photo Upload", href: "/staff/bulk-photos", icon: Camera },
   { label: "Departments", href: "/staff/departments", icon: Building2 },
   { label: "Designations", href: "/staff/designations", icon: Award },
   { label: "Daily Attendance", href: "/staff/attendance", icon: CalendarCheck2 },
