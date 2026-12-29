@@ -147,6 +147,18 @@ export const CENTRAL_MODULES_CATALOG: ParentModuleCatalog[] = [
         routePath: "/staff/directory",
       },
       {
+        id: "hr-bulk-upload",
+        name: "Bulk Excel Upload",
+        description: "Import staff & teachers in bulk via Excel or CSV",
+        routePath: "/staff/bulk-upload",
+      },
+      {
+        id: "hr-bulk-photos",
+        name: "Bulk Photo Upload",
+        description: "Auto-match & upload staff photos by Staff ID or Name",
+        routePath: "/staff/bulk-photos",
+      },
+      {
         id: "hr-registration",
         name: "Staff Registration & Onboarding",
         description: "Multi-step employee onboarding, designation mapping, and identity badge issuance",

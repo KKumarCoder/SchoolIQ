@@ -4,6 +4,8 @@ import {
   BulkImportTriggerButton,
   BulkStudentImportModal,
 } from "./BulkStudentImportModal";
+import { StudentFlipBookCard } from "./StudentFlipBookCard";
+import { getActiveAuthSession } from "@/services/masterAdminStore";
 
 import React, { useState, useMemo, useRef } from "react";
 import Link from "next/link";
@@ -28,11 +30,9 @@ import {
   Upload,
   Copy,
   FileSpreadsheet,
-  Filter,
-  ChevronLeft,
-  ChevronRight,
+  LayoutGrid,
+  List,
   ArrowUpDown,
-  Sparkles,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { resolveMediaSrc } from "@/lib/studentMappers";
@@ -275,7 +275,15 @@ export const StudentsDirectoryView: React.FC = () => {
   // Selection & Pagination
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
-  const [entriesPerPage, setEntriesPerPage] = useState<number | "all">(25);
+  const [entriesPerPage] = useState<number | "all">(25);
+  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+
+  const activeSession = useMemo(() => getActiveAuthSession(), []);
+  const schoolName = activeSession?.tenant?.name || "School";
+  const schoolCode = activeSession?.tenant?.schoolCode || "SCHOOL";
+  const schoolLogo =
+    (activeSession?.tenant as { branding?: { logoUrl?: string } } | undefined)?.branding?.logoUrl ||
+    null;
 
   const hasFilterCriteria =
     classFilter !== "" ||
@@ -965,144 +973,6 @@ export const StudentsDirectoryView: React.FC = () => {
         </Card>
       </div>
 
-      {/* Select Filter Criteria Card (Filter-first gate: table stays hidden until Class or Search is chosen) */}
-      <Card className="p-4 bg-white dark:bg-[#111B30] border border-slate-200/80 dark:border-[#253456] shadow-xs space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-[#253456]">
-          <div className="flex items-center gap-2">
-            <div className="h-7 w-7 rounded-lg bg-blue-50 dark:bg-sky-500/15 text-blue-600 dark:text-sky-400 flex items-center justify-center">
-              <Filter className="h-3.5 w-3.5" />
-            </div>
-            <div>
-              <h3 className="text-xs font-bold text-slate-900 dark:text-white">
-                Select Filter Criteria
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Choose a Class (or search) to load &amp; slide student records
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">
-              <Sparkles className="h-3 w-3" /> Instant auto-filtering
-            </span>
-            {hasFilterCriteria && (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={() => {
-                  setSearchQuery("");
-                  setClassFilter("");
-                  setSectionFilter("all");
-                  setStatusFilter("all");
-                  setGenderFilter("all");
-                  setCurrentPage(1);
-                }}
-                leftIcon={<RotateCcw className="h-3 w-3" />}
-              >
-                Reset
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* Class Filter */}
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Class *
-            </label>
-            <Select
-              value={classFilter}
-              onChange={(e) => {
-                const nextClass = e.target.value;
-                setClassFilter(nextClass);
-                setSectionFilter("all");
-                setCurrentPage(1);
-              }}
-            >
-              <option value="">-- Select Class --</option>
-              <option value="all">All Classes ({students.length})</option>
-              {classOptions.map((cls) => (
-                <option key={cls.name} value={cls.name}>
-                  {cls.name} ({cls.count})
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          {/* Section Filter */}
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Section
-            </label>
-            <Select
-              value={sectionFilter}
-              onChange={(e) => {
-                setSectionFilter(e.target.value);
-                setCurrentPage(1);
-              }}
-            >
-              <option value="all">Select section (All)</option>
-              {sectionOptions.map((sec) => (
-                <option key={sec} value={sec}>
-                  {sec}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          {/* Status / Type Filter */}
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Student Type / Status
-            </label>
-            <Select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setCurrentPage(1);
-              }}
-            >
-              <option value="all">All Active Students</option>
-              <option value="Active">Active Only</option>
-              <option value="Inactive">Disabled / Trash</option>
-              <option value="RTE">RTE Students</option>
-              <option value="every">All (Incl. Disabled)</option>
-            </Select>
-          </div>
-
-          {/* Search Keyword */}
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Search Keyword
-            </label>
-            <div className="flex items-center gap-1.5">
-              <div className="flex-1">
-                <Input
-                  placeholder="Name, adm #, roll, mobile..."
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  prefixIcon={<Search className="h-3.5 w-3.5 text-slate-400" />}
-                />
-              </div>
-              <button
-                type="button"
-                title="Search Students"
-                onClick={() => setCurrentPage(1)}
-                className="h-9 w-9 shrink-0 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white flex items-center justify-center shadow-xs transition-colors cursor-pointer"
-              >
-                <Search className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </Card>
-
       {/* Bulk Action Bar (when rows selected) */}
       {selectedIds.length > 0 && hasFilterCriteria && (
         <div className="flex flex-wrap items-center justify-between gap-2 bg-blue-50/90 dark:bg-blue-500/15 border border-blue-200 dark:border-blue-500/30 rounded-xl px-4 py-2.5 text-xs text-blue-900 dark:text-sky-200">
@@ -1138,13 +1008,201 @@ export const StudentsDirectoryView: React.FC = () => {
         </div>
       )}
 
+      {/* Unified Register Card: Filters (Left of Copy Icon) + Export Icons (Right) + Table */}
+      <Card className="overflow-hidden bg-white dark:bg-[#111B30] border border-slate-200/90 dark:border-[#253456] shadow-xs rounded-2xl">
+        {/* Top Register Toolbar: Filters on Left + Export Icons on Right */}
+        <div className="flex flex-wrap items-end justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-[#253456] bg-slate-50/70 dark:bg-[#0E172A]">
+          <div className="grid flex-1 min-w-[280px] grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {/* Class Filter */}
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Class *
+              </label>
+              <Select
+                value={classFilter}
+                onChange={(e) => {
+                  const nextClass = e.target.value;
+                  setClassFilter(nextClass);
+                  setSectionFilter("all");
+                  setCurrentPage(1);
+                }}
+              >
+                <option value="">-- Select Class --</option>
+                <option value="all">All Classes ({students.length})</option>
+                {classOptions.map((cls) => (
+                  <option key={cls.name} value={cls.name}>
+                    {cls.name} ({cls.count})
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            {/* Section Filter */}
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Section
+              </label>
+              <Select
+                value={sectionFilter}
+                onChange={(e) => {
+                  setSectionFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+              >
+                <option value="all">Select section (All)</option>
+                {sectionOptions.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            {/* Search Keyword */}
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Search Keyword
+              </label>
+              <div className="flex items-center gap-1.5">
+                <div className="flex-1">
+                  <Input
+                    placeholder="Name, adm #, roll, mobile..."
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    prefixIcon={<Search className="h-3.5 w-3.5 text-slate-400" />}
+                  />
+                </div>
+                <button
+                  type="button"
+                  title="Search Students"
+                  onClick={() => setCurrentPage(1)}
+                  className="h-9 w-9 shrink-0 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                >
+                  <Search className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Side: View Mode Toggle + Reset + 5 Colorful Export Icons */}
+          <div className="flex items-center gap-1.5 pb-0.5">
+            <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5 dark:border-[#253456] dark:bg-[#111B30]">
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                title="Table View"
+                className={`inline-flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer ${
+                  viewMode === "table"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                <List className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                title="3D Book Card View"
+                className={`inline-flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer ${
+                  viewMode === "grid"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            {hasFilterCriteria && (
+              <button
+                type="button"
+                title="Reset Filters"
+                aria-label="Reset Filters"
+                onClick={() => {
+                  setSearchQuery("");
+                  setClassFilter("");
+                  setSectionFilter("all");
+                  setStatusFilter("all");
+                  setGenderFilter("all");
+                  setCurrentPage(1);
+                }}
+                className="h-8 w-8 rounded-full border border-slate-200 dark:border-[#253456] bg-white dark:bg-[#111B30] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182542] flex items-center justify-center cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleCopyTable()}
+              title="Copy Table Data"
+              aria-label="Copy"
+              className="uiverse-pill-btn uiverse-pill-sm bg-indigo-600 hover:bg-indigo-700 text-white text-xs cursor-pointer"
+            >
+              <span className="uiverse-pill-icon">
+                <Copy className="h-3.5 w-3.5" />
+              </span>
+              <span className="uiverse-pill-label">Copy</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              title="Download Excel (.xls)"
+              aria-label="Excel"
+              className="uiverse-pill-btn uiverse-pill-sm bg-emerald-600 hover:bg-emerald-700 text-white text-xs cursor-pointer"
+            >
+              <span className="uiverse-pill-icon">
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+              </span>
+              <span className="uiverse-pill-label">Excel</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              title="Download CSV"
+              aria-label="CSV"
+              className="uiverse-pill-btn uiverse-pill-sm bg-cyan-600 hover:bg-cyan-700 text-white text-xs cursor-pointer"
+            >
+              <span className="uiverse-pill-icon">
+                <Download className="h-3.5 w-3.5" />
+              </span>
+              <span className="uiverse-pill-label">CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePrintOrPdf(true)}
+              title="Export PDF"
+              aria-label="PDF"
+              className="uiverse-pill-btn uiverse-pill-sm bg-rose-600 hover:bg-rose-700 text-white text-xs cursor-pointer"
+            >
+              <span className="uiverse-pill-icon">
+                <FileText className="h-3.5 w-3.5" />
+              </span>
+              <span className="uiverse-pill-label">PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handlePrintOrPdf(false)}
+              title="Print Register"
+              aria-label="Print"
+              className="uiverse-pill-btn uiverse-pill-sm bg-amber-500 hover:bg-amber-600 text-white text-xs cursor-pointer"
+            >
+              <span className="uiverse-pill-icon">
+                <Printer className="h-3.5 w-3.5" />
+              </span>
+              <span className="uiverse-pill-label">Print</span>
+            </button>
+          </div>
+        </div>
+
       {/* Gate: Show clean Class Picker until a Class or Search is selected */}
       {loading ? (
-        <Card className="p-12 text-center bg-white dark:bg-[#111B30] border border-slate-200/80 dark:border-[#253456] rounded-2xl">
+        <div className="p-12 text-center">
           <OrbitLoader size="sm" label="Loading school directory" />
-        </Card>
+        </div>
       ) : !hasFilterCriteria ? (
-        <Card className="p-8 sm:p-10 text-center bg-white dark:bg-[#111B30] border border-slate-200/90 dark:border-[#253456] shadow-xs rounded-2xl">
+        <div className="p-8 sm:p-10 text-center">
           <div className="max-w-xl mx-auto space-y-4">
             <div className="h-14 w-14 mx-auto rounded-2xl bg-gradient-to-br from-blue-500/15 to-indigo-500/15 border border-blue-200/60 dark:border-sky-500/30 text-blue-600 dark:text-sky-400 flex items-center justify-center">
               <Users className="h-7 w-7" />
@@ -1200,9 +1258,9 @@ export const StudentsDirectoryView: React.FC = () => {
               </div>
             ) : null}
           </div>
-        </Card>
+        </div>
       ) : filteredStudents.length === 0 ? (
-        <Card className="p-12 text-center bg-white dark:bg-[#111B30] border border-slate-200/90 dark:border-[#253456] shadow-xs rounded-2xl">
+        <div className="p-12 text-center">
           <div className="max-w-md mx-auto space-y-3">
             <div className="h-14 w-14 mx-auto rounded-2xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
               <Users className="h-7 w-7" />
@@ -1227,119 +1285,24 @@ export const StudentsDirectoryView: React.FC = () => {
               Reset Section &amp; Search
             </Button>
           </div>
-        </Card>
+        </div>
       ) : (
-        <Card className="overflow-hidden bg-white dark:bg-[#111B30] border border-slate-200/90 dark:border-[#253456] shadow-xs rounded-2xl">
-          {/* Top Register Toolbar: Entries Count + Horizontal Slide Controls + 5 Export Icons */}
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-[#253456] bg-slate-50/70 dark:bg-[#0E172A]">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-              <span>Show</span>
-              <select
-                value={String(entriesPerPage)}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setEntriesPerPage(val === "all" ? "all" : Number(val));
-                  setCurrentPage(1);
-                }}
-                className="h-8 rounded-lg border border-slate-200 dark:border-[#253456] bg-white dark:bg-[#111B30] px-2 text-xs font-semibold text-slate-800 dark:text-slate-100"
-              >
-                <option value="10">10</option>
-                <option value="25">25</option>
-                <option value="50">50</option>
-                <option value="100">100</option>
-                <option value="all">All ({filteredStudents.length})</option>
-              </select>
-              <span>entries</span>
-              <span className="hidden sm:inline-block mx-1 text-slate-300 dark:text-slate-600">|</span>
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Slide details horizontally:
-              </span>
-              <div className="inline-flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => slideTable(-320)}
-                  title="Slide Left"
-                  className="h-7 w-7 rounded-lg border border-slate-200 dark:border-[#253456] bg-white dark:bg-[#111B30] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182542] flex items-center justify-center cursor-pointer"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => slideTable(320)}
-                  title="Slide Right"
-                  className="h-7 w-7 rounded-lg border border-slate-200 dark:border-[#253456] bg-white dark:bg-[#111B30] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#182542] flex items-center justify-center cursor-pointer"
-                >
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
+        <>
+          {viewMode === "grid" ? (
+            <div className="grid grid-cols-1 gap-4 bg-slate-50/40 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 dark:bg-[#0B1222]/40">
+              {paginatedStudents.map((stu) => (
+                <StudentFlipBookCard
+                  key={stu.id}
+                  student={stu}
+                  schoolName={schoolName}
+                  schoolCode={schoolCode}
+                  schoolLogo={schoolLogo}
+                  onDisableClick={(target) => setStudentToDisable(target)}
+                />
+              ))}
             </div>
-
-            {/* 5 Colorful Export Icons with Uiverse Circle -> Pill Expand Animation */}
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => void handleCopyTable()}
-                title="Copy Table Data"
-                aria-label="Copy"
-                className="uiverse-pill-btn uiverse-pill-sm bg-indigo-600 hover:bg-indigo-700 text-white text-xs cursor-pointer"
-              >
-                <span className="uiverse-pill-icon">
-                  <Copy className="h-3.5 w-3.5" />
-                </span>
-                <span className="uiverse-pill-label">Copy</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleExportExcel}
-                title="Download Excel (.xls)"
-                aria-label="Excel"
-                className="uiverse-pill-btn uiverse-pill-sm bg-emerald-600 hover:bg-emerald-700 text-white text-xs cursor-pointer"
-              >
-                <span className="uiverse-pill-icon">
-                  <FileSpreadsheet className="h-3.5 w-3.5" />
-                </span>
-                <span className="uiverse-pill-label">Excel</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleExportCSV}
-                title="Download CSV"
-                aria-label="CSV"
-                className="uiverse-pill-btn uiverse-pill-sm bg-cyan-600 hover:bg-cyan-700 text-white text-xs cursor-pointer"
-              >
-                <span className="uiverse-pill-icon">
-                  <Download className="h-3.5 w-3.5" />
-                </span>
-                <span className="uiverse-pill-label">CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handlePrintOrPdf(true)}
-                title="Export PDF"
-                aria-label="PDF"
-                className="uiverse-pill-btn uiverse-pill-sm bg-rose-600 hover:bg-rose-700 text-white text-xs cursor-pointer"
-              >
-                <span className="uiverse-pill-icon">
-                  <FileText className="h-3.5 w-3.5" />
-                </span>
-                <span className="uiverse-pill-label">PDF</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handlePrintOrPdf(false)}
-                title="Print Register"
-                aria-label="Print"
-                className="uiverse-pill-btn uiverse-pill-sm bg-amber-500 hover:bg-amber-600 text-white text-xs cursor-pointer"
-              >
-                <span className="uiverse-pill-icon">
-                  <Printer className="h-3.5 w-3.5" />
-                </span>
-                <span className="uiverse-pill-label">Print</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Horizontal Sliding Details Register with Sticky Identity & Actions */}
+          ) : (
+          /* Horizontal Sliding Details Register with Sticky Identity & Actions */
           <div ref={tableScrollRef} className="overflow-x-auto scroll-smooth">
             <table className="w-full min-w-[1520px] text-left text-[13px] border-collapse">
               <thead>
@@ -1620,6 +1583,7 @@ export const StudentsDirectoryView: React.FC = () => {
               </tbody>
             </table>
           </div>
+          )}
 
           {/* Pagination Footer */}
           <div className="px-4 py-3 border-t border-slate-100 dark:border-[#253456] bg-white dark:bg-[#111B30] flex flex-wrap items-center justify-between gap-3">
@@ -1652,8 +1616,9 @@ export const StudentsDirectoryView: React.FC = () => {
               />
             ) : null}
           </div>
-        </Card>
+        </>
       )}
+      </Card>
 
       <BulkStudentImportModal
         isOpen={showBulkImport}

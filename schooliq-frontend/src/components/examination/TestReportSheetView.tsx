@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import QRCode from "qrcode";
 import {
   Bold,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -21,6 +23,7 @@ import {
 } from "lucide-react";
 import { getActiveAuthSession } from "@/services/masterAdminStore";
 import { useToast } from "@/components/ui/Toast";
+import { loadCbseReportConfig } from "@/lib/cbseReportConfig";
 import { DynamicDatePicker, DynamicTimeRangePicker } from "./DateTimePickers";
 
 type SchoolSection = { id: string; name: string };
@@ -63,7 +66,7 @@ function getDayName(dateStr: string): string {
   return d.toLocaleDateString("en-IN", { weekday: "short" });
 }
 
-type TemplateId = "classic-navy" | "royal-emerald" | "modern-crimson" | "minimal-slate";
+type TemplateId = "minimal-slate" | "cbse-official-teal";
 
 type TemplateDef = {
   id: TemplateId;
@@ -78,34 +81,14 @@ type TemplateDef = {
 
 const TEMPLATES: TemplateDef[] = [
   {
-    id: "classic-navy",
-    name: "Classic Navy",
-    headerBg: "bg-[#0B1E47]",
-    accentBg: "bg-[#16364D]",
-    titleBarBg: "bg-[#DCEAF5]",
-    border: "border-[#0B1E47]",
-    textAccent: "text-[#0B1E47]",
-    swatch: "from-[#0B1E47] to-[#1E40AF]",
-  },
-  {
-    id: "royal-emerald",
-    name: "Royal Emerald",
-    headerBg: "bg-[#064E3B]",
-    accentBg: "bg-[#065F46]",
-    titleBarBg: "bg-[#D1FAE5]",
-    border: "border-[#065F46]",
-    textAccent: "text-[#065F46]",
-    swatch: "from-[#064E3B] to-[#059669]",
-  },
-  {
-    id: "modern-crimson",
-    name: "Modern Crimson",
-    headerBg: "bg-[#7F1D1D]",
-    accentBg: "bg-[#991B1B]",
-    titleBarBg: "bg-[#FEE2E2]",
-    border: "border-[#7F1D1D]",
-    textAccent: "text-[#7F1D1D]",
-    swatch: "from-[#7F1D1D] to-[#DC2626]",
+    id: "cbse-official-teal",
+    name: "CBSE Official Teal",
+    headerBg: "bg-[#0F4C5C]",
+    accentBg: "bg-[#0F4C5C]",
+    titleBarBg: "bg-[#E6F1F3]",
+    border: "border-[#0F4C5C]",
+    textAccent: "text-[#0F4C5C]",
+    swatch: "from-[#0F4C5C] to-[#1D6B7A]",
   },
   {
     id: "minimal-slate",
@@ -131,6 +114,7 @@ type SavedStudioState = {
   showTiming: boolean;
   showPhoto: boolean;
   showFatherName: boolean;
+  showInvigilatorSign?: boolean;
   teacherSig: string | null;
   principalSig: string | null;
   status: "DRAFT" | "FINAL";
@@ -162,6 +146,35 @@ function getStudentRoll(s: StudentRecord): string {
   return r === null || r === undefined || String(r).trim() === "" ? "—" : String(r);
 }
 
+const SharpQrCode: React.FC<{ value: string; className?: string }> = ({ value, className }) => {
+  const { size, pathData } = useMemo(() => {
+    const qr = QRCode.create(value || "SCHOOLIQ-ADMIT", { errorCorrectionLevel: "M" });
+    const n = qr.modules.size;
+    const data = qr.modules.data;
+    let d = "";
+    for (let r = 0; r < n; r += 1) {
+      for (let c = 0; c < n; c += 1) {
+        if (data[r * n + c]) {
+          d += `M${c},${r}h1v1h-1z`;
+        }
+      }
+    }
+    return { size: n, pathData: d };
+  }, [value]);
+
+  return (
+    <svg
+      viewBox={`0 0 ${size} ${size}`}
+      shapeRendering="crispEdges"
+      className={className || "h-14 w-14"}
+      aria-label="Verification QR Code"
+    >
+      <rect width={size} height={size} fill="#FFFFFF" />
+      <path d={pathData} fill="#000000" />
+    </svg>
+  );
+};
+
 export const TestReportSheetView: React.FC = () => {
   const { success: showSuccess } = useToast();
 
@@ -181,7 +194,7 @@ export const TestReportSheetView: React.FC = () => {
   const [selectedSectionName, setSelectedSectionName] = useState("");
   const [docType, setDocType] = useState<"Admit Card" | "Date Sheet" | "Roll Number Slip">("Admit Card");
   const [examName, setExamName] = useState("Annual Examination");
-  const [templateId, setTemplateId] = useState<TemplateId>("classic-navy");
+  const [templateId, setTemplateId] = useState<TemplateId>("cbse-official-teal");
 
   // Studio editor state
   const [rows, setRows] = useState<ScheduleRow[]>([
@@ -210,6 +223,9 @@ export const TestReportSheetView: React.FC = () => {
   const [showTiming, setShowTiming] = useState(true);
   const [showPhoto, setShowPhoto] = useState(true);
   const [showFatherName, setShowFatherName] = useState(true);
+  const [showInvigilatorSign, setShowInvigilatorSign] = useState(true);
+  const [displayMenuOpen, setDisplayMenuOpen] = useState(false);
+  const displayMenuRef = useRef<HTMLDivElement | null>(null);
   const [teacherSig, setTeacherSig] = useState<string | null>(null);
   const [principalSig, setPrincipalSig] = useState<string | null>(null);
   const [docStatus, setDocStatus] = useState<"DRAFT" | "FINAL">("DRAFT");
@@ -395,13 +411,21 @@ export const TestReportSheetView: React.FC = () => {
           const saved = JSON.parse(raw) as SavedStudioState;
           if (saved.docType) setDocType(saved.docType);
           if (saved.examName) setExamName(saved.examName);
-          if (saved.templateId) setTemplateId(saved.templateId);
+          if (
+            saved.templateId &&
+            TEMPLATES.some((t) => t.id === saved.templateId)
+          ) {
+            setTemplateId(saved.templateId);
+          }
           if (Array.isArray(saved.rows) && saved.rows.length > 0) setRows(saved.rows);
           if (typeof saved.instructions === "string") setInstructions(saved.instructions);
           if (typeof saved.showInstructions === "boolean") setShowInstructions(saved.showInstructions);
           if (typeof saved.showTiming === "boolean") setShowTiming(saved.showTiming);
           if (typeof saved.showPhoto === "boolean") setShowPhoto(saved.showPhoto);
           if (typeof saved.showFatherName === "boolean") setShowFatherName(saved.showFatherName);
+          if (typeof saved.showInvigilatorSign === "boolean") {
+            setShowInvigilatorSign(saved.showInvigilatorSign);
+          }
           setTeacherSig(saved.teacherSig ?? null);
           setPrincipalSig(saved.principalSig ?? null);
           setDocStatus(saved.status || "DRAFT");
@@ -415,6 +439,18 @@ export const TestReportSheetView: React.FC = () => {
     });
     return () => cancelAnimationFrame(raf);
   }, [storageKey]);
+
+  // Close Display Fields dropdown on outside click
+  useEffect(() => {
+    if (!displayMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (displayMenuRef.current && !displayMenuRef.current.contains(e.target as Node)) {
+        setDisplayMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [displayMenuOpen]);
 
   const persistState = (statusOverride?: "DRAFT" | "FINAL") => {
     if (!selectedClass) return;
@@ -438,6 +474,7 @@ export const TestReportSheetView: React.FC = () => {
       showTiming,
       showPhoto,
       showFatherName,
+      showInvigilatorSign,
       teacherSig,
       principalSig,
       status: statusOverride || docStatus,
@@ -473,6 +510,7 @@ export const TestReportSheetView: React.FC = () => {
     showTiming,
     showPhoto,
     showFatherName,
+    showInvigilatorSign,
     teacherSig,
     principalSig,
   ]);
@@ -555,7 +593,7 @@ export const TestReportSheetView: React.FC = () => {
     });
   };
 
-  // Reusable compact 3-up A4 Admit Card renderer (198mm × 92mm — 3 fit cleanly on 1 A4 Portrait sheet)
+  // Reusable Admit Card renderer (CBSE Official Teal full-A4 OR compact 3-up A4)
   const renderAdmitCard = (stu: StudentRecord | null, isPrint = false) => {
     const stuName = stu ? getStudentName(stu) : "Sample Student";
     const stuSec =
@@ -564,6 +602,426 @@ export const TestReportSheetView: React.FC = () => {
           availableSections.map((s) => s.name).join(", ") ||
           "All"
         : selectedSectionName || "—";
+
+    if (templateId === "cbse-official-teal") {
+      const cfg = loadCbseReportConfig(schoolCode);
+      const displaySchoolName = (cfg.schoolName || schoolName || "Your School").toUpperCase();
+      const displayAddress = (cfg.addressLine || schoolAddress || "").toUpperCase();
+      const displayLogo = cfg.logoUrl || schoolLogo;
+      const affiliationLine = cfg.affiliationLine || `Affiliated to C.B.S.E. | School Code: ${schoolCode}`;
+      const contactLine = cfg.phoneEmailLine || "";
+      const firstTiming = rows[0]?.timing || "09:00 AM – 12:15 PM";
+      const [examStartRaw, examEndRaw] = firstTiming.split(/[-–]/).map((s) => s.trim());
+      const examStarts = examStartRaw || "09:00 AM";
+      const examEnds = examEndRaw || "12:15 PM";
+      const admText = stu?.admissionNo || "—";
+
+      return (
+        <div
+          className={`relative flex flex-col overflow-hidden rounded-none border-2 border-[#0F4C5C] bg-white text-slate-900 ${
+            isPrint ? "h-[280mm] w-full shadow-none" : "shadow-lg"
+          }`}
+        >
+          {/* Top Gold Accent Hairline */}
+          <div className="h-[2.5px] w-full shrink-0 bg-[#C89D3C]" />
+
+          <div
+            className={`relative flex flex-1 flex-col ${
+              isPrint ? "gap-4 px-6 py-5" : "gap-2.5 px-4 py-3"
+            }`}
+          >
+            {/* Centered Full-Certificate CBSE Watermark */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/cbse-logo.png"
+              alt=""
+              aria-hidden="true"
+              className={`pointer-events-none absolute left-1/2 top-[52%] z-0 -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.10] ${
+                isPrint ? "h-80 w-80" : "h-56 w-56"
+              }`}
+            />
+            {/* School Header: Logo + School Name/Affiliation + CBSE Crest */}
+            <div className="flex items-center justify-between gap-3">
+              <div
+                className={`flex shrink-0 items-center justify-center overflow-hidden rounded-none border border-[#0F4C5C]/25 bg-white p-1 ${
+                  isPrint ? "h-18 w-18" : "h-14 w-14"
+                }`}
+              >
+                {displayLogo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={displayLogo} alt={displaySchoolName} className="h-full w-full object-contain" />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center rounded-none bg-[#0F4C5C] text-sm font-black text-white">
+                    {displaySchoolName.slice(0, 2)}
+                  </div>
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 text-center leading-snug">
+                <h3
+                  className={`truncate font-black tracking-wide text-[#0F4C5C] ${
+                    isPrint ? "text-[22px]" : "text-[17px]"
+                  }`}
+                >
+                  {displaySchoolName}
+                </h3>
+                {displayAddress && (
+                  <p
+                    className={`truncate font-extrabold tracking-wide text-slate-700 ${
+                      isPrint ? "text-[11px]" : "text-[10px]"
+                    }`}
+                  >
+                    {displayAddress}
+                  </p>
+                )}
+                <p
+                  className={`truncate font-semibold text-slate-600 ${
+                    isPrint ? "text-[10px]" : "text-[9px]"
+                  }`}
+                >
+                  {affiliationLine}
+                </p>
+                {contactLine && (
+                  <p
+                    className={`truncate font-medium text-slate-500 ${
+                      isPrint ? "text-[9.5px]" : "text-[8.5px]"
+                    }`}
+                  >
+                    {contactLine}
+                  </p>
+                )}
+              </div>
+
+              {/* Right Official CBSE Logo */}
+              <div
+                className={`flex shrink-0 items-center justify-center ${
+                  isPrint ? "h-18 w-18" : "h-14 w-14"
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/cbse-logo.png"
+                  alt="CBSE"
+                  className={isPrint ? "h-18 w-18 object-contain" : "h-14 w-14 object-contain"}
+                />
+              </div>
+            </div>
+
+            {/* Centered Sharp Teal Exam Banner */}
+            <div
+              className={`mx-auto w-full max-w-[94%] rounded-none bg-[#0F4C5C] px-4 text-center shadow-xs ${
+                isPrint ? "py-2" : "py-1.5"
+              }`}
+            >
+              <p
+                className={`truncate font-black uppercase tracking-wider text-white ${
+                  isPrint ? "text-[12.5px]" : "text-[11px]"
+                }`}
+              >
+                {examName} {docType} (SESSION: {sessionLabel})
+              </p>
+            </div>
+
+            {/* Student Details + Candidate Photo Box */}
+            <div
+              className={`relative z-10 overflow-hidden rounded-none border border-[#0F4C5C]/65 bg-transparent ${
+                isPrint ? "px-4 py-3.5" : "px-3 py-2.5"
+              }`}
+            >
+
+              <div className={`relative z-10 flex items-center justify-between ${isPrint ? "gap-4" : "gap-3"}`}>
+                <div
+                  className={`grid flex-1 grid-cols-12 gap-x-2 ${
+                    isPrint ? "gap-y-1.5 text-[11px] leading-normal" : "gap-y-1 text-[9.5px] leading-snug"
+                  }`}
+                >
+                  <div className="col-span-12 flex gap-1">
+                    <span className={`${isPrint ? "w-[122px]" : "w-[102px]"} shrink-0 font-semibold text-slate-700`}>
+                      • Admission No. :
+                    </span>
+                    <span className="font-extrabold text-slate-900">{admText}</span>
+                  </div>
+
+                  <div className="col-span-12 flex gap-1">
+                    <span className={`${isPrint ? "w-[122px]" : "w-[102px]"} shrink-0 font-semibold text-slate-700`}>
+                      • Candidate&apos;s Name :
+                    </span>
+                    <span className="truncate font-extrabold uppercase text-slate-900">{stuName}</span>
+                  </div>
+
+                  <div className="col-span-12 flex gap-1">
+                    <span className={`${isPrint ? "w-[122px]" : "w-[102px]"} shrink-0 font-semibold text-slate-700`}>
+                      • Class / Section :
+                    </span>
+                    <span className="font-extrabold text-slate-900">
+                      {selectedClass?.name || "—"} - {stuSec}
+                    </span>
+                  </div>
+
+                  {showFatherName && (
+                    <div className="col-span-12 flex gap-1">
+                      <span className={`${isPrint ? "w-[122px]" : "w-[102px]"} shrink-0 font-semibold text-slate-700`}>
+                        • Father&apos;s Name :
+                      </span>
+                      <span className="truncate font-extrabold uppercase text-slate-900">
+                        {stu?.fatherName || "—"}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="col-span-12 flex gap-1">
+                    <span className={`${isPrint ? "w-[122px]" : "w-[102px]"} shrink-0 font-semibold text-slate-700`}>
+                      • Exam Centre :
+                    </span>
+                    <span className="truncate font-extrabold uppercase text-slate-900">
+                      {displaySchoolName}
+                    </span>
+                  </div>
+                </div>
+
+                {showPhoto && (
+                  <div
+                    className={`flex shrink-0 items-center justify-center overflow-hidden rounded-none border-[1.5px] border-[#C89D3C] bg-[#FDF6EC] ${
+                      isPrint ? "h-[138px] w-[108px]" : "h-[112px] w-[88px]"
+                    }`}
+                  >
+                    {stu?.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={stu.photoUrl}
+                        alt={stuName}
+                        className="h-full w-full object-cover object-top"
+                      />
+                    ) : (
+                      <User className="h-9 w-9 text-slate-300" />
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Subject Schedule Table */}
+            <div className="relative z-10 overflow-hidden rounded-none border border-[#0F4C5C]">
+              <table className={`w-full border-collapse bg-transparent ${isPrint ? "text-[10.5px]" : "text-[9.5px]"}`}>
+                <thead>
+                  <tr
+                    className={`bg-[#0F4C5C] font-extrabold uppercase tracking-wider text-white ${
+                      isPrint ? "text-[9.5px]" : "text-[8.5px]"
+                    }`}
+                  >
+                    <th className={`w-[12%] border-r border-white/25 px-2 text-center ${isPrint ? "py-2" : "py-1.5"}`}>
+                      SUB. CODE
+                    </th>
+                    <th className={`w-[28%] border-r border-white/25 px-2 text-left ${isPrint ? "py-2" : "py-1.5"}`}>
+                      SUBJECT NAME
+                    </th>
+                    <th
+                      className={`w-[16%] px-2 text-center ${isPrint ? "py-2" : "py-1.5"} ${
+                        showTiming || showInvigilatorSign ? "border-r border-white/25" : ""
+                      }`}
+                    >
+                      EXAM DATE
+                    </th>
+                    {showTiming && (
+                      <th
+                        className={`w-[22%] px-2 text-center ${isPrint ? "py-2" : "py-1.5"} ${
+                          showInvigilatorSign ? "border-r border-white/25" : ""
+                        }`}
+                      >
+                        TIMING
+                      </th>
+                    )}
+                    {showInvigilatorSign && (
+                      <th className={`px-2 text-center ${isPrint ? "py-2" : "py-1.5"}`}>
+                        INVIGILATOR SIGNATURE
+                      </th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, idx) => (
+                    <tr key={r.id} className={idx % 2 === 1 ? "bg-[#F5FAFB]/70" : "bg-transparent"}>
+                      <td
+                        className={`border-t border-r border-[#0F4C5C]/35 px-2 text-center font-bold text-slate-800 ${
+                          isPrint ? "py-2" : "py-1.5"
+                        }`}
+                      >
+                        {String(idx + 1).padStart(3, "0")}
+                      </td>
+                      <td
+                        className={`border-t border-r border-[#0F4C5C]/35 px-2 font-extrabold uppercase text-slate-900 ${
+                          isPrint ? "py-2" : "py-1.5"
+                        }`}
+                      >
+                        {r.subject || "—"}
+                      </td>
+                      <td
+                        className={`border-t border-[#0F4C5C]/35 px-2 text-center font-semibold text-slate-800 ${
+                          isPrint ? "py-2" : "py-1.5"
+                        } ${showTiming || showInvigilatorSign ? "border-r" : ""}`}
+                      >
+                        {formatDateSlash(r.date).replace(/\//g, "-")}
+                      </td>
+                      {showTiming && (
+                        <td
+                          className={`border-t border-[#0F4C5C]/35 px-2 text-center font-semibold text-slate-800 whitespace-nowrap ${
+                            isPrint ? "py-2" : "py-1.5"
+                          } ${showInvigilatorSign ? "border-r" : ""}`}
+                        >
+                          {r.timing}
+                        </td>
+                      )}
+                      {showInvigilatorSign && (
+                        <td className={`border-t border-[#0F4C5C]/35 px-2 ${isPrint ? "py-2" : "py-1.5"}`} />
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Timing Summary Strip */}
+            {showTiming && (
+              <div
+                className={`grid grid-cols-3 overflow-hidden rounded-none border border-[#0F4C5C]/65 bg-[#F8FBFC] text-center font-extrabold text-slate-900 ${
+                  isPrint ? "text-[10.5px]" : "text-[9.5px]"
+                }`}
+              >
+                <div className={`border-r border-[#0F4C5C]/40 px-2 ${isPrint ? "py-2" : "py-1.5"}`}>
+                  Entry: 30 Min Before
+                </div>
+                <div className={`border-r border-[#0F4C5C]/40 px-2 ${isPrint ? "py-2" : "py-1.5"}`}>
+                  Exam Starts: {examStarts}
+                </div>
+                <div className={`px-2 ${isPrint ? "py-2" : "py-1.5"}`}>
+                  Exam Concludes: {examEnds}
+                </div>
+              </div>
+            )}
+
+            {/* Important Instructions Box */}
+            {showInstructions && instructions.trim() && (
+              <div
+                className={`rounded-none border border-[#0F4C5C]/65 bg-white text-slate-800 ${
+                  isPrint ? "px-4 py-3 text-[10.5px] leading-relaxed" : "px-3 py-2 text-[9px] leading-relaxed"
+                }`}
+              >
+                <p
+                  className={`mb-1 font-black uppercase tracking-wide text-slate-900 ${
+                    isPrint ? "text-[11px]" : "text-[9.5px]"
+                  }`}
+                >
+                  IMPORTANT INSTRUCTIONS FOR CANDIDATES
+                </p>
+                <div
+                  className="[&_ul]:list-decimal [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:my-0.5"
+                  dangerouslySetInnerHTML={{ __html: instructionsHtml }}
+                />
+              </div>
+            )}
+
+            {/* Footer Signatures + QR Code pinned cleanly at bottom */}
+            <div className="mt-auto flex items-end justify-between gap-3 pt-3">
+              <div
+                className={`flex w-[25%] flex-col justify-end rounded-none border border-[#0F4C5C]/55 px-2 pb-2 text-center ${
+                  isPrint ? "h-20" : "h-16"
+                }`}
+              >
+                <div className="mb-1 h-px w-full bg-slate-500" />
+                <span className={`${isPrint ? "text-[9.5px]" : "text-[8.5px]"} font-bold text-slate-800`}>
+                  Parent&apos;s Signature
+                </span>
+              </div>
+
+              <div
+                className={`flex w-[25%] flex-col justify-end rounded-none border border-[#0F4C5C]/55 px-2 pb-2 text-center ${
+                  isPrint ? "h-20" : "h-16"
+                }`}
+              >
+                {teacherSig && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={teacherSig}
+                    alt="Class Teacher"
+                    className={`mx-auto mb-0.5 object-contain ${isPrint ? "h-10" : "h-8"}`}
+                  />
+                )}
+                <div className="mb-1 h-px w-full bg-slate-500" />
+                <span className={`${isPrint ? "text-[9.5px]" : "text-[8.5px]"} font-bold text-slate-800`}>
+                  Class Teacher&apos;s Signature
+                </span>
+              </div>
+
+              <div className="flex w-[26%] flex-col items-center text-center leading-tight">
+                {principalSig ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={principalSig}
+                    alt="Principal"
+                    className={`mb-0.5 object-contain ${isPrint ? "h-11" : "h-9"}`}
+                  />
+                ) : (
+                  <div className={isPrint ? "h-11" : "h-9"} />
+                )}
+                <span className={`${isPrint ? "text-[10.5px]" : "text-[9px]"} font-extrabold text-slate-900`}>
+                  Principal
+                </span>
+                <span className={`truncate max-w-full font-bold text-slate-700 ${isPrint ? "text-[8.5px]" : "text-[7.5px]"}`}>
+                  {schoolName}
+                </span>
+                <span className={`${isPrint ? "text-[8px]" : "text-[7px]"} font-semibold text-slate-500`}>
+                  (Signature &amp; Official Stamp)
+                </span>
+              </div>
+
+              <div className="flex flex-col items-end gap-1">
+                <div className="rounded-none border border-slate-300 bg-white p-1">
+                  <SharpQrCode
+                    value={`${displaySchoolName} | ${docType}: ${examName} | ${stuName} | Adm:${admText} | Class:${selectedClass?.name || ""}-${stuSec}`}
+                    className={isPrint ? "h-16 w-16" : "h-14 w-14"}
+                  />
+                </div>
+
+                {!isPrint && (
+                  <div className="flex items-center gap-1 print:hidden">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = docStatus === "FINAL" ? "DRAFT" : "FINAL";
+                        setDocStatus(next);
+                        persistState(next);
+                        showSuccess(
+                          next === "FINAL" ? "Admit Card saved as Final!" : "Saved as Draft."
+                        );
+                      }}
+                      title={docStatus === "FINAL" ? "Final Saved (click to unlock)" : "Save Admit Card"}
+                      className={`no-btn-anim inline-flex h-6 w-6 items-center justify-center rounded border transition ${
+                        docStatus === "FINAL"
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-emerald-400"
+                      }`}
+                    >
+                      {docStatus === "FINAL" ? <Lock className="h-3 w-3" /> : <Save className="h-3 w-3" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      title="Print Admit Card"
+                      className="no-btn-anim inline-flex h-6 w-6 items-center justify-center rounded bg-[#0F4C5C] text-white hover:opacity-90"
+                    >
+                      <Printer className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Teal Hairline */}
+          <div className="h-1.5 w-full bg-[#0F4C5C]" />
+        </div>
+      );
+    }
 
     return (
       <div
@@ -845,12 +1303,13 @@ export const TestReportSheetView: React.FC = () => {
   const printPages = useMemo(() => {
     const list: Array<StudentRecord | null> =
       classStudents.length > 0 ? classStudents : [null];
+    const perPage = templateId === "cbse-official-teal" ? 1 : 3;
     const pages: Array<Array<StudentRecord | null>> = [];
-    for (let i = 0; i < list.length; i += 3) {
-      pages.push(list.slice(i, i + 3));
+    for (let i = 0; i < list.length; i += perPage) {
+      pages.push(list.slice(i, i + perPage));
     }
     return pages;
-  }, [classStudents]);
+  }, [classStudents, templateId]);
 
   // =========================
   // VIEW 2: SPLIT-SCREEN STUDIO
@@ -869,6 +1328,8 @@ export const TestReportSheetView: React.FC = () => {
           .admit-print-root,
           .admit-print-root * {
             visibility: visible;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
           .admit-print-root {
             position: absolute;
@@ -982,29 +1443,87 @@ export const TestReportSheetView: React.FC = () => {
                   )}
                 </select>
               </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              {[
-                { label: "Photo", val: showPhoto, set: setShowPhoto },
-                { label: "Father Name", val: showFatherName, set: setShowFatherName },
-                { label: "Timing Col", val: showTiming, set: setShowTiming },
-                { label: "Instructions", val: showInstructions, set: setShowInstructions },
-              ].map((tog) => (
-                <button
-                  key={tog.label}
-                  type="button"
-                  onClick={() => tog.set((v) => !v)}
-                  className={`no-btn-anim inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold transition ${
-                    tog.val
-                      ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-300"
-                      : "border-slate-200 bg-slate-100 text-slate-400 dark:border-[#2A3B5F] dark:bg-slate-800"
-                  }`}
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  Template Design
+                </label>
+                <select
+                  value={templateId}
+                  onChange={(e) => setTemplateId(e.target.value as TemplateId)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold outline-none focus:border-blue-500 dark:border-[#2A3B5F] dark:bg-[#0D1628]"
                 >
-                  {tog.val ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-                  {tog.label}
-                </button>
-              ))}
+                  {TEMPLATES.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div ref={displayMenuRef} className="relative">
+                <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  Display Fields
+                </label>
+                {(() => {
+                  const toggles = [
+                    { label: "Photo", val: showPhoto, set: setShowPhoto },
+                    { label: "Father Name", val: showFatherName, set: setShowFatherName },
+                    { label: "Invigilator Sign", val: showInvigilatorSign, set: setShowInvigilatorSign },
+                    { label: "Timing Col", val: showTiming, set: setShowTiming },
+                    { label: "Instructions", val: showInstructions, set: setShowInstructions },
+                  ];
+                  const activeCount = toggles.filter((t) => t.val).length;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setDisplayMenuOpen((o) => !o)}
+                        className="no-btn-anim flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-slate-800 outline-none transition focus:border-blue-500 dark:border-[#2A3B5F] dark:bg-[#0D1628] dark:text-slate-100"
+                      >
+                        <span className="truncate">
+                          {activeCount} / {toggles.length} Visible
+                        </span>
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${
+                            displayMenuOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+                      {displayMenuOpen && (
+                        <div className="absolute right-0 z-30 mt-1.5 w-full min-w-[190px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-[#2A3B5F] dark:bg-[#111B30]">
+                          {toggles.map((tog) => (
+                            <button
+                              key={tog.label}
+                              type="button"
+                              onClick={() => tog.set((v) => !v)}
+                              className="no-btn-anim flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-[#192642]"
+                            >
+                              <span className="flex items-center gap-2">
+                                {tog.val ? (
+                                  <Eye className="h-3.5 w-3.5 text-blue-600 dark:text-sky-400" />
+                                ) : (
+                                  <EyeOff className="h-3.5 w-3.5 text-slate-400" />
+                                )}
+                                <span className={tog.val ? "text-slate-900 dark:text-white" : "text-slate-400"}>
+                                  {tog.label}
+                                </span>
+                              </span>
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[9.5px] font-extrabold ${
+                                  tog.val
+                                    ? "bg-blue-50 text-blue-700 dark:bg-sky-500/15 dark:text-sky-300"
+                                    : "bg-slate-100 text-slate-400 dark:bg-slate-800"
+                                }`}
+                              >
+                                {tog.val ? "SHOW" : "HIDE"}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
             </div>
           </div>
 
@@ -1262,27 +1781,8 @@ export const TestReportSheetView: React.FC = () => {
             )}
           </div>
 
-        </div>
-
-        {/* RIGHT PANEL — LIVE 3-UP A4 ADMIT CARD PREVIEW (7/12) */}
-        <div className="flex flex-col justify-center xl:col-span-7 space-y-2 print:hidden">
-          {renderAdmitCard(currentStudent, false)}
-          <div className="flex items-center justify-between px-1 text-[10px] font-bold text-slate-400">
-            <span>A4 Print Layout: 3 Admit Cards / Sheet (198mm × 91mm each)</span>
-            <span>
-              {classStudents.length} Students → {printPages.length} A4 Page
-              {printPages.length > 1 ? "s" : ""}
-            </span>
-          </div>
-        </div>
-      </div>
-
-
-      {/* BOTTOM ROW — BALANCED FULL-WIDTH (ZERO EMPTY SPACE) */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12 items-stretch print:hidden">
-        <div className="xl:col-span-7 flex flex-col">
-          {/* Instructions — Rich Text Editor */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex-1 flex flex-col dark:border-[#243456] dark:bg-[#111B30] space-y-2">
+          {/* Instructions — Rich Text Editor (directly after Subjects, Date & Time) */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-[#243456] dark:bg-[#111B30] space-y-2">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
               Instructions
             </h2>
@@ -1385,10 +1885,9 @@ export const TestReportSheetView: React.FC = () => {
               </div>
             </div>
           </div>
-        </div>
-        <div className="xl:col-span-5 flex flex-col">
+
           {/* Signatures Upload */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex-1 flex flex-col justify-between dark:border-[#243456] dark:bg-[#111B30] space-y-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-[#243456] dark:bg-[#111B30] space-y-3">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
               Upload Signatures
             </h2>
@@ -1459,6 +1958,19 @@ export const TestReportSheetView: React.FC = () => {
                 )}
               </div>
             </div>
+          </div>
+
+        </div>
+
+        {/* RIGHT PANEL — LIVE 3-UP A4 ADMIT CARD PREVIEW (7/12) */}
+        <div className="flex flex-col justify-center xl:col-span-7 space-y-2 print:hidden">
+          {renderAdmitCard(currentStudent, false)}
+          <div className="flex items-center justify-between px-1 text-[10px] font-bold text-slate-400">
+            <span>A4 Print Layout: 3 Admit Cards / Sheet (198mm × 91mm each)</span>
+            <span>
+              {classStudents.length} Students → {printPages.length} A4 Page
+              {printPages.length > 1 ? "s" : ""}
+            </span>
           </div>
         </div>
       </div>

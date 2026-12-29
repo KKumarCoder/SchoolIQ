@@ -152,6 +152,7 @@ export class SchoolUsersService {
             id: true,
             name: true,
             email: true,
+            avatarUrl: true,
           },
         },
       },
@@ -165,6 +166,7 @@ export class SchoolUsersService {
         userId: m.user.id,
         name: m.user.name,
         email: m.user.email,
+        avatarUrl: m.user.avatarUrl,
         role: m.role,
         designation: m.designation,
         assignedScope: m.assignedScope,
@@ -791,6 +793,7 @@ export class SchoolUsersService {
     membershipId: string,
     body: {
       name?: string;
+      avatarUrl?: string;
       role?: string;
       designation?: string;
       isActive?: boolean;
@@ -848,10 +851,17 @@ export class SchoolUsersService {
       } as Prisma.InputJsonValue;
     }
 
+    const userUpdateData: { name?: string; avatarUrl?: string } = {};
     if (typeof body?.name === 'string' && body.name.trim()) {
+      userUpdateData.name = body.name.trim();
+    }
+    if (typeof body?.avatarUrl === 'string' && body.avatarUrl.trim()) {
+      userUpdateData.avatarUrl = body.avatarUrl.trim();
+    }
+    if (Object.keys(userUpdateData).length > 0) {
       await this.prisma.user.update({
         where: { id: existing.userId },
-        data: { name: body.name.trim() },
+        data: userUpdateData,
       });
     }
 
@@ -864,6 +874,7 @@ export class SchoolUsersService {
             id: true,
             name: true,
             email: true,
+            avatarUrl: true,
           },
         },
       },
